@@ -235,6 +235,15 @@ int32_t OsGuiProcessMessage(void* message);
 /// The window given to OsGuiSetGxWindow, or null while there is none; it may have been destroyed since. Any thread.
 OsGuiHandle OsGuiFindGxWindow();
 void OsGuiSetGxWindow(OsGuiHandle window);
+
+/**
+ * Whether the player has asked to close the window of the game, for its thread while that waits for something else than messages: every
+ * message stays where it is, and the window counts as one that answers. False without a window.
+ */
+bool OsGuiIsCloseAsked();
+/// Whether it is looking right now. The system then gives the window some messages all the same, in the middle of whatever the thread does.
+bool OsGuiIsLookingForClose();
+
 int32_t OsGuiMessageBox(OsGuiHandle parentWindow, int32_t style, const char* message, const char* title);
 void OsGuiSetWindowTitle(OsGuiHandle window, const char* title);
 

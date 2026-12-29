@@ -6,6 +6,9 @@
 
 namespace Casc {
 
+/// How often a thread that waits asks whether it still should.
+static constexpr std::chrono::milliseconds LOOK(50);
+
 bool FileList::AddName(std::string_view name) {
     CatalogueEntry entry;
 
@@ -60,9 +63,25 @@ void FileGroup::Wait() {
     this->WaitUntil([] { return false; });
 }
 
-void FileGroup::WaitUntil(const std::function<bool()>& isEnough) {
+void FileGroup::WaitUntil(const std::function<bool()>& isEnough, const std::function<bool()>& goesOn) {
     std::unique_lock lock(this->m_lock);
-    this->m_changed.wait(lock, [&] { return this->m_isTold || isEnough(); });
+    const auto isOver = [&] { return this->m_isTold || isEnough(); };
+
+    if (!goesOn) {
+        this->m_changed.wait(lock, isOver);
+        return;
+    }
+
+    while (!this->m_changed.wait_for(lock, LOOK, isOver)) {
+        // It may end the source, which tells every group.
+        lock.unlock();
+
+        if (!goesOn()) {
+            return;
+        }
+
+        lock.lock();
+    }
 }
 
 void FileGroup::Tell() {

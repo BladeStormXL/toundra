@@ -609,6 +609,12 @@ LRESULT CALLBACK CGxDeviceVulkan::WindowProc(HWND hwnd, UINT message, WPARAM wpa
         return DefWindowProcA(hwnd, message, wparam, lparam);
     }
 
+    // The thread waits for a file, in the middle of a picture perhaps: these change what it draws in, and come again afterwards.
+    if (OsGuiIsLookingForClose() && (message == WM_SIZE || message == WM_ACTIVATE || message == WM_SETFOCUS || message == WM_KILLFOCUS || message == WM_DISPLAYCHANGE)) {
+        PostMessageA(hwnd, message, wparam, lparam);
+        return 0;
+    }
+
     switch (message) {
         case WM_DESTROY:
             device->DeviceWM(GxWM_Destroy, 0, 0);

@@ -196,7 +196,7 @@ class ServerSource::StoredFile : public SourceFile {
             group = this->m_group;
         }
 
-        group->WaitUntil(isHere);
+        group->WaitUntil(isHere, this->m_source.m_options.goesOn);
         return isHere();
     }
 };
