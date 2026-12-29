@@ -5,6 +5,7 @@
 #include <set>
 #include <utility>
 #include "engine/graphics/device/modern-programs/Bytes.h"
+#include "engine/graphics/device/modern-programs/Layout.h"
 #include "engine/graphics/device/modern-programs/SpirvModule.h"
 
 namespace ModernPrograms {
@@ -626,6 +627,54 @@ bool ReadsRecords(std::span<const uint32_t> module, const RecordsPlace& place) {
     });
 
     return reads;
+}
+
+RecordNumber RecordNumberOf(std::span<const uint32_t> module) {
+    std::set<uint32_t> atLocation;
+    std::set<uint32_t> drawIndices;
+    spv::ExecutionModel model = spv::ExecutionModel::Max;
+    bool isPushed = false;
+    bool isDrawn = false;
+    bool isGiven = false;
+    bool isTaken = false;
+    bool shortInstruction = false;
+
+    const bool whole = ForEachInstruction(module, [&](const Instruction& i) {
+        if (i.op == spv::Op::OpFunction) {
+            return false;
+        }
+
+        if (i.Count() < FewestWords(i.op)) {
+            shortInstruction = true;
+            return false;
+        }
+
+        if (i.op == spv::Op::OpEntryPoint) {
+            model = static_cast<spv::ExecutionModel>(i[1]);
+        } else if (i.op == spv::Op::OpDecorate && i[2] == Word(spv::Decoration::Location) && i[3] == RECORD_NUMBER_LOCATION) {
+            atLocation.insert(i[1]);
+        } else if (i.op == spv::Op::OpDecorate && i[2] == Word(spv::Decoration::BuiltIn) && i[3] == Word(spv::BuiltIn::DrawIndex)) {
+            drawIndices.insert(i[1]);
+        } else if (i.op == spv::Op::OpVariable) {
+            // The translator leaves the push constants and the location to the number of the record.
+            isPushed |= i[3] == Word(spv::StorageClass::PushConstant);
+            isDrawn |= i[3] == Word(spv::StorageClass::Input) && drawIndices.count(i[2]) != 0;
+            isGiven |= i[3] == Word(spv::StorageClass::Output) && atLocation.count(i[2]) != 0;
+            isTaken |= i[3] == Word(spv::StorageClass::Input) && atLocation.count(i[2]) != 0;
+        }
+
+        return true;
+    });
+
+    if (!whole || shortInstruction) {
+        return RecordNumber::None;
+    }
+
+    if (isPushed) {
+        return model == spv::ExecutionModel::Vertex && isDrawn && isGiven ? RecordNumber::HandedOn : RecordNumber::Pushed;
+    }
+
+    return model == spv::ExecutionModel::Fragment && isTaken ? RecordNumber::FromVertex : RecordNumber::None;
 }
 
 } // namespace ModernPrograms
