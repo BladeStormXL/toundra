@@ -1582,7 +1582,7 @@ typedef struct ext_spell_effect {
     int32_t misc_value_b;
     int32_t item;            /* the item it makes or needs */
     int32_t trigger_spell;   /* the spell it casts or teaches */
-    uint32_t class_mask[3];  /* the spells of the class it changes, against `class_mask` of ext_spell */
+    uint32_t class_mask[4];  /* the spells of the class it changes, against `class_mask` of ext_spell; the fourth word is 0 for this client */
 } ext_spell_effect;
 
 /* ext_spell::has. Without its flag the spell has none, and the fields are not read. */
@@ -1616,7 +1616,7 @@ typedef struct ext_spell {
     int32_t prevention_type;
     uint32_t attributes[8]; /* Attributes, then AttributesEx, ExB to ExG */
     int32_t class_set;      /* the class whose modifiers count */
-    uint32_t class_mask[3];
+    uint32_t class_mask[4]; /* the fourth word is 0 for this client */
     int32_t difficulty; /* SpellDifficulty */
 
     /* Its times, in milliseconds. The levels are those above base_level. */
@@ -1644,7 +1644,7 @@ typedef struct ext_spell {
     int32_t power_type; /* -2: health, 0 to 6: mana, rage, focus, energy, happiness, runes, runic power */
     int32_t power_cost;
     int32_t power_cost_per_level;
-    int32_t power_cost_percent; /* of the base power */
+    float power_cost_percent; /* of the base power. Rounded to the nearest whole number, a half away from 0: 2.5 is 3 */
     int32_t power_per_second;
     int32_t power_per_second_per_level;
     int32_t rune_cost;     /* SpellRuneCost */
@@ -1698,10 +1698,12 @@ typedef struct ext_spell {
     int32_t equipped_item_slots;
 
     /*
-     * How it shows. An icon is a row of SpellIcon, or the number of a file when `icon_file` is not 0: a script is then given
+     * How it shows. `visual`: the one it has, and the one for a player who wants less blood, 0 when it is the same. Each is looked
+     * up as for a spell of Spell.dbc: the row of SpellVisual.db2 when the client uses that file and it has the number, else the
+     * one of SpellVisual.dbc. An icon is a row of SpellIcon, or the number of a file when `icon_file` is not 0: a script is then given
      * its digits where it had a path ("files" says what takes them). The active one is shown while the spell is on.
      */
-    int32_t visual[2]; /* SpellVisual */
+    int32_t visual[2];
     int32_t icon;
     uint32_t icon_file;
     int32_t active_icon;
@@ -1710,7 +1712,6 @@ typedef struct ext_spell {
     int32_t stance_bar_order;
     int32_t modal_next_spell;
     int32_t description_variables; /* SpellDescriptionVariables */
-    uint32_t reserved;             /* 0 */
 } ext_spell;
 
 typedef struct ext_rows_api {
@@ -1743,7 +1744,7 @@ typedef struct ext_rows_api {
      * Whether the client uses the newer file of a table, named as `find` names one: "CreatureDisplayInfo" for
      * CreatureDisplayInfo.db2. It does when the file is there, unless `use` is 0: then it does not look for the file, and the
      * 3.3.5 one alone counts; a table without a 3.3.5 file has no rows, nor have those the client reads only beside it. The last call
-     * for a name counts.
+     * for a name counts. A DLL that is unloaded before the client reads its tables takes its choices with it.
      *
      * From ext_host_start on, EXT_HOST_STAGE_ARCHIVES and EXT_HOST_STAGE_ENGINE included. 1; 0 for a name the client reads no
      * .db2 of, and once it has begun to read its tables. Main thread.
@@ -1768,12 +1769,14 @@ typedef struct ext_rows_api {
      *
      * Answers how many were taken. One that is refused is left out whole, and Spell.dbc answers for its number when it has it. A
      * line in Logs\Extensions.log names each one with the reason, in every build of the client:
-     * - a struct_size smaller than this one, or not that of the first of the array;
+     * - a struct_size that is not that of the first of the array; when that one is smaller than this struct, none is taken, and one
+     *   line says it;
      * - a number out of 1 to EXT_SPELL_ID_MOST, or already given;
      * - more effects than the client takes, null `effects` with a count, an `index` it does not take or that is there twice;
-     * - a float that is no number, or infinite;
+     * - a float that is no number, or infinite; a power_cost_percent beyond 1000000, or below its opposite;
      * - a power_type that is not in the list;
-     * - an effect that teaches a language (39) or skins (95) with a misc_value the client has no language or no kind of skin for.
+     * - a fourth word of a class_mask that is not 0;
+     * - effect 0 teaches a language (39) or skins (95), with a misc_value the client has no language or no kind of skin for.
      * A kind of effect or of aura the client does not know is taken, and does nothing.
      *
      * 0 at any other moment, for a null `spells`, and from another thread.
@@ -3561,12 +3564,13 @@ EXT_TABLE_SIZE_IS(ext_looks_api, 56);
 EXT_TABLE_PLACE_IS(ext_looks_api, set_shown, 48);
 EXT_TABLE_SIZE_IS(ext_rows_table, 24);
 EXT_TABLE_PLACE_IS(ext_rows_table, newer, 20);
-EXT_TABLE_SIZE_IS(ext_spell_effect, 108);
+EXT_TABLE_SIZE_IS(ext_spell_effect, 112);
 EXT_TABLE_PLACE_IS(ext_spell_effect, target_a, 40);
 EXT_TABLE_PLACE_IS(ext_spell_effect, class_mask, 96);
 EXT_TABLE_SIZE_IS(ext_spell, 496);
 EXT_TABLE_PLACE_IS(ext_spell, effects, 40);
-EXT_TABLE_PLACE_IS(ext_spell, description_variables, 488);
+EXT_TABLE_PLACE_IS(ext_spell, power_cost_percent, 216);
+EXT_TABLE_PLACE_IS(ext_spell, description_variables, 492);
 EXT_TABLE_SIZE_IS(ext_rows_api, 72);
 EXT_TABLE_PLACE_IS(ext_rows_api, text, 40);
 EXT_TABLE_PLACE_IS(ext_rows_api, give_spells, 64);

@@ -862,6 +862,7 @@ static void InitializeClient() {
     WowSysMessageOutput::Initialize();
     ClientRegisterConsoleCommands();
     Tables::Load();
+    ExtensionTables::GiveSpells();
     LoadingScreenInitialize();
     FrameScript_Initialize(0);
     SI2::Init(0);

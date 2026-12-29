@@ -39,12 +39,21 @@ namespace {
 std::vector<StockTable> s_stockTables;
 std::atomic<bool> s_areStockTablesHeld;
 
+bool s_hasBegun;
+/// The newer files that are not read, by their name as the row types have it. Only read once Load has begun.
+std::unordered_set<std::string_view> s_unusedNewer;
+
 constexpr const char* NEWER_FOLDERS[] = { "DB2FilesClient\\", "DBFilesClient\\" };
 
 /// The newer files of a name the archives hold, in the order they are read: that of the language of the client, then the one
 /// without a language, each from the first of the two folders that has it.
 std::vector<std::string> FindNewerFiles(const char* name) {
     std::vector<std::string> found;
+
+    if (s_unusedNewer.contains(name)) {
+        return found;
+    }
+
     const std::string language = Tables::Language();
     const auto find = [&](const std::string& file) {
         const auto folder = std::ranges::find_if(NEWER_FOLDERS, [&](const char* one) { return SFile::FileExists((one + file).c_str()) != 0; });
@@ -117,10 +126,22 @@ consteval size_t CountStock(Formats::RowTypes<Rows...>) {
 
 static_assert(CountStock(HeldRows()) <= StockTables::MOST, "the extensions have no mark for some of the tables");
 
+/// Whether a newer file has this name, in any case.
+bool IsNamed(const char* newer, std::string_view name) {
+    return newer && strlen(newer) == name.size() && !SStrCmpI(newer, name.data(), name.size());
+}
+
 template <class... Rows>
 bool TookOneOf(std::string_view name, Formats::RowTypes<Rows...>) {
-    const auto isNamed = [name](const char* newer) { return newer && strlen(newer) == name.size() && !SStrCmpI(newer, name.data(), name.size()); };
-    return ((isNamed(Rows::FILES.newer) && !g_table<Rows>.NewerRows().empty()) || ...);
+    return ((IsNamed(Rows::FILES.newer, name) && !g_table<Rows>.NewerRows().empty()) || ...);
+}
+
+/// The name of a newer file as the row types have it; null when none has it.
+template <class... Rows>
+const char* NewerNameOf(std::string_view name, Formats::RowTypes<Rows...>) {
+    const char* found = nullptr;
+    ((IsNamed(Rows::FILES.newer, name) && (found = Rows::FILES.newer)) || ...);
+    return found;
 }
 
 /// Whether a table has rows of a newer file of this name, "ChrRaces", in any case.
@@ -252,6 +273,7 @@ std::vector<StockTable> ReadAll() {
 } // namespace
 
 void Tables::Load() {
+    s_hasBegun = true;
     s_areStockTablesHeld.store(false, std::memory_order_release);
     s_stockTables = ReadAll();
     CreatureLooks::Load();
@@ -271,6 +293,32 @@ void Tables::Load() {
 
 void Tables::Close() {
     s_areStockTablesHeld.store(false);
+}
+
+bool Tables::HasBegun() {
+    return s_hasBegun;
+}
+
+bool Tables::UseNewer(std::string_view name, bool isUsed) {
+    const char* const file = s_hasBegun ? nullptr : NewerNameOf(name, HeldRows());
+
+    if (!file) {
+        return false;
+    }
+
+    if (isUsed) {
+        s_unusedNewer.erase(file);
+    } else {
+        s_unusedNewer.insert(file);
+    }
+
+    return true;
+}
+
+void Tables::UseEveryNewer() {
+    if (!s_hasBegun) {
+        s_unusedNewer.clear();
+    }
 }
 
 std::span<const StockTable> StockTables::Held() {

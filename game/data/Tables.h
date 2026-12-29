@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <vector>
 #include "engine/formats/tables/Table.h"
 
@@ -18,6 +19,9 @@
  * A row is read only and is as one file has it, never made of both. Find gives the row of the newer file when it has the
  * number, else that of the 3.3.5 file. FindStock and FindNewer ask one kind of file, StockRows and NewerRows go over it.
  * The class is Formats::Table (engine/formats/tables/Table.h).
+ *
+ * A table whose FILES say takesGiven also takes rows from an extension, whole ones that stand in the place of those of the 3.3.5
+ * file (Table::TakeGiven). They are given right after Load, before anything asks.
  *
  * To add a table:
  *
@@ -369,6 +373,17 @@ void Load();
 
 /// The extensions are given no table from here on. The rows stay.
 void Close();
+
+/// Whether Load was called: the files it reads are settled.
+bool HasBegun();
+
+/**
+ * Whether Load reads the newer files of this name, as it does unless it is told not to; with false they count as absent. The name
+ * is without folder and ending, in any case. False when no table has such a file, and once Load was called. Main thread.
+ */
+bool UseNewer(std::string_view name, bool isUsed);
+/// Before Load, all of them are read again.
+void UseEveryNewer();
 
 /**
  * Reads one table before the others, on the main thread, for who needs its rows before Load: the client ends when its 3.3.5

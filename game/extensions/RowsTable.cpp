@@ -2,10 +2,12 @@
 #include <cstring>
 #include <functional>
 #include "engine/storm/storm.h"
+#include "game/data/Tables.h"
 #include "game/data/dbc/StockTables.h"
+#include "game/extensions/GivenSpells.h"
 
 // The table "rows": the 3.3.5 tables the client holds, read by the number of a column in the file. Nothing here writes to
-// a row, and nothing is read from a file.
+// a row, and nothing is read from a file. And what an extension says of what the client reads, before and after it does.
 
 namespace ExtensionTables {
     static_assert(EXT_ROWS_NONE == Formats::IdIndex::NONE);
@@ -103,8 +105,44 @@ namespace ExtensionTables {
         return at && at->kind == Formats::StockPlace::Kind::Text ? Kept<const char*>(*table, place, at->offset) : nullptr;
     }
 
+    // ---- What the client reads
+
+    static void (*s_giver)();
+    static bool s_isGiving;
+
+    static int ApiUseNewer(const char* name, int use) {
+        return OnMainThread() && name && Tables::UseNewer(name, use != 0);
+    }
+
+    static int ApiSetGiver(void (*fn)()) {
+        if (!OnMainThread() || Tables::HasBegun()) {
+            return 0;
+        }
+
+        s_giver = fn;
+        return 1;
+    }
+
+    static uint32_t ApiGiveSpells(const ext_spell* spells, uint32_t count) {
+        return OnMainThread() && s_isGiving && spells && count ? GivenSpells::Take(spells, count) : 0;
+    }
+
+    void GiveSpells() {
+        if (!s_giver || !OnMainThread()) {
+            return;
+        }
+
+        s_isGiving = true;
+        RunFunction("rows", "set_giver", [](void*) { s_giver(); }, nullptr);
+        s_isGiving = false;
+        s_giver = nullptr;
+        GivenSpells::Place();
+    }
+
     // A call of another thread that is still running reads rows that stay until the program ends.
     void RowsForget() {
+        s_giver = nullptr;
+        Tables::UseEveryNewer();
         StopServing();
     }
 
@@ -116,5 +154,8 @@ namespace ExtensionTables {
         ApiId,
         ApiNumber,
         ApiText,
+        ApiUseNewer,
+        ApiSetGiver,
+        ApiGiveSpells,
     };
 }
