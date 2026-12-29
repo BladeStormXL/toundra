@@ -282,11 +282,11 @@ bool SunRaysPass::MakePictures(const Modern::SunRayPictures& wanted) {
         return false;
     }
 
-    // What was drawn with the former ones keeps them until its submission has run.
-    std::ranges::for_each(this->m_pictures, [this](Picture& picture) { this->Release(picture); });
+    // Those there are stay until all of these are there: a refusal leaves something to draw with.
+    decltype(this->m_pictures) made;
     bool isMade = true;
 
-    for (Picture& picture : this->m_pictures) {
+    for (Picture& picture : made) {
         if (isMade) {
             picture.image = this->m_context->CreateImage(desc);
             picture.slot = picture.image.handle ? this->m_bindless->AddImage(picture.image.view) : 0;
@@ -294,6 +294,12 @@ bool SunRaysPass::MakePictures(const Modern::SunRayPictures& wanted) {
         }
     }
 
+    if (isMade) {
+        std::swap(made, this->m_pictures);
+    }
+
+    // What was drawn with the former ones keeps them until its submission has run.
+    std::ranges::for_each(made, [this](Picture& picture) { this->Release(picture); });
     return isMade;
 }
 

@@ -349,8 +349,9 @@ Modern::ModelQuality Models::Quality() const {
     if (this->m_isWindow) {
         // The grid of the fog is one of the view of the world. It chooses no program: see SetQuality.
         quality.fogGrid = false;
-        // Some windows have no other light than their lamps. This does: see FindChoice.
+        // Some windows have no other light than their lamps. They reach what is seen through as well. See FindChoice.
         quality.localLights = true;
+        quality.lightCells = true;
         // The light of a window has no sky, no horizon and no ground, and adds up to more than white: these programs cut the sum there.
         quality.fullLight = false;
     }
