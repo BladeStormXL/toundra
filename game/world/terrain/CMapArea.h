@@ -19,6 +19,12 @@
 #include "game/world/terrain/TerrainSquares.h"
 #include "game/world/World.h"
 
+namespace Casc {
+
+enum class Priority : uint8_t;
+
+}
+
 class CAsyncObject;
 class CMapArea;
 class CMapAreaChunkLink;
@@ -88,6 +94,8 @@ class CMapArea : public CMapBaseObj {
     /// @param fileName  the name of the tile, or its number in digits. A text, as the extensions that hook this are promised.
     void Load(const char* fileName);
     void CancelLoad();
+    /// Which of its files come first while they are not on this computer yet.
+    void Rank(Casc::Priority priority);
     /**
      * Has the squares made of the chunks the view is about to cover, and drops those of the chunks far from it. Once the
      * chunks in view are made; it does something only while the chunks are listened to and when the view has moved.

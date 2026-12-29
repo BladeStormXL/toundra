@@ -1,11 +1,17 @@
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
+#include <unordered_map>
+#include <utility>
+#include <vector>
 #include "engine/services/AsyncFile.h"
 #include "engine/services/JobThreads.h"
 #include "engine/base/Prop.h"
 #include "engine/core/files/SFile2-Core.h"
+#include "engine/core/files/StorageFiles.h"
 #include "engine/event/Event.h"
 #include "engine/graphics/device/CGxDevice.h"
 #include "engine/platform/TimeManager.h"
@@ -57,8 +63,155 @@ static TSGrowableArray<int32_t (*)()> s_asyncStatusHandlers;
 
 static SCritSect g_queueLock;
 
-/// Raised each time a file that was read, and parsed when it asks for it, is ready for the main thread.
+/// Raised each time a file that was read, and parsed when it asks for it, is ready for the main thread, or came to this computer.
 static Signal s_fileRead;
+
+static void AsyncFileReadStart(CAsyncObject* object) {
+    AsyncFileReadObject(object, 0);
+}
+
+namespace {
+
+/** What an object waits for that is on its way to this computer. */
+struct Coming {
+    StorageFiles::Arrival arrival;
+    void (*here)(CAsyncObject* object);
+    /// Grows from one to the next.
+    uint64_t order;
+};
+
+} // namespace
+
+/// Of g_queueLock. An object in it is in no list.
+static std::unordered_map<CAsyncObject*, Coming> s_coming;
+/// Some of them may have come: the main thread looks.
+static std::atomic<bool> s_hasArrived;
+static uint64_t s_comingOrder;
+/// Those of the objects that wait no more, since one began to wait with none before it.
+static uint64_t s_bytesCame;
+
+/// Of a job thread, while it parses: the files the parse did not find here, and the object it is for.
+static thread_local std::vector<Casc::CatalogueEntry>* t_absent;
+static thread_local const CAsyncObject* t_parsed;
+
+/// With g_queueLock. False when all of the files are here.
+static bool Await(CAsyncObject* object, std::span<const Casc::CatalogueEntry> files, void (*here)(CAsyncObject* object)) {
+    StorageFiles::Arrival arrival = StorageFiles::Bring(files, Casc::Priority::Soon, [](const Casc::FileGroup&) {
+        s_hasArrived = true;
+        s_fileRead.Raise();
+    });
+
+    if (!arrival) {
+        return false;
+    }
+
+    if (s_coming.empty()) {
+        s_bytesCame = 0;
+    }
+
+    object->link.Unlink();
+    s_coming.insert_or_assign(object, Coming{ std::move(arrival), here, s_comingOrder++ });
+    return true;
+}
+
+/// With g_queueLock.
+static bool AwaitFile(CAsyncObject* object, void (*here)(CAsyncObject* object)) {
+    Casc::CatalogueEntry file;
+    return !object->isLost && !SFile::IsHere(object->file) && StorageFiles::FindStored(FileKey(object->file->m_number), file) && Await(object, { &file, 1 }, here);
+}
+
+bool AsyncFileReadBring(CAsyncObject* object, void (*here)(CAsyncObject* object)) {
+    g_queueLock.Enter();
+    const bool isComing = AwaitFile(object, here);
+    g_queueLock.Leave();
+    return isComing;
+}
+
+bool AsyncFileReadIsComing(CAsyncObject* object) {
+    g_queueLock.Enter();
+    const bool isComing = s_coming.contains(object);
+    g_queueLock.Leave();
+    return isComing;
+}
+
+uint32_t AsyncFileReadComingCount() {
+    g_queueLock.Enter();
+    const auto count = static_cast<uint32_t>(s_coming.size());
+    g_queueLock.Leave();
+    return count;
+}
+
+ComingBytes AsyncFileReadGetComingBytes() {
+    g_queueLock.Enter();
+    ComingBytes bytes = { s_bytesCame, s_bytesCame };
+
+    for (const auto& [object, coming] : s_coming) {
+        bytes.done += coming.arrival.GetBytesDone();
+        bytes.all += coming.arrival.GetBytes();
+    }
+
+    g_queueLock.Leave();
+    return bytes;
+}
+
+void AsyncFileReadRank(CAsyncObject* object, Casc::Priority priority) {
+    g_queueLock.Enter();
+
+    if (const auto found = s_coming.find(object); found != s_coming.end()) {
+        found->second.arrival.SetPriority(priority);
+    }
+
+    g_queueLock.Leave();
+}
+
+bool AsyncFileReadHas(FileKey file) {
+    uint32_t number = 0;
+    Casc::CatalogueEntry stored;
+
+    if (!t_absent || t_parsed->isLost || SFile::WhereIs(file, &number) != Whereabouts::NotHere || !StorageFiles::FindStored(FileKey(number), stored)) {
+        return true;
+    }
+
+    t_absent->push_back(stored);
+    return false;
+}
+
+/// Goes on with the objects whose files came, in the order they were asked for.
+static void TakeArrived() {
+    if (!s_hasArrived.exchange(false)) {
+        return;
+    }
+
+    std::vector<std::pair<uint64_t, CAsyncObject*>> arrived;
+    g_queueLock.Enter();
+
+    for (const auto& [object, coming] : s_coming) {
+        if (coming.arrival.HasEnded()) {
+            arrived.emplace_back(coming.order, object);
+        }
+    }
+
+    g_queueLock.Leave();
+    std::ranges::sort(arrived);
+
+    for (const auto& [order, object] : arrived) {
+        g_queueLock.Enter();
+        const auto found = s_coming.find(object);
+
+        // One of the calls below may have given it up.
+        if (found == s_coming.end() || found->second.order != order) {
+            g_queueLock.Leave();
+            continue;
+        }
+
+        s_bytesCame += found->second.arrival.GetBytes();
+        object->isLost = found->second.arrival.HasFailed();
+        void (*const here)(CAsyncObject*) = found->second.here;
+        s_coming.erase(found);
+        g_queueLock.Leave();
+        here(object);
+    }
+}
 
 BOOL CAsyncObject::IsPending() const {
     return !this->isCurrent && !this->isRead && !this->isProcessed;
@@ -98,6 +251,7 @@ static void AsyncFileReadUnloadPostList() {
 
 int32_t AsyncFileReadPollHandler(const void* data, void* param) {
     uint32_t start = OsGetAsyncTimeMs();
+    TakeArrived();
 
     while (true) {
         g_queueLock.Enter();
@@ -175,6 +329,7 @@ void AsyncFileReadDestroyObject(CAsyncObject* object) {
         g_queueLock.Enter();
     }
 
+    s_coming.erase(object);
     object->link.Unlink();
 
     if (object->file) {
@@ -196,11 +351,13 @@ int32_t AsyncFile::Cancel(CAsyncObject* object, void (*callback)(CAsyncObject*))
         object->userArg = object;
         object->userPostUnloadCallback = reinterpret_cast<CAsyncObject::POST_CALLBACK>(callback ? callback : DefaultAsyncObjectCleanupCallback);
         object->userPostloadCallback = object->userPostUnloadCallback;
+        object->isCancelled = 1;
         g_queueLock.Leave();
 
         return 0;
     }
 
+    s_coming.erase(object);
     SFileCloseFile(object->file);
     object->link.Unlink();
     AsyncFileRead::s_asyncFileReadFreeList.LinkToHead(object);
@@ -255,7 +412,7 @@ void AsyncFileReadWaitForRead(uint32_t timeoutMs) {
     }
 }
 
-void AsyncFileReadWait(CAsyncObject* object) {
+bool AsyncFileReadWait(CAsyncObject* object) {
     static int32_t s_waiting;
 
     STORM_ASSERT(object);
@@ -263,10 +420,11 @@ void AsyncFileReadWait(CAsyncObject* object) {
     // Nothing to wait for. A callback that waits for its own file comes here, inside another wait or not.
     g_queueLock.Enter();
     const bool isProcessed = object->isProcessed;
+    const bool isComing = s_coming.contains(object);
     g_queueLock.Leave();
 
-    if (isProcessed) {
-        return;
+    if (isProcessed || isComing) {
+        return isProcessed;
     }
 
     if (s_waiting) {
@@ -299,6 +457,8 @@ void AsyncFileReadWait(CAsyncObject* object) {
         s_ingameStartCallback();
     }
 
+    bool isRead = true;
+
     do {
         if (s_ingameProgressCallback) {
             s_ingameProgressCallback(0.0f, 0);
@@ -310,11 +470,19 @@ void AsyncFileReadWait(CAsyncObject* object) {
             break;
         }
 
+        // Its bytes were damaged, or its parse needs a file that is not here.
+        if (AsyncFileReadIsComing(object)) {
+            s_asyncWaitObject = nullptr;
+            isRead = false;
+            break;
+        }
+
         AsyncFileReadWaitForRead(1);
     } while (true);
 
     s_frameWaits--;
     s_waiting--;
+    return isRead;
 }
 
 bool AsyncFileReadIsWaiting() {
@@ -348,6 +516,8 @@ CAsyncObject* AsyncFileReadAllocObject() {
     object->m_char24 = 0;
     object->m_char25 = 0;
     object->readFailed = 0;
+    object->isCancelled = 0;
+    object->isLost = 0;
     object->queuedFrame = 0;
     object->priority = 126;
 
@@ -396,6 +566,50 @@ static void AsyncFileReadLinkStaleObject(CAsyncObject* object, int32_t urgent) {
     object->m_char25 = 1;
 }
 
+/// Has a job thread parse an object that was read, which is current and in the list of those that were.
+static void Parse(CAsyncObject* object) {
+    // What the job is given is copied here: a cancelled read changes the other fields.
+    JobThreads::Run([object, parse = object->userParseCallback, parseArg = object->userParseArg] {
+        std::vector<Casc::CatalogueEntry> absent;
+        t_absent = &absent;
+        t_parsed = object;
+        const bool waits = SFile::SetWaits(false);
+
+        while (true) {
+            parse(parseArg);
+            g_queueLock.Enter();
+
+            if (absent.empty() || object->isCancelled) {
+                object->isRead = 1;
+                break;
+            }
+
+            const auto parseAgain = [](CAsyncObject* arrived) {
+                g_queueLock.Enter();
+                s_asyncFileReadPostList.LinkToTail(arrived);
+                arrived->isCurrent = 1;
+                g_queueLock.Leave();
+                Parse(arrived);
+            };
+
+            if (Await(object, absent, parseAgain)) {
+                break;
+            }
+
+            // They came meanwhile.
+            g_queueLock.Leave();
+            absent.clear();
+        }
+
+        object->isCurrent = 0;
+        g_queueLock.Leave();
+        SFile::SetWaits(waits);
+        t_absent = nullptr;
+        t_parsed = nullptr;
+        s_fileRead.Raise();
+    });
+}
+
 static uint32_t STORMAPI AsyncFileReadThread(void* param) {
     CAsyncThread* thread = static_cast<CAsyncThread*>(param);
     CAsyncQueue* queue = thread->queue;
@@ -439,12 +653,20 @@ static uint32_t STORMAPI AsyncFileReadThread(void* param) {
             STORM_ASSERT(object->size);
             STORM_ASSERT(object->userPostloadCallback);
 
+            bool isAbsent = false;
+
             for (int32_t retries = 10; retries; ) {
                 if (SFile::IsStreamingMode() && object->file->m_type) {
                     SFile::MakeFileLocal(object->file, (object->priority > 127) + 1, true);
                 }
 
                 if (SFileReadFile(object->file, object->buffer, object->size, nullptr, nullptr, 0)) {
+                    break;
+                }
+
+                // Bytes on the disk of this computer were damaged: they come again.
+                if (SErrGetLastError() == STORM_ERROR_NOT_READY && !object->isLost) {
+                    isAbsent = true;
                     break;
                 }
 
@@ -462,24 +684,36 @@ static uint32_t STORMAPI AsyncFileReadThread(void* param) {
             }
 
             g_queueLock.Enter();
-            s_asyncFileReadPostList.LinkToTail(object);
             thread->currentObject = nullptr;
 
-            if (object->userParseCallback) {
-                // The object stays current, so that it is neither taken nor freed, until the job has run. What the
-                // job is given was copied here: a cancelled read changes the other fields.
-                const CAsyncObject::POST_CALLBACK parse = object->userParseCallback;
-                void* const parseArg = object->userParseArg;
-                g_queueLock.Leave();
+            if (isAbsent && !object->isCancelled) {
+                object->isCurrent = 0;
 
-                JobThreads::Run([object, parse, parseArg] {
-                    parse(parseArg);
-                    g_queueLock.Enter();
-                    object->isCurrent = 0;
-                    object->isRead = 1;
+                if (!AwaitFile(object, AsyncFileReadStart)) {
+                    // Not taken for damaged yet, or here again.
+                    object->queue = queue;
+                    queue->readList.LinkToTail(object);
                     g_queueLock.Leave();
-                    s_fileRead.Raise();
-                });
+                    OsSleep(1);
+                    continue;
+                }
+
+                g_queueLock.Leave();
+                s_fileRead.Raise();
+                continue;
+            }
+
+            if (isAbsent) {
+                memset(object->buffer, 0, object->size);
+                object->readFailed = 1;
+            }
+
+            s_asyncFileReadPostList.LinkToTail(object);
+
+            if (object->userParseCallback) {
+                // The object stays current, so that it is neither taken nor freed, until the job has run.
+                g_queueLock.Leave();
+                Parse(object);
             } else {
                 object->isCurrent = 0;
                 object->isRead = 1;
@@ -562,6 +796,13 @@ void AsyncFileReadObject(CAsyncObject* object, int32_t urgent) {
     STORM_ASSERT(object->size);
     STORM_ASSERT(object->userPostloadCallback);
 
+    // The thread that reads never waits for the server: others would wait with it.
+    SFile::DoNotWait(object->file);
+
+    if (AsyncFileReadBring(object, AsyncFileReadStart)) {
+        return;
+    }
+
     CAsyncQueue* queue = s_asyncQueues[0];
 
     if (SFile::IsStreamingMode()) {
@@ -616,6 +857,7 @@ void AsyncFileReadDestroy() {
 
     AsyncFileReadUnloadPostList();
     AsyncFileRead::s_asyncFileReadFreeList.Clear();
+    s_coming.clear();
 
 #if defined(TOUNDRA_ASSERTIONS)
     for (CAsyncQueue* queue = s_asyncQueueList.Head(); !s_asyncQueueList.IsEnd(queue); queue = s_asyncQueueList.RawNext(queue)) {
@@ -689,6 +931,10 @@ static int32_t AsyncFileReadWaitingCount() {
 // True while there is something to wait for. When every read under way was cancelled, the files that waited for their
 // turn are started here; if none of them starts, waiting longer would change nothing.
 static bool AsyncFileReadKeepWaiting() {
+    if (AsyncFileReadComingCount()) {
+        return false;
+    }
+
     if (AsyncFileReadIsReading()) {
         return true;
     }

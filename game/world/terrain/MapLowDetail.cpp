@@ -1,5 +1,6 @@
 #include "game/world/buildings/BuildingData.h"
 #include "game/world/terrain/MapLowDetail.h"
+#include <algorithm>
 #include "game/world/terrain/TerrainRead.h"
 #include "engine/base/HookPoint.h"
 #include "engine/console/IConsole.h"
@@ -121,10 +122,36 @@ void CMapLowDetail::FindFarThings(const C3Vector& eye, bool isMainView, FarThing
     for (uint32_t i = 0; i < this->m_mapObjDefList.Count(); i++) {
         CMapObjDef* def = this->m_mapObjDefList.m_data[i];
 
-        if (def->mapObj->isGroupLoaded && !CWorldScene::FrustumCull(&def->bbox) && !(isMainView && CWorldOcclusion::QueryVolumes(&def->sphere))) {
+        if (def->mapObj->isGroupLoaded && !CWorldScene::FrustumCull(&def->bbox) && !(isMainView && CWorldOcclusion::QueryVolumes(&def->sphere)) && std::ranges::find(this->m_comingBuildings, def) == this->m_comingBuildings.end()) {
             things.buildings.push_back(def);
         }
     }
+}
+
+/// Reads what a building does not have yet. False while some of it is still on its way to this computer.
+static bool ReadWhole(CMapObj& building) {
+    building.WaitLoad();
+
+    if (!building.isGroupLoaded) {
+        return false;
+    }
+
+    bool isWhole = true;
+
+    for (uint32_t group = 0; group < building.GroupCount(); group++) {
+        if (!building.IsGroupLoaded(group) && !building.IsGroupLoading(group)) {
+            building.ReadGroup(group);
+        }
+
+        building.WaitLoadGroup(group);
+        isWhole &= !building.IsGroupLoading(group);
+    }
+
+    return isWhole;
+}
+
+void CMapLowDetail::Update() {
+    std::erase_if(this->m_comingBuildings, [](const CMapObjDef* def) { return ReadWhole(*def->mapObj); });
 }
 
 void CMapLowDetail::Load(const char* mapPath, const char* mapName) {
@@ -237,22 +264,8 @@ void CMapLowDetail::Load(const char* mapPath, const char* mapName) {
         const BuildingPlacement& def = terrain.buildings[i];
         CMapObjDef* mapObjDef = CMap::CreateMapObjDef(terrain.names.data() + def.name, def, &center, false);
 
-        if (!CMap::s_isStreamingMode) {
-            CMapObj* mapObj = mapObjDef->mapObj;
-
-            if (!mapObj->isGroupLoaded) {
-                mapObj->WaitLoad();
-            }
-
-            uint32_t groupCount = mapObj->GroupCount();
-
-            for (uint32_t j = 0; j < groupCount; j++) {
-                if (!mapObj->IsGroupLoaded(j)) {
-                    STORM_ASSERT(mapObj->IsGroupLoading(j) == 0);
-                    mapObj->ReadGroup(j);
-                    mapObj->WaitLoadGroup(j);
-                }
-            }
+        if (!CMap::s_isStreamingMode && !ReadWhole(*mapObjDef->mapObj)) {
+            this->m_comingBuildings.push_back(mapObjDef);
         }
 
         mapObjDef->AddRef();
@@ -274,5 +287,6 @@ void CMapLowDetail::Unload() {
     }
 
     this->m_mapObjDefList.m_count = 0;
+    this->m_comingBuildings.clear();
     this->m_terrain.reset();
 }

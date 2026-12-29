@@ -232,6 +232,7 @@ class CMapObj : public CMapObjIndex, public TSHashObject<CMapObj, HASHKEY_NONE> 
     int32_t LightCount() const;
     int32_t FogCount() const;
     int32_t ConvexVolumePlaneCount() const;
+    // Without effect for a file that is not on this computer yet: the building, or the group, is then still loading.
     void WaitLoad();
     void WaitLoadGroup(uint32_t index);
     void GetBounds(CAaBox* box);

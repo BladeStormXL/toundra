@@ -9,6 +9,7 @@
 #include <vector>
 #include "engine/base/Jobs.h"
 #include "engine/core/files/SFile2-Core.h"
+#include "engine/core/files/StorageFiles.h"
 #include "engine/console/IConsole.h"
 #include "engine/services/JobThreads.h"
 #include "engine/storm/storm.h"
@@ -30,6 +31,8 @@ constexpr uint32_t CHUNKS_PER_SQUARE_SIDE = MAP_CHUNKS_PER_AREA_AXIS / CoarseGro
 struct Load {
     uint32_t tile = 0;
     KeptFileKey name;
+    /// Of the main thread, until the file is on this computer: the job starts then.
+    StorageFiles::Arrival arrival;
     std::atomic<bool> dropped = false;
     std::unique_ptr<CoarseGround> ground;
     bool isThere = false;
@@ -98,6 +101,29 @@ void Read(Load& load) {
     }
 }
 
+void Start(const std::shared_ptr<Load>& load) {
+    JobThreads::Run([load] {
+        Read(*load);
+
+        // Under the lock: DropAll marks what is dropped, then empties the list under the same one, so nothing comes after it.
+        const std::lock_guard lock(s_doneMutex);
+
+        if (!load->dropped) {
+            s_done.push_back(load);
+        }
+    });
+}
+
+/// The tiles whose files came since.
+void StartArrived() {
+    for (const std::shared_ptr<Load>& load : s_loads) {
+        if (load->arrival && load->arrival.HasEnded()) {
+            load->arrival = {};
+            Start(load);
+        }
+    }
+}
+
 void Ask(uint32_t tile) {
     const KeptFileKey name = CMap::TileFile(static_cast<int32_t>(tile % TERRAIN_TILES_PER_SIDE), static_cast<int32_t>(tile / TERRAIN_TILES_PER_SIDE), CMap::TILE_FILE_COARSE_GROUND);
 
@@ -109,18 +135,13 @@ void Ask(uint32_t tile) {
     auto load = std::make_shared<Load>();
     load->tile = tile;
     load->name = name;
+    load->arrival = SFile::Bring(name, Casc::Priority::Soon);
     s_states[tile] = State::Asked;
     s_loads.push_back(load);
-    JobThreads::Run([load] {
-        Read(*load);
 
-        // Under the lock: DropAll marks what is dropped, then empties the list under the same one, so nothing comes after it.
-        const std::lock_guard lock(s_doneMutex);
-
-        if (!load->dropped) {
-            s_done.push_back(load);
-        }
-    });
+    if (!load->arrival) {
+        Start(load);
+    }
 }
 
 void Take(Load& load) {
@@ -236,6 +257,7 @@ void CoarseGroundKeep::Update(const C3Vector& eye) {
     }
 
     TakeDone();
+    StartArrived();
     s_reach = s_listener->Reach();
 
     std::erase_if(s_tiles, [&](const Tile& tile) {

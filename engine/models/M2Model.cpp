@@ -158,13 +158,11 @@ BOOL CM2Model::CanUpdateNonReadyTextures() {
 }
 
 void CM2Model::WaitForLoad(const char* reason) {
-    // The file of the model, then its skin.
-    if (this->m_shared->m_asyncObject) {
-        AsyncFileReadWait(this->m_shared->m_asyncObject);
-    }
-
-    if (this->m_shared->m_asyncObject) {
-        AsyncFileReadWait(this->m_shared->m_asyncObject);
+    // The file of the model, then its skin. One that is not on this computer yet makes the model one that is still loading.
+    for (uint32_t i = 0; i < 2; i++) {
+        if (this->m_shared->m_asyncObject && !AsyncFileReadWait(this->m_shared->m_asyncObject)) {
+            return;
+        }
     }
 
     STORM_ASSERT(this->m_shared->GetLoadState() != ModelLoadState::Loading);

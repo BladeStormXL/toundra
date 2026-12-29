@@ -131,7 +131,7 @@ void AsyncTextureHandler();
 void AsyncTextureProcess(CAsyncObject* object, BOOL immediate);
 int32_t AsyncTextureStatus();
 void AsyncTextureSuccessCallback(CTexture* texture);
-void AsyncTextureWait(CTexture* texture);
+bool AsyncTextureWait(CTexture* texture);
 /** Both take the file, open: a TGA too when it is asked for by its number. @param name the file without its extension, or its number */
 CTexture* CreateBlpAsync(SFileImpl* file, FileKey name, uint32_t flags, CGxTexFlags texFlags);
 CTexture* CreateBlpSync(SFileImpl* file, FileKey name, uint32_t flags, CGxTexFlags texFlags);
