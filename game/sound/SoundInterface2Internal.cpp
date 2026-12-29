@@ -8,8 +8,12 @@
 #include "engine/core/files/SFile2-Core.h"
 #include "engine/storm/storm.h"
 #include "engine/math/crandom.h"
+#include <algorithm>
 #include <deque>
+#include <span>
 #include <string>
+#include <utility>
+#include <vector>
 #include "game/data/Tables.h"
 #include "game/data/db2/SpellVisualRows.h"
 #include "game/data/records/SoundEntriesAdvancedRec.h"
@@ -40,6 +44,8 @@ void SOUNDKITDEF::ResetWeights() {
 }
 
 SOUNDKITDEF::SOUNDKITDEF() {
+    this->m_pInitialSoundGroup = 0;
+    this->m_pSoundGroup = 0;
     this->m_numFiles = 0;
     this->m_advancedId = 0;
 
@@ -202,13 +208,18 @@ FileKey SOUNDKITDEF::SelectFile(SE2_FILE_SELECT_MODE mode, int32_t* index, int32
     return this->m_files[selected];
 }
 
+/// The two groups that hold how many of a sound are heard at once. None while there is no sound engine.
+static void GiveSoundGroups(SOUNDKITDEF& def) {
+    if (def.m_name && !def.m_pInitialSoundGroup) {
+        def.m_pInitialSoundGroup = SE2::CreateSoundGroup(def.m_name, 3);
+        def.m_pSoundGroup = SE2::CreateSoundGroup(def.m_name, 3);
+    }
+}
+
 void SI2::CreateSoundGroups() {
     for (uint32_t i = 0; i < s_soundKitDefs.Count(); i++) {
-        SOUNDKITDEF* def = s_soundKitDefs[i];
-
-        if (def && def->m_name) {
-            def->m_pInitialSoundGroup = SE2::CreateSoundGroup(def->m_name, 3);
-            def->m_pSoundGroup = SE2::CreateSoundGroup(def->m_name, 3);
+        if (s_soundKitDefs[i]) {
+            GiveSoundGroups(*s_soundKitDefs[i]);
         }
     }
 }
@@ -324,12 +335,77 @@ int32_t SI2::UpdateZoneSoundsForWorldState(int32_t areaId, int32_t zoneId, int32
     return 0;
 }
 
+// The ids of the known newer sounds stay under 400000: a row far beyond is of a damaged file, and is left out.
+static constexpr uint32_t MAX_NEWER_SOUND_KIT = 0x3FFFFF;
+
+/// The files of the newer sounds, those of one after another, and the weight of each when one is drawn. Kept until the program ends, as
+/// the rows of the tables.
+static std::vector<uint32_t> s_newerSoundFiles;
+static std::vector<uint8_t> s_newerSoundFrequencies;
+/// Where those of each row of SoundKit start, by its place, then where the last ones end.
+static std::vector<uint32_t> s_newerSoundFilesAt;
+/// The names of the newer sounds that were made.
+static std::deque<std::string> s_newerSoundKitNames;
+
+/// Where the files of a newer sound start and end.
+static std::pair<uint32_t, uint32_t> NewerSoundFilesOf(const SoundKitRow& kit) {
+    const size_t place = static_cast<size_t>(&kit - g_table<SoundKitRow>.NewerRows().data());
+    return { s_newerSoundFilesAt[place], s_newerSoundFilesAt[place + 1] };
+}
+
+static bool HasFile(const SoundKitRow& kit) {
+    const auto [first, end] = NewerSoundFilesOf(kit);
+    return first != end;
+}
+
+/// The row of a newer sound. Null: there is none, or it has no file.
+static const SoundKitRow* FindNewerSoundKit(int32_t soundKitId) {
+    const SoundKitRow* kit = soundKitId > 0 && soundKitId <= static_cast<int32_t>(MAX_NEWER_SOUND_KIT) ? g_table<SoundKitRow>.FindNewer(soundKitId) : nullptr;
+    return kit && HasFile(*kit) ? kit : nullptr;
+}
+
+/**
+ * Makes a newer sound of its rows. Of its flags the three both files say the same way are kept: looping, varied pitch, varied volume. The
+ * delay of its SoundKitAdvanced row is for those who ask for the sound: KitSounds::DrawDelay.
+ */
+static SOUNDKITDEF* MakeNewerSoundKit(const SoundKitRow& kit) {
+    SOUNDKITDEF* def = new (SMemAlloc(sizeof(SOUNDKITDEF), __FILE__, __LINE__, 0)) SOUNDKITDEF();
+    def->m_flags = kit.flags & (SoundKitRow::FLAG_LOOPING | SoundKitRow::FLAG_VARY_PITCH | SoundKitRow::FLAG_VARY_VOLUME);
+    def->m_name = s_newerSoundKitNames.emplace_back("SoundKit " + std::to_string(kit.id)).c_str();
+    def->m_minDistance = kit.minDistance;
+    def->m_distanceCutoff = kit.distanceCutoff;
+    def->m_volume = kit.volume;
+    def->m_id = static_cast<int32_t>(kit.id);
+    def->m_advanced = nullptr;
+
+    for (auto [file, end] = NewerSoundFilesOf(kit); file < end; file++) {
+        def->m_files[def->m_numFiles] = FileKey(s_newerSoundFiles[file]);
+        def->m_frequencies[def->m_numFiles] = s_newerSoundFrequencies[file];
+        def->m_numFiles++;
+    }
+
+    GiveSoundGroups(*def);
+    return def;
+}
+
 SOUNDKITDEF* SI2::GetSoundKitDef(int32_t soundKitId) {
     if (soundKitId >= static_cast<int32_t>(s_soundKitDefs.Count()) || soundKitId <= 0) {
         return nullptr;
     }
 
-    return s_soundKitDefs[soundKitId];
+    SOUNDKITDEF*& def = s_soundKitDefs[soundKitId];
+
+    if (!def) {
+        if (const SoundKitRow* kit = FindNewerSoundKit(soundKitId)) {
+            def = MakeNewerSoundKit(*kit);
+        }
+    }
+
+    return def;
+}
+
+bool SI2::SoundKitExists(int32_t soundKitId) {
+    return soundKitId > 0 && soundKitId < static_cast<int32_t>(s_soundKitDefs.Count()) && (s_soundKitDefs[soundKitId] || FindNewerSoundKit(soundKitId));
 }
 
 void SI2::InitWorldStateZoneSoundOverrides() {
@@ -372,6 +448,7 @@ void SI2::FreeSoundKitDefs() {
 
     s_soundKitDefs.Clear();
     s_soundKitLookup.Clear();
+    s_newerSoundKitNames.clear();
 }
 
 void SI2::FreeZoneSoundOverrides() {
@@ -409,11 +486,6 @@ static uint32_t s_newerSoundKits;
 static uint32_t s_newerSoundKitsReplaced;
 static uint32_t s_newerSoundKitsWithoutFile;
 static uint32_t s_newerSoundFilesLeftOut;
-static std::deque<std::string> s_newerSoundKitNames;
-
-bool SI2::SoundKitExists(int32_t soundKitId) {
-    return SI2::GetSoundKitDef(soundKitId) != nullptr;
-}
 
 void SI2::NewerSoundKitCounts(uint32_t* kits, uint32_t* replaced, uint32_t* withoutFile, uint32_t* filesLeftOut) {
     *kits = s_newerSoundKits;
@@ -423,100 +495,101 @@ void SI2::NewerSoundKitCounts(uint32_t* kits, uint32_t* replaced, uint32_t* with
 }
 
 /**
- * The sounds of the newer table (SoundKit, with its files in SoundKitEntry), each made from its own rows. A sound
- * whose id the newer table has is the newer one, whole; the others stay those of the 3.3.5 file. A newer sound without
- * any file is no sound: it replaces nothing and is not there. A newer sound keeps its first ten files, the number a
- * sound of this client holds. Of its flags the three both files say the same way are kept: looping, varied pitch,
- * varied volume. The delay of its SoundKitAdvanced row is for those who ask for the sound: KitSounds::DrawDelay.
+ * Keeps the files of the sounds of the newer table (SoundKit), which SoundKitEntry has: the first ten of each, the number a sound of
+ * this client holds. The rows of SoundKitEntry go after that.
  */
-static void AddNewerSoundKits() {
-    constexpr uint32_t KEPT_FLAGS = SoundKitRow::FLAG_LOOPING | SoundKitRow::FLAG_VARY_PITCH | SoundKitRow::FLAG_VARY_VOLUME;
-    // The sounds are held in an array by their id. The ids of the known files stay under 400000: a row far beyond is
-    // of a damaged file, and is left out.
-    constexpr uint32_t MAX_ID = 0x3FFFFF;
-    const std::span<const SoundKitRow> kits = g_table<SoundKitRow>.Rows();
+static void KeepNewerSoundFiles() {
+    const std::span<const SoundKitRow> kits = g_table<SoundKitRow>.NewerRows();
 
-    if (kits.empty()) {
+    if (kits.empty() || !s_newerSoundFilesAt.empty()) {
         return;
     }
 
-    uint32_t count = s_soundKitDefs.Count();
+    const std::span<const SoundKitEntryRow> entries = g_table<SoundKitEntryRow>.NewerRows();
+    // Of each sound: how many files it has, then where the next one goes.
+    std::vector<uint32_t> at(kits.size() + 1, 0);
+    const auto placeOf = [&](const SoundKitEntryRow& entry) {
+        const SoundKitRow* kit = g_table<SoundKitRow>.FindNewer(static_cast<int32_t>(entry.soundKitId));
+        return kit ? static_cast<size_t>(kit - kits.data()) : kits.size();
+    };
 
-    for (const SoundKitRow& kit : kits) {
-        if (kit.id >= count && kit.id <= MAX_ID) {
-            count = kit.id + 1;
+    for (const SoundKitEntryRow& entry : entries) {
+        const size_t place = placeOf(entry);
+
+        if (place < kits.size()) {
+            at[place]++;
         }
     }
 
-    const uint32_t before = s_soundKitDefs.Count();
+    s_newerSoundFilesAt.reserve(at.size());
+    uint32_t files = 0;
+
+    for (uint32_t& count : at) {
+        const uint32_t kept = std::min<uint32_t>(count, NUM_SOUND_ENTRY_FILES);
+        s_newerSoundFilesLeftOut += count - kept;
+        s_newerSoundFilesAt.push_back(files);
+        count = files;
+        files += kept;
+    }
+
+    s_newerSoundFiles.resize(files);
+    s_newerSoundFrequencies.resize(files);
+
+    for (const SoundKitEntryRow& entry : entries) {
+        const size_t place = placeOf(entry);
+
+        if (place < kits.size() && at[place] < s_newerSoundFilesAt[place + 1]) {
+            s_newerSoundFiles[at[place]] = entry.file;
+            s_newerSoundFrequencies[at[place]++] = entry.frequency;
+        }
+    }
+
+    g_table<SoundKitEntryRow>.Clear();
+}
+
+/**
+ * Has the sounds of the newer table take the place of those of the 3.3.5 file. A sound whose id the newer table has is the newer one,
+ * whole; the others stay those of the 3.3.5 file. A newer sound without any file is no sound: it replaces nothing and is not there.
+ * They are hundreds of thousands: GetSoundKitDef makes one when it is first asked for.
+ */
+static void AddNewerSoundKits() {
+    KeepNewerSoundFiles();
+    uint32_t count = s_soundKitDefs.Count();
+    const uint32_t before = count;
+
+    for (const SoundKitRow& kit : g_table<SoundKitRow>.NewerRows()) {
+        if (FindNewerSoundKit(static_cast<int32_t>(kit.id)) == &kit) {
+            count = std::max(count, kit.id + 1);
+        }
+    }
 
     if (count > before) {
         s_soundKitDefs.SetCount(count);
         memset(s_soundKitDefs.Ptr() + before, 0, sizeof(SOUNDKITDEF*) * (count - before));
     }
 
-    std::vector<SOUNDKITDEF*> made(count, nullptr);
+    s_newerSoundKits = 0;
+    s_newerSoundKitsReplaced = 0;
+    s_newerSoundKitsWithoutFile = 0;
 
-    for (const SoundKitRow& kit : kits) {
-        if (!kit.id || kit.id >= count || made[kit.id]) {
+    for (const SoundKitRow& kit : g_table<SoundKitRow>.NewerRows()) {
+        // Of two rows of one id the first is the sound.
+        if (!kit.id || kit.id > MAX_NEWER_SOUND_KIT || g_table<SoundKitRow>.FindNewer(static_cast<int32_t>(kit.id)) != &kit) {
             continue;
         }
 
-        SOUNDKITDEF* def = new (SMemAlloc(sizeof(SOUNDKITDEF), __FILE__, __LINE__, 0)) SOUNDKITDEF();
-        def->m_flags = kit.flags & KEPT_FLAGS;
-        def->m_name = s_newerSoundKitNames.emplace_back("SoundKit " + std::to_string(kit.id)).c_str();
-        def->m_minDistance = kit.minDistance;
-        def->m_distanceCutoff = kit.distanceCutoff;
-        def->m_volume = kit.volume;
-        def->m_id = static_cast<int32_t>(kit.id);
-        def->m_advancedId = 0;
-        def->m_advanced = nullptr;
-        made[kit.id] = def;
-    }
-
-    for (const SoundKitEntryRow& entry : g_table<SoundKitEntryRow>.Rows()) {
-        SOUNDKITDEF* def = entry.soundKitId < count ? made[entry.soundKitId] : nullptr;
-
-        if (!def) {
-            continue;
-        }
-
-        if (def->m_numFiles >= NUM_SOUND_ENTRY_FILES) {
-            s_newerSoundFilesLeftOut++;
-            continue;
-        }
-
-        def->m_files[def->m_numFiles] = FileKey(entry.file);
-        def->m_frequencies[def->m_numFiles] = static_cast<int32_t>(entry.frequency);
-        def->m_numFiles++;
-    }
-
-    for (uint32_t id = 0; id < count; id++) {
-        if (!made[id]) {
-            continue;
-        }
-
-        // No sound group is made yet: the two members of the sound that goes hold nothing.
-        const auto drop = [](SOUNDKITDEF* def) {
-            def->m_pInitialSoundGroup = 0;
-            def->m_pSoundGroup = 0;
-            delete def;
-        };
-
-        if (!made[id]->m_numFiles) {
+        if (!HasFile(kit)) {
             s_newerSoundKitsWithoutFile++;
-            drop(made[id]);
             continue;
         }
 
         s_newerSoundKits++;
 
-        if (s_soundKitDefs[id]) {
+        if (s_soundKitDefs[kit.id]) {
             s_newerSoundKitsReplaced++;
-            drop(s_soundKitDefs[id]);
+            delete s_soundKitDefs[kit.id];
+            s_soundKitDefs[kit.id] = nullptr;
         }
-
-        s_soundKitDefs[id] = made[id];
     }
 }
 

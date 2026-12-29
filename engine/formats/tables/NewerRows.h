@@ -16,14 +16,25 @@
 namespace Formats {
 
 /// One member of a row type: where it is in the row, and the column of the file it takes. A number of 32 bits or a
-/// float for each element; `const char*` for each element of a text. `bits` as in TableColumn.
+/// float for each element; `const char*` for each element of a text. `bits` as in TableColumn. `bytes` is the size of one
+/// element of the member: a whole number may be kept in 1 or 2 bytes, where one that has no room becomes the nearest that has.
 struct RowColumn {
     size_t offset;
     int32_t field;
     uint16_t elements;
     ColumnKind kind;
     uint8_t bits = 0;
+    uint8_t bytes = sizeof(uint32_t);
 };
+
+/// Writes a value of a file to a member of 1, 2 or 4 bytes.
+inline void KeepNumber(uint32_t value, ColumnKind kind, std::span<std::byte> member) {
+    if (member.size() < sizeof(value)) {
+        const int64_t most = (int64_t{ 1 } << (member.size() * 8 - (kind == ColumnKind::I32 ? 1 : 0))) - 1;
+        value = kind == ColumnKind::I32 ? static_cast<uint32_t>(std::clamp<int64_t>(static_cast<int32_t>(value), -most - 1, most)) : static_cast<uint32_t>(std::min<int64_t>(value, most));
+    }
+    std::memcpy(member.data(), &value, member.size()); // the low bytes come first
+}
 
 /// A text a row points to: where it is in the file, and where its pointer is in the rows.
 struct TextUse {
@@ -143,6 +154,9 @@ bool AddNewerRows(std::vector<std::byte> file, NewerRows<Row>& into, uint32_t& k
     IdIndex earlier;
     earlier.Build(into.ids);
     const size_t first = into.rows.size();
+    // Tables of hundreds of thousands of rows: a list that grows by itself ends with up to twice the room it needs.
+    into.rows.reserve(first + packed.Rows());
+    into.ids.reserve(first + packed.Rows());
     std::vector<TextUse> uses;
     for (uint32_t number = 0; number < packed.Rows(); ++number) {
         const uint32_t id = packed.Id(number);
@@ -160,7 +174,7 @@ bool AddNewerRows(std::vector<std::byte> file, NewerRows<Row>& into, uint32_t& k
                     uses.push_back({ text.data(), text.size(), rowAt + member.offset + element * sizeof(const char*) });
                 } else {
                     const uint32_t value = packed.Read(number, static_cast<int32_t>(column), element);
-                    std::memcpy(bytes.subspan(member.offset + element * sizeof(value), sizeof(value)).data(), &value, sizeof(value));
+                    KeepNumber(value, member.kind, bytes.subspan(member.offset + element * member.bytes, member.bytes));
                 }
             }
         }

@@ -43,6 +43,7 @@ RowsBy s_elementsByChoice;
 RowsBy s_layersByLayout;
 RowsBy s_requiredByRequirement;
 RowsBy s_conversionsByRace;
+/// The choices of the creatures made like characters: the number of the row of the creature, then the choice.
 RowsBy s_creatureChoicesByExtra;
 RowsBy s_helmetsById;
 /// The file of the colours of a material.
@@ -525,6 +526,20 @@ CharacterLook LookOf(const CharacterModelRow& model, const std::vector<Taken>& t
     return look;
 }
 
+/// Keeps the choices of the creatures, each creature's in the order of the file. The table has those of the whole newer game, and goes
+/// after that.
+void ListCreatureChoices() {
+    s_creatureChoicesByExtra.clear();
+    s_creatureChoicesByExtra.reserve(g_table<CreatureChoiceRow>.Rows().size());
+
+    for (const CreatureChoiceRow& row : g_table<CreatureChoiceRow>.Rows()) {
+        s_creatureChoicesByExtra.emplace_back(row.extraId, row.choiceId);
+    }
+
+    std::ranges::stable_sort(s_creatureChoicesByExtra, {}, &std::pair<uint32_t, uint32_t>::first);
+    g_table<CreatureChoiceRow>.Clear();
+}
+
 } // namespace
 
 void CharacterLooks::Load() {
@@ -535,7 +550,7 @@ void CharacterLooks::Load() {
     List(g_table<CharacterLayerRow>, s_layersByLayout, [](const CharacterLayerRow& row) { return row.layoutId; });
     List(g_table<CharacterRequiredChoiceRow>, s_requiredByRequirement, [](const CharacterRequiredChoiceRow& row) { return row.requirementId; });
     List(g_table<CharacterConversionRow>, s_conversionsByRace, [](const CharacterConversionRow& row) { return Pair(row.raceId, row.sexId); });
-    List(g_table<CreatureChoiceRow>, s_creatureChoicesByExtra, [](const CreatureChoiceRow& row) { return row.extraId; });
+    ListCreatureChoices();
     List(g_table<HelmetGeosetRow>, s_helmetsById, [](const HelmetGeosetRow& row) { return row.helmetId; });
     s_layouts.clear();
     s_modelByFile.clear();
@@ -544,11 +559,16 @@ void CharacterLooks::Load() {
     s_foundByMaterial.clear();
     s_raceDisplays.clear();
 
+    s_fileByMaterial.reserve(g_table<TextureFileRow>.Rows().size());
+
     for (const TextureFileRow& row : g_table<TextureFileRow>.Rows()) {
         if (row.usage == TextureFileRow::USAGE::COLOR) {
             s_fileByMaterial.emplace_back(row.material, row.id);
         }
     }
+
+    // The list says all of them that is asked.
+    g_table<TextureFileRow>.Clear();
 
     std::sort(s_fileByMaterial.begin(), s_fileByMaterial.end());
 
@@ -794,8 +814,8 @@ CharacterLook CharacterLooks::ChooseCreature(const CharacterModelRow& model, con
     std::vector<Taken> taken = OptionsOf(model);
 
     // What the row of a creature says is what it looks like, whatever a player would need for it.
-    for (const auto& [key, at] : Of(s_creatureChoicesByExtra, extra.id)) {
-        Take(taken, g_table<CreatureChoiceRow>.Rows()[at].choiceId);
+    for (const auto& [key, choice] : Of(s_creatureChoicesByExtra, extra.id)) {
+        Take(taken, choice);
     }
 
     std::vector<Taken> settled = taken;
