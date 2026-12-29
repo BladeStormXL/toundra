@@ -5,6 +5,10 @@ file(GLOB PRIVATE_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp")
 
 add_executable(RenderBench
     ${PRIVATE_SOURCES}
+    ${CMAKE_SOURCE_DIR}/game/app/ClientStorage.cpp
+    ${CMAKE_SOURCE_DIR}/game/app/FirstFiles.cpp
+    ${CMAKE_SOURCE_DIR}/game/app/ServerFile.cpp
+    ${CMAKE_SOURCE_DIR}/game/app/StorageTexts.cpp
     ${CMAKE_SOURCE_DIR}/game/app/WowSysMessageOutput.cpp
 )
 

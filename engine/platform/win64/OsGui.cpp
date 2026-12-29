@@ -175,10 +175,14 @@ bool OsGuiIsCloseAsked() {
     };
     // A window that is asked for no message of any kind for five seconds is taken for one that hangs.
     PeekMessageW(&message, nullptr, 0, 0, PM_NOREMOVE);
-    const bool isAsked = waits(WM_CLOSE, PM_QS_POSTMESSAGE, 0) || waits(WM_SYSCOMMAND, PM_QS_POSTMESSAGE, SC_CLOSE)
-        || (waits(WM_NCLBUTTONDOWN, PM_QS_INPUT, HTCLOSE) && waits(WM_NCLBUTTONUP, PM_QS_INPUT, HTCLOSE))
-        // The key of Alt comes first there, so the message of F4 is not found.
-        || (GetForegroundWindow() == s_GxDevWindow && GetAsyncKeyState(VK_MENU) < 0 && GetAsyncKeyState(VK_F4) < 0);
+    bool isAsked = waits(WM_CLOSE, PM_QS_POSTMESSAGE, 0) || waits(WM_SYSCOMMAND, PM_QS_POSTMESSAGE, SC_CLOSE)
+        || (waits(WM_NCLBUTTONDOWN, PM_QS_INPUT, HTCLOSE) && waits(WM_NCLBUTTONUP, PM_QS_INPUT, HTCLOSE));
+
+    // The key of Alt comes first there, so the message of F4 is not found. Whichever was pressed first, the window is closed.
+    if (!isAsked && GetForegroundWindow() == s_GxDevWindow && GetAsyncKeyState(VK_MENU) < 0 && GetAsyncKeyState(VK_F4) < 0) {
+        isAsked = PostMessageW(s_GxDevWindow, WM_CLOSE, 0, 0) != 0;
+    }
+
     s_isLookingForClose = false;
     return isAsked;
 }
