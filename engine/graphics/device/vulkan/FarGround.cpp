@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstring>
 #include "engine/graphics/device/modern-programs/Ground.h"
+#include "engine/graphics/device/vulkan/FoldCheck.h"
 #include "engine/graphics/device/vulkan/PlayerPrograms.h"
 
 namespace GxVk {
@@ -87,6 +88,7 @@ void FarGround::Create(Context& context, Frames& frames, Bindless& bindless, Pip
     this->m_find = find;
     this->m_findParam = param;
     this->m_pipelines.Create(pipelines);
+    this->m_folded.Create(pipelines, this->m_pipelines, "far ground");
     this->m_programs = FarGroundRenderer::Programs::Later;
     this->m_colours = this->m_prepass = {};
     this->m_lacks = 0;
@@ -99,6 +101,7 @@ void FarGround::Destroy() {
     }
 
     vkDeviceWaitIdle(this->m_context->m_device);
+    this->m_folded.Destroy();
     this->m_pipelines.Destroy();
 
     this->Clear();
@@ -336,7 +339,7 @@ bool FarGround::IsReady(uint32_t number) {
     return this->LookAt(found->second.normals, false) && hasColours;
 }
 
-VkPipeline FarGround::FindPipeline(const FoundPrograms& programs, const TargetFormats& targets) {
+VkPipeline FarGround::FindPipeline(const FoundPrograms& programs, const TargetFormats& targets, FoldedPipelines::Folds** folds) {
     PipelineDesc desc;
     desc.vertex = programs.vertex;
     // The depth alone needs no program for the pixels.
@@ -352,10 +355,14 @@ VkPipeline FarGround::FindPipeline(const FoundPrograms& programs, const TargetFo
         this->m_programs = FarGroundRenderer::Programs::Never;
     }
 
+    if (folds) {
+        *folds = this->m_folded.Find(desc, pipeline);
+    }
+
     return pipeline;
 }
 
-bool FarGround::Write(const Modern::Frame& frame, uint32_t place, std::span<const Tile* const> tiles) {
+bool FarGround::Write(const Modern::Frame& frame, uint32_t place, std::span<const Tile* const> tiles, DrawFields& fields) {
     const VkCommandBuffer uploads = this->m_frames->Uploads();
     const uint32_t count = static_cast<uint32_t>(tiles.size());
     const VkDeviceSize blocksAt = static_cast<VkDeviceSize>(place - 1) * VIEW_BYTES;
@@ -369,9 +376,9 @@ bool FarGround::Write(const Modern::Frame& frame, uint32_t place, std::span<cons
         return false;
     }
 
-    const std::span<std::byte> blocks = std::as_writable_bytes(blockBytes);
-    std::ranges::fill(blocks.subspan(UNREAD, UNREAD_BYTES), std::byte(0));
-    std::ranges::fill(blocks.subspan(EXTRA_LIGHT, Modern::GROUND_EXTRA_LIGHT_BYTES), std::byte(0));
+    // Filled apart, for the values in them to be read back. Nothing else fills what nothing is read from, nor the extra light.
+    this->m_viewBlocks.assign(blockBytes.size(), std::byte(0));
+    const std::span<std::byte> blocks = this->m_viewBlocks;
     bool isWritten = Modern::FillGroundFogChoice(frame, blocks.subspan(FOG_CHOICE, Modern::GROUND_FOG_CHOICE_BYTES));
     isWritten &= Modern::FillGroundScene(frame, blocks.subspan(SCENE, Modern::GROUND_SCENE_BYTES));
     isWritten &= Modern::FillFarGroundLight(frame, blocks.subspan(LIGHT, Modern::FAR_GROUND_LIGHT_BYTES));
@@ -410,6 +417,10 @@ bool FarGround::Write(const Modern::Frame& frame, uint32_t place, std::span<cons
         }
     }
 
+    fields.Take(FieldBlock::Scene, blocks.subspan(SCENE, Modern::GROUND_SCENE_BYTES));
+    fields.Take(FieldBlock::ExtraLight, blocks.subspan(EXTRA_LIGHT, Modern::GROUND_EXTRA_LIGHT_BYTES));
+    fields.Take(FieldBlock::Light, blocks.subspan(LIGHT, Modern::FAR_GROUND_LIGHT_BYTES));
+    std::ranges::copy(blocks, std::as_writable_bytes(blockBytes).begin());
     return isWritten;
 }
 
@@ -425,7 +436,9 @@ uint32_t FarGround::Prepare(const GroundView& view, const FarGroundTables& table
 
     View made;
     made.targets = targets;
-    made.colours = this->FindPipeline(this->m_colours, targets);
+    this->m_folded.Step(std::chrono::steady_clock::now());
+    FoldedPipelines::Folds* folds = nullptr;
+    made.colours = this->FindPipeline(this->m_colours, targets, &folds);
 
     if (view.prepass) {
         made.prepass = this->m_prepassTargets ? this->FindPipeline(this->m_prepass, *this->m_prepassTargets) : VK_NULL_HANDLE;
@@ -489,10 +502,14 @@ uint32_t FarGround::Prepare(const GroundView& view, const FarGroundTables& table
 
     made.tiles = static_cast<uint32_t>(tiles.size());
 
-    if (!this->Write(FrameOf(view, tables), made.place, tiles)) {
+    DrawFields fields;
+
+    if (!this->Write(FrameOf(view, tables), made.place, tiles, fields)) {
         this->m_places.Free(made.place, 1, *this->m_frames);
         return 0;
     }
+
+    made.colours = this->m_folded.Choose(folds, made.colours, fields);
 
     this->m_views.push_back(made);
     return static_cast<uint32_t>(this->m_views.size());
@@ -525,6 +542,9 @@ uint32_t FarGround::Record(VkCommandBuffer commands, const View& view, VkPipelin
             vkCmdBindVertexBuffers2(commands, 0, 1, &call.buffer, &offset, nullptr, &stride);
             vkCmdBindIndexBuffer(commands, call.buffer, call.indexOffset, VK_INDEX_TYPE_UINT16);
             vkCmdPushConstants(commands, layout, Bindless::PUSH_STAGES, Modern::RECORD_NUMBER_PUSH_OFFSET, sizeof(record), &record);
+#ifdef TOUNDRA_DEBUG_FEATURES
+            FoldCheck::Get().NoteDraw(pipeline, this->m_pixelRecords.address + static_cast<VkDeviceAddress>(record) * Modern::RECORD_BYTES, false);
+#endif
         }
 
         vkCmdDrawIndexed(commands, call.indexCount, 1, call.firstIndex, 0, 0);

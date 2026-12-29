@@ -9,6 +9,7 @@
 #include <ankerl/unordered_dense.h>
 #include "engine/graphics/device/FarGroundRenderer.h"
 #include "engine/graphics/device/modern-programs/FarGround.h"
+#include "engine/graphics/device/vulkan/FoldedPipelines.h"
 #include "engine/graphics/device/vulkan/Ground.h"
 #include "engine/graphics/device/vulkan/GroundPipelines.h"
 #include "engine/graphics/device/vulkan/TranslatedPrograms.h"
@@ -114,8 +115,10 @@ class FarGround {
     bool LookAt(Picture& picture, bool shown);
     void Leave(Tile& tile);
     /// The far ground has no other programs to draw with: one that the driver refuses is the end of it.
-    VkPipeline FindPipeline(const FoundPrograms& programs, const TargetFormats& targets);
-    bool Write(const ModernPrograms::Frame& frame, uint32_t place, std::span<const Tile* const> tiles);
+    /// @param[out] folds  of the pipeline
+    VkPipeline FindPipeline(const FoundPrograms& programs, const TargetFormats& targets, FoldedPipelines::Folds** folds = nullptr);
+    /// @param[out] fields  the values in the blocks that a pipeline may be given
+    bool Write(const ModernPrograms::Frame& frame, uint32_t place, std::span<const Tile* const> tiles, DrawFields& fields);
     uint32_t Record(VkCommandBuffer commands, const View& view, VkPipeline pipeline, uint32_t pass);
     View* Find(uint32_t view);
 
@@ -127,6 +130,8 @@ class FarGround {
     void* m_findParam = nullptr;
     uint32_t m_generation = 0;
     GroundPipelines m_pipelines;
+    /// Of the colours alone.
+    FoldedPipelines m_folded;
     FoundPrograms m_colours;
     FoundPrograms m_prepass;
     FarGroundRenderer::Programs m_programs = FarGroundRenderer::Programs::Later;
@@ -146,6 +151,7 @@ class FarGround {
     std::vector<Call> m_calls;
     /// Of the view that is being made ready.
     std::vector<const Tile*> m_shown;
+    std::vector<std::byte> m_viewBlocks;
     /// The frames left until the memory is asked for again.
     uint32_t m_lacks = 0;
 };

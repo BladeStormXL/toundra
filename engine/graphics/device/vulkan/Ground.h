@@ -11,6 +11,7 @@
 #include <vector>
 #include <ankerl/unordered_dense.h>
 #include "engine/graphics/device/GroundRenderer.h"
+#include "engine/graphics/device/vulkan/FoldedPipelines.h"
 #include "engine/graphics/device/vulkan/GroundLighting.h"
 #include "engine/graphics/device/vulkan/GroundMemory.h"
 #include "engine/graphics/device/vulkan/GroundPipelines.h"
@@ -444,6 +445,10 @@ class Ground {
     std::chrono::steady_clock::duration m_mostWriting = {};
     std::chrono::steady_clock::time_point m_submissionStart = {};
     GroundPipelines m_pipelines;
+    FoldedPipelines m_folded;
+    /// The block of the view written last, and the values in it for the programs of the others.
+    std::vector<uint8_t> m_view;
+    DrawFields m_viewFields;
     const Program* m_mover = nullptr;
     GroundLighting m_lighting;
     /// Those of m_lighting, or of the passes over the screen, that were given to SetScreenPicture.

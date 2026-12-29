@@ -6,6 +6,7 @@
 #include <span>
 #include <string>
 #include "engine/graphics/device/GroundRenderer.h"
+#include "engine/graphics/device/vulkan/FoldedPipelines.h"
 #include "engine/graphics/device/vulkan/Pipelines.h"
 #include "engine/graphics/device/vulkan/PlayerPrograms.h"
 #include "engine/graphics/device/world-programs/GroundRecords.h"
@@ -100,7 +101,7 @@ struct GroundAddresses {
  * Programs that draw the ground, and how what they read is written: the vertices, the records and the pictures are the same for all of
  * them (GroundRecords.h), the blocks are their own business.
  *
- * Every function that fills writes the whole of `to`, in one go from its start: it is memory the card reads, slow to read back.
+ * Every function that fills writes the whole of `to`, in one go from its start: but for FillView it is memory the card reads, slow to read back.
  */
 class GroundPrograms {
     public:
@@ -138,6 +139,8 @@ class GroundPrograms {
     virtual std::string NameOf(const GroundKind& kind) const { return "no program"; }
 
     virtual void FillView(const GroundFrame& frame, std::span<uint8_t> to) const = 0;
+    /// The values in what FillView filled that a pipeline may be given. None for programs that offer no field.
+    virtual DrawFields FieldsOf(std::span<const uint8_t> view) const { return {}; }
     /// It may depend on the size of the target, with Sizes::sizeInLayers, and on nothing else of the frame. That size is the one of the first
     /// view of the submission.
     virtual void FillLayers(const GroundFrame& frame, const GroundChunkValues& chunk, std::span<uint8_t> to) const = 0;
