@@ -302,7 +302,22 @@ class CGCamera : public CSimpleCamera {
     float m_telescopePitchOffset;
     CVehicleCamera_C* m_vehicleCamera;
 
+    /// Degrees. Three fifths of the angle are what is seen from top to bottom, whatever the shape of the window; the sides follow from the shape.
+    static constexpr float USUAL_FOV = 90.0f;
+    static constexpr float LEAST_FOV = 50.0f;
+    static constexpr float MOST_FOV = 90.0f;
+
     float FOV() const override;
+    /// Whether it films a scene made for USUAL_FOV: a film, or the barber shop, whose distance just holds the body.
+    bool HasOwnFov() const;
+    /// The angle without what a telescope or drink adds.
+    float BaseFov() const;
+    /// How many times as large as at USUAL_FOV everything is on the screen for what the player asked: 1 while something else than the player has the angle.
+    float Enlargement() const;
+    /// The angle the player wants, for the camera of now and those made later.
+    static void SetPlayersFov(float degrees);
+    /// Goes back to it from the angle of somebody else.
+    void TakePlayersFov();
     C3Vector Forward() const override;
     C3Vector Right() const override;
     C3Vector Up() const override;

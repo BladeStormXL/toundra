@@ -567,6 +567,7 @@ int32_t CGCommentator::OnStateChanged(void* param, NETMESSAGE msgId, uint32_t ti
 
         if (CGWorldFrame::GetActive()) {
             CGWorldFrame::GetActiveCamera()->SetView(CGCamera::VIEW_THIRD_PERSON_A, CGCamera::VIEW_BLEND_INSTANT, CGCamera::VIEW_TRANSITION_NONE);
+            CGWorldFrame::GetActiveCamera()->TakePlayersFov();
         }
     }
 

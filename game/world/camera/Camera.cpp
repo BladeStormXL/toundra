@@ -151,8 +151,48 @@ static float WrapAngle0To2Pi(float angle) {
     return angle;
 }
 
+/// The angle the player asked for, in radians. A camera made later begins with it.
+static float s_playersFov = HALF_PI;
+
+bool CGCamera::HasOwnFov() const {
+    return this->m_modelCameraHandle || CGBarberShop::IsEnabled();
+}
+
+float CGCamera::BaseFov() const {
+    return this->HasOwnFov() ? HALF_PI : this->m_fov;
+}
+
+float CGCamera::Enlargement() const {
+    if (this->HasOwnFov() || this->m_fov != s_playersFov || s_playersFov == HALF_PI) {
+        return 1.0f;
+    }
+
+    // Half of the angle from top to bottom, which is 0.6 of the whole one.
+    return std::tan(HALF_PI * 0.3f) / std::tan(s_playersFov * 0.3f);
+}
+
+void CGCamera::TakePlayersFov() {
+    // A telescope has an angle of its own, kept as what it adds to this one.
+    if (this->m_state & STATE_FLAGS::STATE_TELESCOPE) {
+        const float less = this->m_fov - s_playersFov;
+        this->m_targetFov += less;
+        this->m_smoothFoV.m_startValue += less;
+        this->m_smoothFoV.m_target += less;
+    }
+
+    this->m_fov = s_playersFov;
+}
+
+void CGCamera::SetPlayersFov(float degrees) {
+    s_playersFov = HALF_PI * (degrees / USUAL_FOV);
+
+    if (CGCamera* const camera = CGWorldFrame::GetActiveCamera()) {
+        camera->TakePlayersFov();
+    }
+}
+
 float CGCamera::FOV() const {
-    float fov = this->m_targetFov + this->m_fov;
+    float fov = this->m_targetFov + this->BaseFov();
     return 0.0f > fov ? 0.0f : (3.1241393f <= fov ? 3.1241393f : fov);
 }
 
@@ -186,7 +226,7 @@ C3Vector CGCamera::Up() const {
     return up * this->ParentToWorld();
 }
 
-CGCamera::CGCamera() : CSimpleCamera(World::s_nearClip, World::farClip, HALF_PI) {
+CGCamera::CGCamera() : CSimpleCamera(World::s_nearClip, World::farClip, s_playersFov) {
     this->m_model = nullptr;
     this->m_someTime = OsGetAsyncTimeMs();
     this->m_modelCameraHandle = nullptr;
@@ -4659,6 +4699,11 @@ static constexpr CVarLimits ANGULAR_SPEED = CVarLimits::Between(0.1f, 360.0f);
 static constexpr CVarLimits LINEAR_SPEED = CVarLimits::Between(0.0027777778f, 50.0f);
 static constexpr CVarLimits SMOOTH_STYLE = CVarLimits::Whole(CAMERA_SMOOTH_STYLE_NEVER, NUM_CAMERA_SMOOTH_STYLES - 1);
 
+static bool CameraFovCallback(CVar* var, const char* oldValue, const char* value, void* arg) {
+    CGCamera::SetPlayersFov(SStrToFloat(value));
+    return true;
+}
+
 void CameraRegisterCVars() {
     // Degrees. A command of the console moves these two.
     const CVarLimits PITCH = CVarLimits::Between(MIN_PITCH_ANGLE * RAD_TO_DEG, MAX_PITCH_ANGLE * RAD_TO_DEG);
@@ -4677,6 +4722,7 @@ void CameraRegisterCVars() {
     s_cvCameraPitchMoveSpeed = CVar::Register("cameraPitchMoveSpeed", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "90", nullptr, CATEGORY_DEFAULT, false, nullptr, false, CVarLimits::Between(45.0f, 135.0f));
     s_cvCameraYawMoveSpeed = CVar::Register("cameraYawMoveSpeed", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "180", nullptr, CATEGORY_DEFAULT, false, nullptr, false, CVarLimits::Between(90.0f, 270.0f));
     s_cvCameraBobbingSmoothSpeed = CVar::Register("cameraBobbingSmoothSpeed", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0.8", nullptr, CATEGORY_DEFAULT, false, nullptr, false, LINEAR_SPEED);
+    CVar::Register("cameraFov", "How wide the camera of the game sees, in degrees: 90 the widest, 50 the narrowest. At once", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "90", CameraFovCallback, CATEGORY_DEFAULT, false, nullptr, false, CVarLimits::Between(CGCamera::LEAST_FOV, CGCamera::MOST_FOV));
     s_cvCameraFoVSmoothSpeed = CVar::Register("cameraFoVSmoothSpeed", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0.5", nullptr, CATEGORY_DEFAULT, false, nullptr, false, ANGULAR_SPEED);
     s_cvCameraDistanceSmoothSpeed = CVar::Register("cameraDistanceSmoothSpeed", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "8.33", nullptr, CATEGORY_DEFAULT, false, nullptr, false, LINEAR_SPEED);
     s_cvCameraGroundSmoothSpeed = CVar::Register("cameraGroundSmoothSpeed", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "7.5", nullptr, CATEGORY_DEFAULT, false, nullptr, false, ANGULAR_SPEED);

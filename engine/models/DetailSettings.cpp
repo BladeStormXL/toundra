@@ -14,6 +14,11 @@ namespace {
 /// In the order of Settings; empty before Register.
 std::vector<CVar*> s_cvars;
 
+/// The distances the levels are counted in.
+constexpr float Values::*DISTANCES[] = { &Values::entityLodDist, &Values::entityLodOffset, &Values::wmoLodDist, &Values::terrainLodDist, &Values::terrainLodDiv };
+
+float s_enlargement = 1.0f;
+
 } // namespace
 
 void Register() {
@@ -32,7 +37,17 @@ const Values& Read() {
         s_values.*Settings()[i].place = s_cvars[i]->m_floatValue;
     }
 
+    if (!s_cvars.empty()) {
+        for (float Values::*const distance : DISTANCES) {
+            s_values.*distance *= s_enlargement;
+        }
+    }
+
     return s_values;
+}
+
+void SetEnlargement(float times) {
+    s_enlargement = times;
 }
 
 } // namespace DetailLevels
