@@ -8,6 +8,7 @@
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <fstream>
 #include <functional>
 #include <map>
 #include <set>
@@ -27,11 +28,13 @@
 #include "engine/graphics/device/modern-programs/LastCopy.h"
 #include "engine/graphics/device/modern-programs/Model.h"
 #include "engine/graphics/device/modern-programs/ModelEffect.h"
+#include "engine/graphics/device/modern-programs/Particle.h"
 #include "engine/graphics/device/modern-programs/Passes.h"
 #include "engine/graphics/device/modern-programs/Ribbon.h"
 #include "engine/graphics/device/modern-programs/ProgramList.h"
 #include "engine/graphics/device/modern-programs/ScreenFog.h"
 #include "engine/graphics/device/modern-programs/Sky.h"
+#include "engine/graphics/device/modern-programs/SpirvModule.h"
 #include "engine/graphics/device/modern-programs/SunMaps.h"
 #include "engine/graphics/device/modern-programs/SunRays.h"
 #include "engine/graphics/device/modern-programs/Water.h"
@@ -588,6 +591,13 @@ void AskGrass(Names& names) {
     }
 }
 
+/// The particles that bend nothing.
+void AskParticles(Names& names) {
+    for (uint32_t bits = 0; bits < 1u << 3; bits++) {
+        names.Add(ParticlePrograms(Bit(bits, 0), Bit(bits, 1), Bit(bits, 2)), NO_BONES);
+    }
+}
+
 /// The smoothing of the edges: every setting, past its bounds too, on several sizes.
 void AskSmoothing(Names& names) {
     for (uint32_t mode = 0; mode < 8; mode++) {
@@ -653,6 +663,11 @@ void AskSunRays(Names& names) {
 
 constexpr RecordForm FORMS[] = { RecordForm::Single, RecordForm::Numbered, RecordForm::NumberedByDraw };
 
+/// The files drawn by indirect calls with many records, or by nobody yet: the check's own rule. All other pixel programs are drawn one record a call.
+bool HasManyRecords(const std::string& container) {
+    return container == "terrain" || container == "prepassterrain" || container == "detaildoodad" || container == "shadowmapsl";
+}
+
 /// A program of another stage than vertex and pixel is refused with a record numbered by draw.
 RecordForm FormFor(const ListChoices& choices, Stage stage) {
     return stage != Stage::Vertex && stage != Stage::Pixel && choices.form == RecordForm::NumberedByDraw ? RecordForm::Numbered : choices.form;
@@ -666,8 +681,17 @@ TranslateOptions OptionsFor(const ListChoices& choices, Stage stage, uint32_t bo
     return options;
 }
 
+/// The forms the list has a file in.
+std::vector<RecordForm> FormsFor(const ListChoices& choices, const std::string& container, Stage stage) {
+    if (stage != Stage::Pixel || choices.form != RecordForm::NumberedByDraw || choices.pixelNumbers == PixelNumbers::FromVertex || HasManyRecords(container)) {
+        return { FormFor(choices, stage) };
+    }
+
+    return choices.pixelNumbers == PixelNumbers::Pushed ? std::vector{ RecordForm::Numbered } : std::vector{ RecordForm::NumberedByDraw, RecordForm::Numbered };
+}
+
 std::string Text(const ContainerUse& use) {
-    return std::string(use.container) + " " + StageName(use.stage) + (use.options.bonesApart ? use.options.sunCaster ? " bones of a caster" : " bones" : "");
+    return std::string(use.container) + " " + StageName(use.stage) + (use.options.form == RecordForm::Numbered ? " numbered" : "") + (use.options.bonesApart ? use.options.sunCaster ? " bones of a caster" : " bones" : "");
 }
 
 using Line = std::tuple<std::string, Stage, uint32_t>;
@@ -685,8 +709,9 @@ void CheckAgainst(const Names& names, const ListChoices& choices, bool print) {
     for (const ContainerUse& use : uses) {
         Expect(lines.insert({ Lower(use.container), use.stage, use.options.Key() }).second, "no file comes twice with the same options", Text(use));
         const bool again = !files.insert({ Lower(use.container), use.stage }).second;
-        Expect(!again || choices.bonesApart, "no file comes twice when no option differs", Text(use));
-        Expect(use.options.form == FormFor(choices, use.stage) && (choices.bonesApart || !use.options.bonesApart) && (use.options.bonesApart || !use.options.sunCaster), "the options of a line are the choices and what it needs", Text(use));
+        const std::vector<RecordForm> forms = FormsFor(choices, Lower(use.container), use.stage);
+        Expect(!again || choices.bonesApart || forms.size() > 1, "no file comes twice when no option differs", Text(use));
+        Expect(std::ranges::find(forms, use.options.form) != forms.end() && (choices.bonesApart || !use.options.bonesApart) && (use.options.bonesApart || !use.options.sunCaster), "the options of a line are the choices and what it needs", Text(use));
         Expect(!use.options.bonesApart || use.stage == Stage::Vertex, "only vertex programs read bones apart", Text(use));
     }
 
@@ -697,11 +722,25 @@ void CheckAgainst(const Names& names, const ListChoices& choices, bool print) {
         Expect(std::has_single_bit(bones), "a program has the same bones for every kind that takes it", Text(name));
 
         const TranslateOptions wanted = OptionsFor(choices, name.stage, bones);
-        const Line line = { name.container, name.stage, wanted.Key() };
+        const std::vector<RecordForm> forms = FormsFor(choices, name.container, name.stage);
         TranslateOptions told;
         Expect(OptionsOf(choices, { name.container, name.entry, name.stage }, told) && told == wanted, "a draw is given the options of its program", Text(name));
-        Expect(lines.count(line) != 0, "the file of a name is in the list with the options of its kind", Text(name));
-        given.insert(line);
+        Expect(OptionsOf(choices, { name.container, name.entry, name.stage }, CallRecords::Many, told) && told == wanted, "a call with many records has the number by draw whatever the numbers of the list", Text(name));
+
+        for (const RecordForm form : forms) {
+            TranslateOptions listed = wanted;
+            listed.form = form;
+            const Line line = { name.container, name.stage, listed.Key() };
+            Expect(lines.count(line) != 0, "the file of a name is in the list with the options of its kind", Text(name));
+            given.insert(line);
+
+            // The last one: the number from the push constant where there is such a form.
+            if (form == forms.back()) {
+                Expect(OptionsOf(choices, { name.container, name.entry, name.stage }, CallRecords::One, told) && told == listed, "a call with one record has the pushed number where the list has it, and else what the others have", Text(name));
+            }
+        }
+
+        Expect(name.stage != Stage::Pixel || IsPushedOnly(choices, name.container) == (choices.form == RecordForm::NumberedByDraw && forms == std::vector{ RecordForm::Numbered }), "a pixel file is told to be there with pushed numbers alone when it is", Text(name));
     }
 
     // Every line: given by some input.
@@ -727,7 +766,8 @@ void CheckAgainst(const Names& names, const ListChoices& choices, bool print) {
     Expect(given.size() == lines.size(), "the list has as many lines as the functions give");
 
     if (print) {
-        printf("list: bones %s: %zu lines for %zu files; the functions gave %zu names\n", choices.bonesApart ? "apart" : "in their block", uses.size(), files.size(), names.all.size());
+        printf("list: bones %s, pixel numbers %s: %zu lines for %zu files; the functions gave %zu names\n", choices.bonesApart ? "apart" : "in their block",
+            choices.pixelNumbers == PixelNumbers::Pushed ? "pushed" : choices.pixelNumbers == PixelNumbers::Both ? "both" : "by draw", uses.size(), files.size(), names.all.size());
     }
 }
 
@@ -757,6 +797,15 @@ void CheckGrassLamps() {
     std::array<TranslateOptions, MAX_OPTIONS_OF_A_CONTAINER> several;
     Expect(OptionsOf(choices, { "TerrainLightMap", 0, Stage::Pixel }, options) && options.buffersFirstBinding == 20, "the draw of the lamps is told where its buffers are");
     Expect(ListOptions(choices, "terrainlightmap", Stage::Pixel, several) == 1 && several[0] == options, "the file of the lamps is told where its buffers are");
+
+    // With the pushed numbers its buffers stay there, for the draw that knows of them and for the one that does not.
+    const ListChoices pushed = { RecordForm::NumberedByDraw, true, 22, PixelNumbers::Pushed };
+    TranslateOptions many;
+    Expect(OptionsOf(pushed, { "terrainlightmap", 0, Stage::Pixel }, CallRecords::Many, many) && many == options, "the draw of the lamps with many records is told where its buffers are");
+    options.form = RecordForm::Numbered;
+    Expect(OptionsOf(pushed, { "TerrainLightMap", 0, Stage::Pixel }, CallRecords::One, many) && many == options, "the draw of the lamps with one record is told where its buffers are");
+    Expect(IsPushedOnly(pushed, "TERRAINLIGHTMAP") && !IsPushedOnly(pushed, "Terrain") && !IsPushedOnly(pushed, "no such file"), "capitals do not count for the files with pushed numbers alone, and a strange file is none");
+    Expect(!OptionsOf(pushed, { "no such file", 0, Stage::Pixel }, CallRecords::One, many) && many == TranslateOptions(), "a strange name has the number by draw, one record or many");
 }
 
 void CheckStrangers() {
@@ -882,10 +931,127 @@ struct Done {
     bool readsBonesWhenAsked = false;
     uint64_t bytes = 0;
     double ms = 0.0;
+    /// Of all Translate gave, when it is asked for.
+    uint64_t mark = 0;
+    /// Whether RecordNumberOf tells for each form what it must, and the pushed one declares its indices.
+    bool numbersAreTold = true;
     std::string reason;
 };
 
-std::vector<Done> Run(const std::vector<File>& files, const std::vector<Job>& jobs, unsigned threads, const std::string* validatorDll, double& wallMs) {
+/// Whether a module declares the capability for each kind of array of descriptors it takes from by an index that is no constant.
+bool AreIndicesDeclared(std::span<const uint32_t> module) {
+    const auto word = [](auto value) { return static_cast<uint32_t>(value); };
+    std::set<uint32_t> capabilities;
+    std::set<uint32_t> constants;
+    std::map<uint32_t, uint32_t> neededBy;
+    std::map<uint32_t, uint32_t> elements;
+    std::map<uint32_t, uint32_t> pointees;
+    std::map<uint32_t, uint32_t> types;
+    std::set<uint32_t> blocks;
+    bool declared = true;
+
+    return Spirv::ForEachInstruction(module, [&](const Spirv::Instruction& i) {
+        switch (i.op) {
+            case spv::Op::OpCapability:
+                capabilities.insert(i[1]);
+                break;
+            case spv::Op::OpDecorate:
+                if (i[2] == word(spv::Decoration::Block)) {
+                    blocks.insert(i[1]);
+                }
+
+                break;
+            case spv::Op::OpConstant:
+            case spv::Op::OpConstantNull:
+            case spv::Op::OpSpecConstant:
+            case spv::Op::OpSpecConstantOp:
+                constants.insert(i[2]);
+                break;
+            case spv::Op::OpTypeSampler:
+                neededBy[i[1]] = word(spv::Capability::SampledImageArrayDynamicIndexing);
+                break;
+            case spv::Op::OpTypeImage: {
+                const bool isWritten = i[7] == 2;
+                const bool isBuffer = i[3] == word(spv::Dim::Buffer);
+                neededBy[i[1]] = word(isBuffer ? isWritten ? spv::Capability::StorageTexelBufferArrayDynamicIndexing : spv::Capability::UniformTexelBufferArrayDynamicIndexing
+                    : isWritten ? spv::Capability::StorageImageArrayDynamicIndexing : spv::Capability::SampledImageArrayDynamicIndexing);
+                break;
+            }
+            case spv::Op::OpTypeArray:
+            case spv::Op::OpTypeRuntimeArray:
+                elements[i[1]] = i[2];
+                break;
+            case spv::Op::OpTypePointer:
+                pointees[i[1]] = i[3];
+                break;
+            case spv::Op::OpVariable: {
+                const auto element = elements.find(pointees[i[1]]);
+
+                if (element != elements.end()) {
+                    types[i[2]] = element->second;
+
+                    if (blocks.count(element->second)) {
+                        neededBy[element->second] = word(i[3] == word(spv::StorageClass::Uniform) ? spv::Capability::UniformBufferArrayDynamicIndexing : spv::Capability::StorageBufferArrayDynamicIndexing);
+                    }
+                }
+
+                break;
+            }
+            case spv::Op::OpAccessChain:
+            case spv::Op::OpInBoundsAccessChain: {
+                const auto element = types.find(i[3]);
+                const auto needed = element != types.end() && !constants.count(i[4]) ? neededBy.find(element->second) : neededBy.end();
+                declared &= needed == neededBy.end() || capabilities.count(needed->second) != 0;
+                break;
+            }
+            default:
+                break;
+        }
+
+        return true;
+    }) && declared;
+}
+
+/// A module of each form the stage has, and what is told of it.
+bool AreNumbersTold(std::span<const std::byte> program, Stage stage, TranslateOptions options) {
+    for (const RecordForm form : FORMS) {
+        if (form == RecordForm::NumberedByDraw && stage != Stage::Vertex && stage != Stage::Pixel) {
+            continue;
+        }
+
+        options.form = form;
+        Translation translation;
+
+        if (!Translate(program, options, translation, nullptr)) {
+            return false;
+        }
+
+        const RecordNumber wanted = form == RecordForm::Single ? RecordNumber::None : form == RecordForm::Numbered ? RecordNumber::Pushed : stage == Stage::Vertex ? RecordNumber::HandedOn : RecordNumber::FromVertex;
+        const RecordNumber told = RecordNumberOf(translation.spirv);
+
+        if (stage == Stage::Pixel && form == RecordForm::Numbered && !AreIndicesDeclared(translation.spirv)) {
+            return false;
+        }
+
+        // A program that reads no record may be left without a number.
+        if (told != wanted && (told != RecordNumber::None || translation.readsRecords || wanted == RecordNumber::HandedOn)) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+uint64_t MarkOf(const Translation& translation) {
+    uint64_t mark = 0xcbf29ce484222325ull;
+    const auto add = [&mark](uint64_t value) { mark = (mark ^ value) * 0x100000001b3ull; };
+    add(static_cast<uint64_t>(translation.stage));
+    add(translation.readsRecords | translation.readsBonesApart << 1 | translation.readsPreviousBonesApart << 2);
+    std::ranges::for_each(translation.spirv, add);
+    return mark;
+}
+
+std::vector<Done> Run(const std::vector<File>& files, const std::vector<Job>& jobs, unsigned threads, const std::string* validatorDll, double& wallMs, bool marks = false) {
     std::vector<Done> done(jobs.size());
     std::atomic<size_t> next = 0;
     const auto start = std::chrono::steady_clock::now();
@@ -910,12 +1076,14 @@ std::vector<Done> Run(const std::vector<File>& files, const std::vector<Job>& jo
             one.stage = translation.stage;
             one.readsBonesApart = translation.readsBonesApart;
             one.bytes = translation.spirv.size() * sizeof(uint32_t);
+            one.mark = marks ? MarkOf(translation) : 0;
 
             if (!one.translated || !validator) {
                 continue;
             }
 
             one.valid = validator->Available() && validator->Validate(translation.spirv, one.reason);
+            one.numbersAreTold = AreNumbersTold(program, one.stage, job.options);
 
             if (!(job.withBones == job.options)) {
                 Translation other;
@@ -965,7 +1133,7 @@ void CheckNamesInFolder(const std::vector<File>& files, const ListChoices& choic
         Expect(container.Present(name.entry), "a name that a function gives is a program of its file", Text(name));
 
         Job job = { file, name.entry, {}, {} };
-        OptionsOf(choices, { name.container, name.entry, name.stage }, job.options);
+        OptionsOf(choices, { name.container, name.entry, name.stage }, CallRecords::One, job.options);
         job.withBones = job.options;
 
         for (const ContainerUse& use : uses) {
@@ -998,11 +1166,12 @@ void CheckNamesInFolder(const std::vector<File>& files, const ListChoices& choic
         Expect(one.valid, "a program that a function names is valid", of + ": " + one.reason);
         Expect(one.stage == jobNames[i].stage, "a program is of the stage of its name", of);
         Expect(one.readsBonesApart == jobs[i].options.bonesApart, "a program reads its bones apart when its options say so, and only then", of);
+        Expect(one.numbersAreTold, "where a module has the number of its record from is told for each form, and a pushed one declares its indices", of);
         Expect(!one.readsBonesWhenAsked, "a program told plain options has no bones to read apart", of);
     }
 
-    printf("list: bones %s: %zu names are %zu different programs of the folder, %.1f MiB of SPIR-V, all translated and validated\n", choices.bonesApart ? "apart" : "in their block",
-        g_names.all.size(), jobs.size(), static_cast<double>(bytes) / 1048576.0);
+    printf("list: bones %s, pixel numbers %s: %zu names are %zu different programs of the folder, %.1f MiB of SPIR-V, all translated and validated\n", choices.bonesApart ? "apart" : "in their block",
+        choices.pixelNumbers == PixelNumbers::Pushed ? "pushed" : "by draw", g_names.all.size(), jobs.size(), static_cast<double>(bytes) / 1048576.0);
 }
 
 /// What a client does at its first start: every program of every file, with each set of options of its file. Timed.
@@ -1062,7 +1231,97 @@ void TranslateFolder(const std::vector<File>& files, const ListChoices& choices,
     printf("list:   translation alone, no validation: %.0f ms on %u threads; %.2f ms a translation on its thread, %.0f ms summed\n", wallMs, threads, ms / static_cast<double>(std::max<size_t>(jobs.size(), 1)), ms);
 }
 
+/// The containers of a folder, in the order of their names.
+std::vector<File> FilesOf(const fs::path& folder) {
+    std::vector<fs::path> paths;
+    std::error_code error;
+
+    for (const fs::directory_entry& entry : fs::recursive_directory_iterator(folder, error)) {
+        if (entry.is_regular_file() && entry.path().extension() == ".bls") {
+            paths.push_back(entry.path());
+        }
+    }
+
+    std::sort(paths.begin(), paths.end());
+    std::vector<File> files(paths.size());
+
+    for (size_t i = 0; i < paths.size(); i++) {
+        files[i].name = Lower(paths[i].stem().string());
+        files[i].bytes = ReadFile(paths[i]);
+        files[i].container.Open(files[i].bytes, nullptr);
+    }
+
+    return files;
+}
+
 } // namespace
+
+uint32_t RunListMarks(const fs::path& folder, const fs::path& to, unsigned threads, PixelNumbers numbers) {
+    g_failures = 0;
+    g_printed.clear();
+
+    const std::vector<File> files = FilesOf(folder);
+    std::ofstream out(to);
+    size_t lines = 0;
+    size_t draws = 0;
+    size_t modules = 0;
+
+    // The usual place of the lamps of the grass, and another one.
+    for (const RecordForm form : FORMS) {
+        for (const bool bonesApart : { false, true }) {
+            for (const uint32_t lamps : { GRASS_LAMPS_BINDING, 22u }) {
+                for (const ContainerUse& use : ListContainers({ form, bonesApart, lamps, numbers })) {
+                    out << "line " << static_cast<uint32_t>(form) << ' ' << bonesApart << ' ' << lamps << ' ' << use.container << ' ' << StageName(use.stage) << ' ' << use.options.Key() << '\n';
+                    lines++;
+                }
+            }
+        }
+    }
+
+    for (const bool bonesApart : { false, true }) {
+        const ListChoices choices = { RecordForm::NumberedByDraw, bonesApart, 22, numbers };
+        std::vector<Job> jobs;
+
+        for (size_t f = 0; f < files.size(); f++) {
+            const Container& container = files[f].container;
+            std::set<std::array<std::byte, 16>> seen;
+
+            for (uint32_t entry = 0; entry < container.EntryCount(); entry++) {
+                if (!container.Present(entry)) {
+                    continue;
+                }
+
+                TranslateOptions told;
+                const bool named = OptionsOf(choices, { files[f].name, entry, container.ProgramStage() }, told);
+                out << "draw " << bonesApart << ' ' << files[f].name << ' ' << StageName(container.ProgramStage()) << ' ' << entry << ' ' << named << ' ' << told.Key() << '\n';
+                draws++;
+
+                if (!seen.insert(container.Identity(entry)).second) {
+                    continue;
+                }
+
+                for (const TranslateOptions& options : ContainerOptions(choices, files[f].name, container.ProgramStage())) {
+                    jobs.push_back({ f, entry, options, options });
+                }
+            }
+        }
+
+        double wallMs = 0.0;
+        const std::vector<Done> done = Run(files, jobs, threads, nullptr, wallMs, true);
+
+        for (size_t i = 0; i < done.size(); i++) {
+            out << "module " << bonesApart << ' ' << files[jobs[i].file].name << ' ' << StageName(files[jobs[i].file].container.ProgramStage()) << ' ' << jobs[i].entry << ' ' << jobs[i].options.Key() << ' '
+                << done[i].bytes << ' ' << std::hex << done[i].mark << std::dec << ' ' << done[i].reason << '\n';
+        }
+
+        modules += done.size();
+    }
+
+    out.close();
+    Expect(modules != 0 && !out.fail(), "the marks are written");
+    printf("marks: %zu lines of lists, %zu entries, %zu translations\n", lines, draws, modules);
+    return g_failures;
+}
 
 uint32_t RunListChecks() {
     g_failures = 0;
@@ -1094,6 +1353,7 @@ uint32_t RunListChecks() {
     AskSmoothing(g_names);
     AskBending(g_names);
     AskRibbons(g_names);
+    AskParticles(g_names);
     g_names.Add(LastCopyPrograms(), NO_BONES);
     AskSunRays(g_names);
 
@@ -1108,6 +1368,12 @@ uint32_t RunListChecks() {
             CheckAgainst(g_names, { form, bonesApart }, form == RecordForm::NumberedByDraw);
         }
     }
+
+    // The bones and the numbers do not meet: one choice of the bones for each choice of the numbers.
+    CheckAgainst(g_names, { RecordForm::NumberedByDraw, false, GRASS_LAMPS_BINDING, PixelNumbers::Pushed }, true);
+    CheckAgainst(g_names, { RecordForm::NumberedByDraw, true, GRASS_LAMPS_BINDING, PixelNumbers::Both }, true);
+    // The other forms know no such choice.
+    CheckAgainst(g_names, { RecordForm::Numbered, false, GRASS_LAMPS_BINDING, PixelNumbers::Both }, false);
 
     CheckGrassLamps();
     CheckStrangers();
@@ -1126,23 +1392,7 @@ uint32_t RunListFolderChecks(const std::filesystem::path& folder, const std::str
         listed.insert(Lower(use.container));
     }
 
-    std::vector<fs::path> paths;
-    std::error_code error;
-
-    for (const fs::directory_entry& entry : fs::recursive_directory_iterator(folder, error)) {
-        if (entry.is_regular_file() && entry.path().extension() == ".bls") {
-            paths.push_back(entry.path());
-        }
-    }
-
-    std::sort(paths.begin(), paths.end());
-    std::vector<File> files(paths.size());
-
-    for (size_t i = 0; i < paths.size(); i++) {
-        files[i].name = Lower(paths[i].stem().string());
-        files[i].bytes = ReadFile(paths[i]);
-        files[i].container.Open(files[i].bytes, nullptr);
-    }
+    std::vector<File> files = FilesOf(folder);
 
     for (File& file : files) {
         file.listed = listed.count(file.name) != 0 && std::ranges::any_of(ListContainers({}), [&](const ContainerUse& use) { return use.stage == file.container.ProgramStage() && Lower(use.container) == file.name; });
@@ -1157,6 +1407,7 @@ uint32_t RunListFolderChecks(const std::filesystem::path& folder, const std::str
     const unsigned all = std::max(1u, std::thread::hardware_concurrency());
     CheckNamesInFolder(files, { RecordForm::NumberedByDraw, false }, validatorDll, all);
     CheckNamesInFolder(files, { RecordForm::NumberedByDraw, true }, validatorDll, all);
+    CheckNamesInFolder(files, { RecordForm::NumberedByDraw, false, GRASS_LAMPS_BINDING, PixelNumbers::Pushed }, validatorDll, all);
     TranslateFolder(files, { RecordForm::NumberedByDraw, true }, threads);
     return g_failures;
 }

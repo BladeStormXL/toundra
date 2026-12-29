@@ -272,7 +272,7 @@ VkPipeline ScreenFogPass::FindPipeline(const Modern::ProgramName& name) {
     }
 
     if (!made->pipeline && !made->isRefused) {
-        const auto words = this->m_programs->Find(name);
+        const auto words = this->m_programs->Find(name, Modern::CallRecords::One);
         const std::optional<const Program*> program = !words ? std::nullopt : words->empty() ? std::optional<const Program*>(nullptr) : this->m_maker.GetProgram(*words);
 
         if (program && *program) {
@@ -303,7 +303,7 @@ VkPipeline ScreenFogPass::FindScreenPipeline(const TargetFormats& targets) {
     }
 
     if (this->m_screenPrograms.state == FoundPrograms::State::Later) {
-        this->m_screenPrograms = FindPlayerPrograms(*this->m_programs, this->m_maker, names);
+        this->m_screenPrograms = FindPlayerPrograms(*this->m_programs, this->m_maker, names, Modern::CallRecords::One);
     }
 
     if (this->m_screenPrograms.state == FoundPrograms::State::Ready && !this->m_screenPipeline && !this->m_isScreenRefused) {

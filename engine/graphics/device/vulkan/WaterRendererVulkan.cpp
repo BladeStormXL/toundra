@@ -138,7 +138,7 @@ bool WaterRendererVulkan::HasPrograms() {
     JOBS_ASSERT_SERIAL();
 
     if (this->m_created && this->m_device.m_context && this->m_device.m_translated && this->m_abovePrograms.state == FoundPrograms::State::Later) {
-        this->m_abovePrograms = FindPlayerPrograms(*this->m_device.m_translated, this->m_maker, Modern::ChooseWater({}, {}, true, false).programs);
+        this->m_abovePrograms = FindPlayerPrograms(*this->m_device.m_translated, this->m_maker, Modern::ChooseWater({}, {}, true, false).programs, Modern::CallRecords::One);
     }
 
     return this->m_abovePrograms.state == FoundPrograms::State::Ready;
@@ -157,7 +157,7 @@ VkPipeline WaterRendererVulkan::FindPipeline(const Modern::ProgramPair& names, c
     }
 
     if (made->found.state == FoundPrograms::State::Later) {
-        made->found = FindPlayerPrograms(*this->m_device.m_translated, this->m_maker, names);
+        made->found = FindPlayerPrograms(*this->m_device.m_translated, this->m_maker, names, Modern::CallRecords::One);
         made->isRefused = made->found.state == FoundPrograms::State::Never;
     }
 

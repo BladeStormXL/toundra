@@ -9,6 +9,7 @@
 #include <utility>
 #include <vector>
 #include "engine/graphics/device/modern-programs/Program.h"
+#include "engine/graphics/device/modern-programs/ProgramList.h"
 #include "engine/graphics/device/modern-programs/SpirvRecords.h"
 
 namespace ModernProgramsTest {
@@ -222,6 +223,15 @@ uint32_t RunListChecks();
  * @return the number of failed checks, each printed
  */
 uint32_t RunListFolderChecks(const std::filesystem::path& folder, const std::string& validatorDll, unsigned threads);
+
+/**
+ * With a player's files: writes to a file every line of the lists of all forms with this choice of the numbers, then for each choice of the bones the options a draw
+ * is told for each entry of the folder, and for each program with each set of options of its file a mark of all Translate gave. Two such files
+ * say what a change of the library changed.
+ *
+ * @return the number of failed checks, each printed
+ */
+uint32_t RunListMarks(const std::filesystem::path& folder, const std::filesystem::path& to, unsigned threads, ModernPrograms::PixelNumbers numbers);
 
 /**
  * The checks of the fog grid and of the fog over the screen: the pictures by setting, the steps of a frame, the blend with the

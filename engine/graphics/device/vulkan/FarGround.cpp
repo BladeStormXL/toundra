@@ -134,8 +134,8 @@ FarGroundRenderer::Programs FarGround::FindPrograms() {
     }
 
     if (this->m_programs == Programs::Later) {
-        this->m_colours = FindPlayerPrograms(*this->m_translated, this->m_pipelines, Modern::ChooseFarGroundPrograms({ .shadowMask = true, .prepass = false }));
-        this->m_prepass = FindPlayerPrograms(*this->m_translated, this->m_pipelines, Modern::ChooseFarGroundPrograms({ .shadowMask = true, .prepass = true }));
+        this->m_colours = FindPlayerPrograms(*this->m_translated, this->m_pipelines, Modern::ChooseFarGroundPrograms({ .shadowMask = true, .prepass = false }), Modern::CallRecords::One);
+        this->m_prepass = FindPlayerPrograms(*this->m_translated, this->m_pipelines, Modern::ChooseFarGroundPrograms({ .shadowMask = true, .prepass = true }), Modern::CallRecords::One);
 
         if (this->m_colours.state == State::Never || this->m_prepass.state == State::Never) {
             this->m_programs = Programs::Never;

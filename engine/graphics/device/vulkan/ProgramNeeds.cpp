@@ -20,6 +20,7 @@ static bool HasCapability(const Features& features, spv::Capability capability) 
         case spv::Capability::PhysicalStorageBufferAddresses:
         case spv::Capability::RuntimeDescriptorArray:
         case spv::Capability::ShaderNonUniform:
+        case spv::Capability::SampledImageArrayDynamicIndexing:
         case spv::Capability::SampledImageArrayNonUniformIndexing:
         case spv::Capability::VulkanMemoryModel:
         case spv::Capability::DemoteToHelperInvocation:
@@ -27,8 +28,6 @@ static bool HasCapability(const Features& features, spv::Capability capability) 
         case spv::Capability::SampleRateShading:
         case spv::Capability::InterpolationFunction:
             return true;
-        case spv::Capability::SampledImageArrayDynamicIndexing:
-            return features.dynamicImageIndexing;
         case spv::Capability::StorageImageReadWithoutFormat:
         case spv::Capability::StorageImageWriteWithoutFormat:
             return features.storageWithoutFormat;

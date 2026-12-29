@@ -37,8 +37,8 @@ class TranslatedPrograms {
     /// The options of every draw that asks for no other.
     static constexpr ModernPrograms::TranslateOptions NORMAL_OPTIONS = { ModernPrograms::RecordForm::NumberedByDraw };
     /// What this client chooses for all its programs: the list of the library gives the options of each from it.
-    /// The last one has the lamps of the grass where all other programs read them, Bindless::LAMPS_BINDING.
-    static constexpr ModernPrograms::ListChoices CHOICES = { ModernPrograms::RecordForm::NumberedByDraw, false, 22 };
+    /// The third one has the lamps of the grass where all other programs read them, Bindless::LAMPS_BINDING.
+    static constexpr ModernPrograms::ListChoices CHOICES = { ModernPrograms::RecordForm::NumberedByDraw, false, 22, ModernPrograms::PixelNumbers::Pushed };
     /// A program there was no memory for is tried this many times in all, this long after the time before, then answered as refused.
     static constexpr uint32_t MOST_SHORTAGES = 5;
     static constexpr std::chrono::milliseconds AFTER_SHORTAGE{ 1000 };
@@ -66,13 +66,17 @@ class TranslatedPrograms {
      * The SPIR-V of a program, which is asked for by the first call. On one thread, always the same. A program of the pack is
      * answered by that call. An answer comes in the end, whatever becomes of the translator.
      *
-     * @param options  what the program is translated with; a translator given to the constructor is not told. Without them:
-     *     those the list of the library gives for the program with CHOICES, which are those it was translated with at the start
+     * @param options  what the program is translated with; a translator given to the constructor is not told
      * @return nothing while it is on its way; no words when there is no such program for this client. Words stay where they are as long
      *     as this object lives
      */
     std::optional<std::span<const uint32_t>> Find(const ModernPrograms::ProgramName& program, const ModernPrograms::TranslateOptions& options);
-    std::optional<std::span<const uint32_t>> Find(const ModernPrograms::ProgramName& program);
+    /**
+     * The same with the options the list of the library gives for the program with CHOICES, which are those it was translated with at the start.
+     *
+     * @param records  what the caller knows of the calls it draws with the program. One for a compute program, whose call has one record
+     */
+    std::optional<std::span<const uint32_t>> Find(const ModernPrograms::ProgramName& program, ModernPrograms::CallRecords records);
 
     /** For the tests. */
     struct Counts {

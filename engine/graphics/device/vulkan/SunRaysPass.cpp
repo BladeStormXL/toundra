@@ -145,7 +145,7 @@ SunRaysPass::Made SunRaysPass::FindPipeline(const Modern::ProgramPair& names, co
     }
 
     if (made->found.state == FoundPrograms::State::Later) {
-        made->found = FindPlayerPrograms(*this->m_programs, this->m_maker, names);
+        made->found = FindPlayerPrograms(*this->m_programs, this->m_maker, names, Modern::CallRecords::One);
         made->isRefused = made->found.state == FoundPrograms::State::Never;
     }
 

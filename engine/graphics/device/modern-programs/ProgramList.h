@@ -6,8 +6,8 @@
 // The list is made by asking the functions that choose: ChooseGroundPrograms, ChooseFarGroundPrograms, ChooseBuildingPrograms,
 // ChooseModelPrograms, ChooseDecalPrograms, ChooseSunCasterPrograms, PlanOcclusion, ShadowMaskPrograms, LightImagePrograms,
 // NameMotionPrograms, PlanFog, FogScreenPrograms, SkyPrograms, LastCopyPrograms, ChooseGrassPrograms, PlanGrassLamps, ChooseWater,
-// PlanSmoothing, ChooseBending, ChooseSunRays, SunGlarePrograms, InterfacePrograms and RibbonPrograms, over their inputs. So it holds
-// nothing they cannot give.
+// PlanSmoothing, ChooseBending, ChooseSunRays, SunGlarePrograms, InterfacePrograms, RibbonPrograms and ParticlePrograms, over their
+// inputs. So it holds nothing they cannot give.
 //
 // The first call of any function here asks them once, about 5 ms on a fast processor, and other threads that call meanwhile
 // wait for it. The first call with a set of choices then makes its list; both are kept, and every later call only looks its
@@ -24,6 +24,18 @@
 
 namespace ModernPrograms {
 
+/// Where the pixel programs have the number of their record from, with RecordForm::NumberedByDraw, when one record serves the whole
+/// call. Those of calls with many records always have it from the vertex stage.
+enum class PixelNumbers : uint8_t {
+    /// From the vertex stage, as all others.
+    FromVertex,
+    /// From the push constant (RecordForm::Numbered), and the list has them in that form alone. A card reads their constants and slots
+    /// once a draw and not for each pixel. The vertex programs stay as they are and go with both.
+    Pushed,
+    /// The list has them in both forms.
+    Both,
+};
+
 /// What a client chooses once, for all its programs.
 struct ListChoices {
     /// How a vertex or a pixel program finds its record. A program of another stage cannot find it by draw, and Translate
@@ -36,6 +48,8 @@ struct ListChoices {
     /// caller whose set has something else at the usual two, 22 to have them where the colours read them (Scene.h). From
     /// GRASS_LAMPS_BINDING to VERTEX_RECORDS_BINDING - 2: with another, Translate refuses that program.
     uint32_t grassLampsBinding = GRASS_LAMPS_BINDING;
+    /// Of no use with another form than NumberedByDraw.
+    PixelNumbers pixelNumbers = PixelNumbers::FromVertex;
 
     bool operator==(const ListChoices&) const = default;
 };
@@ -52,7 +66,8 @@ struct ContainerUse {
 
 /**
  * Every file a function of the library can name, once for each set of options some of its programs need: a file whose vertex
- * programs read bones in some entries only comes twice with ListChoices::bonesApart, once plain and once with the bones apart.
+ * programs read bones in some entries only comes twice with ListChoices::bonesApart, once plain and once with the bones apart, and a
+ * file of pixel programs twice where the choices or the calls it is drawn with ask for both forms of the number (PixelNumbers).
  *
  * The same list in the same order in every run and on every machine. It is never freed: a thread still running while the
  * program ends may read it. May be called from any thread at the same time.
@@ -88,8 +103,21 @@ uint32_t ListOptions(const ListChoices& choices, std::string_view container, Sta
  * The options a program is translated with: those of the use of the list it belongs to. A draw asks this for each program
  * of its pair, so that what it binds is what was translated from the list.
  *
+ * @param records  what the draw knows of its call. With One a pixel program is given the push constant for its number where the list has it so,
+ *     and otherwise what Many gives, so that a caller needs to know nothing of the files. With Many it always has the number from the
+ *     vertex stage, whatever ListChoices::pixelNumbers says: the list may then lack the program in that form (IsPushedOnly)
  * @return false, with the caller's choices alone in @p options, for a name that no function of the library gives
  */
+bool OptionsOf(const ListChoices& choices, const ProgramName& program, CallRecords records, TranslateOptions& options);
+/// The same for a call nothing is known of: CallRecords::Many.
 bool OptionsOf(const ListChoices& choices, const ProgramName& program, TranslateOptions& options);
+
+/**
+ * Whether the list has a file of pixel programs with the number from the push constant alone. A draw that asks for one of its programs
+ * without saying CallRecords::One is then given one that was not translated from the list.
+ *
+ * @param container  as in ProgramName; capitals do not count
+ */
+bool IsPushedOnly(const ListChoices& choices, std::string_view container);
 
 } // namespace ModernPrograms

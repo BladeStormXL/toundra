@@ -734,7 +734,7 @@ void CheckPlaying() {
     const auto wait = [](TranslatedPrograms& programs, const ModernPrograms::ProgramName& name) {
         std::optional<std::span<const uint32_t>> words;
 
-        for (uint32_t tries = 0; tries < 500 && !(words = programs.Find(name)); tries++) {
+        for (uint32_t tries = 0; tries < 500 && !(words = programs.Find(name, ModernPrograms::CallRecords::Many)); tries++) {
             Sleep(10);
         }
 
@@ -765,9 +765,9 @@ void CheckPlaying() {
         playing = 0;
         game.wholeReads = 0;
         TranslatedPrograms programs(game.Read(), job.oldFolder, whilePlaying, pack);
-        const auto a = programs.Find(first);
-        const auto b = programs.Find(shared);
-        const auto c = programs.Find(refused);
+        const auto a = programs.Find(first, ModernPrograms::CallRecords::Many);
+        const auto b = programs.Find(shared, ModernPrograms::CallRecords::Many);
+        const auto c = programs.Find(refused, ModernPrograms::CallRecords::Many);
         const auto d = programs.Find(vertex, NORMAL);
         Expect(a && b && c && d && std::vector<uint32_t>(a->begin(), a->end()) == WordsOf(Layout::Make(Stage::Pixel, 1), NORMAL) && std::vector<uint32_t>(b->begin(), b->end()) == WordsOf(Layout::Make(Stage::Pixel, 1000), NORMAL)
                 && c->empty() && std::vector<uint32_t>(d->begin(), d->end()) == WordsOf(Layout::Make(Stage::Vertex, 22), NORMAL),
