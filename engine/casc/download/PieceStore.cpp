@@ -35,11 +35,17 @@ StoreRecord DropOf(StoreRecord record) {
     return record;
 }
 
-/// The number of a data file or an index by its name; false for any other file.
-bool ParseName(const std::filesystem::path& path, uint32_t& number) {
+std::string NameOf(uint32_t number, const char* extension) {
+    std::string name = std::to_string(number);
+    name.insert(0, 4 - std::min<size_t>(name.size(), 4), '0');
+    return name + extension;
+}
+
+/// The number of a file with a name the store gives, with this extension; false for any other.
+bool ParseName(const std::filesystem::path& path, const char* extension, uint32_t& number) {
     const std::string stem = TextOf(path.stem());
     const auto [end, failed] = std::from_chars(stem.data(), stem.data() + stem.size(), number);
-    return failed == std::errc() && end == stem.data() + stem.size() && number < MOST_FILES_OF_STORE && path.extension() == L".data";
+    return failed == std::errc() && number < MOST_FILES_OF_STORE && TextOf(path.filename()) == NameOf(number, extension);
 }
 
 } // namespace
@@ -52,15 +58,18 @@ PieceStore::~PieceStore() {
 }
 
 std::filesystem::path PieceStore::PathOfFile(uint32_t number, const char* extension) const {
-    std::string name = std::to_string(number);
-    name.insert(0, 4 - std::min<size_t>(name.size(), 4), '0');
-    return this->m_options.folder / (name + extension);
+    return this->m_options.folder / NameOf(number, extension);
 }
 
 bool PieceStore::IsOwnFile(const std::filesystem::path& path) {
     uint32_t number = 0;
-    std::filesystem::path data = path;
-    return (path.extension() == L".data" || path.extension() == L".index") && ParseName(data.replace_extension(L".data"), number);
+    return ParseName(path, ".data", number) || ParseName(path, ".index", number);
+}
+
+bool PieceStore::HasIndex(uint32_t number) const {
+    std::error_code failed;
+    const uint64_t size = std::filesystem::file_size(this->PathOfFile(number, ".index"), failed);
+    return !failed && size;
 }
 
 uint64_t PieceStore::GetRoom() const {
@@ -107,7 +116,7 @@ bool PieceStore::Open(std::string& error) {
     for (std::filesystem::directory_iterator it(this->m_options.folder, failed), end; !failed && it != end; it.increment(failed)) {
         uint32_t number = 0;
 
-        if (ParseName(it->path(), number) && it->path() == this->PathOfFile(number, ".data")) {
+        if (ParseName(it->path(), ".data", number)) {
             this->m_files.push_back(std::make_unique<StoreFile>());
             this->m_files.back()->number = number;
         }
@@ -130,9 +139,10 @@ bool PieceStore::Open(std::string& error) {
         }
 
         // Before its index is read: from then on nobody else changes it.
-        const bool isMine = !this->m_current && size < this->m_options.fileSize && this->Hold(*file);
-        if (!this->ReadIndex(*file, records)) {
-            // Nothing can be said of its bytes: they are left as they are.
+        const bool isMine = !this->m_current && size < this->m_options.fileSize && (!size || this->HasIndex(file->number)) && this->Hold(*file);
+
+        if (!this->ReadIndex(*file, records) || (size && !file->end)) {
+            // Nothing can be said of its bytes, which may be somebody else's: they are left as they are.
             file->dataWriter = DiskHandle();
             file->indexWriter = DiskHandle();
             continue;
@@ -243,6 +253,11 @@ StoreFile* PieceStore::MakeFile() {
             return nullptr;
         }
 
+        // Of a data file that is gone, or somebody else's.
+        if (this->HasIndex(file->number)) {
+            continue;
+        }
+
         made = DiskHandle(this->PathOfFile(file->number, ".data"), DiskMode::WriteNew);
 
         // Another process made it since the start.
@@ -257,12 +272,6 @@ StoreFile* PieceStore::MakeFile() {
         return nullptr;
     }
 
-    // An index whose data file is gone says nothing of this one.
-    if (file->indexEnd && !file->indexWriter.SetSize(0)) {
-        return nullptr;
-    }
-
-    file->indexEnd = 0;
     this->m_files.push_back(std::move(file));
     return this->m_files.back().get();
 }

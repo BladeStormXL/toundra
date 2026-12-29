@@ -116,6 +116,8 @@ class PieceStore {
     std::chrono::steady_clock::time_point m_settleTime;
 
     std::filesystem::path PathOfFile(uint32_t number, const char* extension) const;
+    /// Whether something is written in the index of this number.
+    bool HasIndex(uint32_t number) const;
     /// @param data  the data file when it is open for that already
     bool Hold(StoreFile& file, DiskHandle data = {}) const;
     /// Adds what an index says and its data file can hold. False when the disk does not give it.
