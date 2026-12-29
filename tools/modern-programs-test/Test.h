@@ -234,6 +234,31 @@ uint32_t RunListFolderChecks(const std::filesystem::path& folder, const std::str
 uint32_t RunListMarks(const std::filesystem::path& folder, const std::filesystem::path& to, unsigned threads, ModernPrograms::PixelNumbers numbers);
 
 /**
+ * With a player's files: prints, for each file of pixel programs of the list, which fields of the constant blocks decide something in them
+ * (SpirvFields.h) and in how many programs. For whoever adds a field to those a pipeline may be given (KnownFields.h).
+ *
+ * @return 0 when every program was read
+ */
+uint32_t PrintDecidingFields(const std::filesystem::path& folder, unsigned threads);
+
+/**
+ * The checks of the fields a pipeline may be given (KnownFields.h): none is one that a spell fills, their values are taken from the
+ * blocks and given as constants without an allocation, and a program compiled here offers those that decide, is valid, and given
+ * nothing does what it does without them.
+ *
+ * @return the number of failed checks, each printed
+ */
+uint32_t RunFieldChecks(const Validator& validator, const Compiler& compiler);
+
+/**
+ * With a player's files: every program of the files that offer fields translates, is valid and, given nothing, does what it does without
+ * them, instruction by instruction. Prints how many fields each family offers and how much longer its modules are.
+ *
+ * @return the number of failed checks, each printed
+ */
+uint32_t RunFieldFolderChecks(const std::filesystem::path& folder, const std::string& validatorDll, unsigned threads);
+
+/**
  * The checks of the fog grid and of the fog over the screen: the pictures by setting, the steps of a frame, the blend with the
  * frame before and when it starts again, the places of what the blocks hold, the records, and the bodies of a file.
  *
@@ -484,6 +509,8 @@ struct TimedOptions {
     ModernPrograms::RecordForm form = ModernPrograms::RecordForm::NumberedByDraw;
     /// The last program is translated first: the mark must not change.
     bool backwards = false;
+    /// The files that may offer fields do (ListChoices::offersFields).
+    bool offersFields = false;
 };
 
 /**

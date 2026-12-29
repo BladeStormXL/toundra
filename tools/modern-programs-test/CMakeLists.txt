@@ -13,6 +13,7 @@ add_executable(ModernProgramsTest EXCLUDE_FROM_ALL
     Decal.cpp
     EdgeSmoothing.cpp
     FarGround.cpp
+    Fields.cpp
     Grass.cpp
     Ground.cpp
     Interface.cpp

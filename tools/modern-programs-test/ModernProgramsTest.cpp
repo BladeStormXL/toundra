@@ -17,6 +17,9 @@
 //   --damaged <n>                   does not translate the folder: damages its containers and programs, cases 0 to
 //                                   n - 1 (Damaged.cpp)
 //   --damaged-first <n>             starts at this case, so that several runs can share the cases
+//   --fields                        only the checks of the fields a pipeline may be given, with the folder if one is given, then which
+//                                   fields decide in the pixel programs of the list, by file
+//   --offer                         the files that may offer fields do, in the translation of the folder
 //   --memory                        only the checks of the memory a thread keeps between two programs
 //   --translate-only                only translates the folder, each program with the options of its file in the list, and prints
 //                                   the time and a mark of all the modules and reasons; nothing is checked or validated
@@ -73,6 +76,8 @@ struct Arguments {
     bool translateOnly = false;
     bool backwards = false;
     bool memoryOnly = false;
+    bool fieldsOnly = false;
+    bool offersFields = false;
     bool bonesApart = false;
     uint32_t damaged = 0;
     uint32_t damagedFirst = 0;
@@ -213,7 +218,14 @@ std::vector<Outcome> TranslateAll(const Arguments& arguments, const std::vector<
                 outcome.stage = parts.stage;
             }
 
-            const TranslateOptions options = { FormFor(arguments.form, outcome.stage), arguments.bonesApart };
+            TranslateOptions options = { FormFor(arguments.form, outcome.stage), arguments.bonesApart };
+
+            if (arguments.offersFields) {
+                TranslateOptions ofFile;
+                OptionsOf({ .offersFields = true }, { LowerStem(file.path), jobs[i].entry, outcome.stage }, ofFile);
+                options.offersFields = ofFile.offersFields;
+            }
+
             start = std::chrono::steady_clock::now();
             const bool translated = Translate(program, options, translation, &outcome.reason);
             outcome.translateMs = Milliseconds(start);
@@ -501,6 +513,10 @@ int main(int argc, char** argv) {
             arguments.listOnly = true;
         } else if (argument == "--translate-only") {
             arguments.translateOnly = true;
+        } else if (argument == "--fields") {
+            arguments.fieldsOnly = true;
+        } else if (argument == "--offer") {
+            arguments.offersFields = true;
         } else if (argument == "--memory") {
             arguments.memoryOnly = true;
         } else if (argument == "--backwards") {
@@ -518,7 +534,7 @@ int main(int argc, char** argv) {
         } else if (argument == "--seed" && hasValue) {
             arguments.seed = strtoull(argv[++i], nullptr, 10);
         } else if (argument.rfind("--", 0) == 0) {
-            printf("usage: ModernProgramsTest [--form natural|single|numbered] [--bones] [--threads <n>] [--one-thread-too] [--dump <folder>] [--damaged <n>] [--damaged-first <n>] [--seed <n>] [--effects] [--list] [--marks <file>] [--numbers vertex|pushed|both] [--memory] [--translate-only] [--backwards] [--spirv-tools <dll>] [--dxc <exe>] [<folder of containers> [<folder of expected modules>]]\n");
+            printf("usage: ModernProgramsTest [--form natural|single|numbered] [--bones] [--threads <n>] [--one-thread-too] [--dump <folder>] [--damaged <n>] [--damaged-first <n>] [--seed <n>] [--effects] [--fields] [--offer] [--list] [--marks <file>] [--numbers vertex|pushed|both] [--memory] [--translate-only] [--backwards] [--spirv-tools <dll>] [--dxc <exe>] [<folder of containers> [<folder of expected modules>]]\n");
             return 2;
         } else {
             positional.push_back(argument);
@@ -548,7 +564,19 @@ int main(int argc, char** argv) {
 
     if (arguments.translateOnly) {
         const RecordForm form = arguments.form == "single" ? RecordForm::Single : arguments.form == "numbered" ? RecordForm::Numbered : RecordForm::NumberedByDraw;
-        return static_cast<int>(RunTranslateOnly({ arguments.folder, arguments.threads, form, arguments.backwards }));
+        return static_cast<int>(RunTranslateOnly({ arguments.folder, arguments.threads, form, arguments.backwards, arguments.offersFields }));
+    }
+
+    if (arguments.fieldsOnly) {
+        uint32_t failed = RunFieldChecks(Validator(arguments.validatorDll), Compiler(arguments.compiler));
+
+        if (!arguments.folder.empty()) {
+            failed += RunFieldFolderChecks(arguments.folder, arguments.validatorDll, arguments.threads);
+            failed += PrintDecidingFields(arguments.folder, arguments.threads);
+        }
+
+        printf("checks on the fields: %u wrong\n", failed);
+        return failed == 0 ? 0 : 1;
     }
 
     if (arguments.effectsOnly) {
@@ -606,6 +634,9 @@ int main(int argc, char** argv) {
         const uint32_t failedCompiledBones = RunBoneCompiledChecks(validator, Compiler(arguments.compiler));
         printf("checks on the bones read apart, compiled: %u wrong\n", failedCompiledBones);
         wrong += failedBones + failedCompiledBones;
+        const uint32_t failedFields = RunFieldChecks(validator, Compiler(arguments.compiler));
+        printf("checks on the fields: %u wrong\n", failedFields);
+        wrong += failedFields;
         const uint32_t failedMemory = RunMemoryChecks(Compiler(arguments.compiler));
         printf("checks on the memory kept between programs: %u wrong\n", failedMemory);
         wrong += failedMemory;
@@ -744,6 +775,9 @@ int main(int argc, char** argv) {
             const uint32_t failedList = RunListFolderChecks(arguments.folder, arguments.validatorDll, arguments.threads);
             printf("checks on the list of programs with the folder: %u wrong\n", failedList);
             wrong += failedList;
+            const uint32_t failedFields = RunFieldFolderChecks(arguments.folder, arguments.validatorDll, arguments.threads);
+            printf("checks on the fields of the folder: %u wrong\n", failedFields);
+            wrong += failedFields;
             const uint32_t failedFog = RunFogFolderChecks(arguments.folder, Validator(arguments.validatorDll));
             printf("checks on the fog's programs of the folder: %u wrong\n", failedFog);
             wrong += failedFog;

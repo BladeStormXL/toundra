@@ -671,16 +671,23 @@ bool HasManyRecords(const std::string& container) {
     return container == "terrain" || container == "prepassterrain" || container == "detaildoodad" || container == "shadowmapsl";
 }
 
+/// The files whose pixel programs offer fields: the check's own rule. None of those that draw what a spell puts on a model.
+bool IsOffering(const std::string& container, Stage stage) {
+    static const std::set<std::string> OTHERS = { "guild", "guild_noborder", "guild_opaque", "illum", "uber", "terrain", "terrainlow", "dnsky", "dnclouds", "dnplanet" };
+    return stage == Stage::Pixel && (container.starts_with("combiners") || OTHERS.contains(container));
+}
+
 /// A program of another stage than vertex and pixel is refused with a record numbered by draw.
 RecordForm FormFor(const ListChoices& choices, Stage stage) {
     return stage != Stage::Vertex && stage != Stage::Pixel && choices.form == RecordForm::NumberedByDraw ? RecordForm::Numbered : choices.form;
 }
 
-TranslateOptions OptionsFor(const ListChoices& choices, Stage stage, uint32_t bones) {
+TranslateOptions OptionsFor(const ListChoices& choices, const std::string& container, Stage stage, uint32_t bones) {
     TranslateOptions options;
     options.form = FormFor(choices, stage);
     options.bonesApart = choices.bonesApart && bones != NO_BONES;
     options.sunCaster = choices.bonesApart && bones == CASTER_BONES;
+    options.offersFields = choices.offersFields && IsOffering(container, stage);
     return options;
 }
 
@@ -724,7 +731,7 @@ void CheckAgainst(const Names& names, const ListChoices& choices, bool print) {
     for (const auto& [name, bones] : names.all) {
         Expect(std::has_single_bit(bones), "a program has the same bones for every kind that takes it", Text(name));
 
-        const TranslateOptions wanted = OptionsFor(choices, name.stage, bones);
+        const TranslateOptions wanted = OptionsFor(choices, name.container, name.stage, bones);
         const std::vector<RecordForm> forms = FormsFor(choices, name.container, name.stage);
         TranslateOptions told;
         Expect(OptionsOf(choices, { name.container, name.entry, name.stage }, told) && told == wanted, "a draw is given the options of its program", Text(name));
@@ -1375,6 +1382,14 @@ uint32_t RunListChecks() {
     // The bones and the numbers do not meet: one choice of the bones for each choice of the numbers.
     CheckAgainst(g_names, { RecordForm::NumberedByDraw, false, GRASS_LAMPS_BINDING, PixelNumbers::Pushed }, true);
     CheckAgainst(g_names, { RecordForm::NumberedByDraw, true, GRASS_LAMPS_BINDING, PixelNumbers::Both }, true);
+    CheckAgainst(g_names, { RecordForm::NumberedByDraw, false, GRASS_LAMPS_BINDING, PixelNumbers::Pushed, true }, true);
+    TranslateOptions ofStranger;
+
+    for (const char* const file : { "edgeglow", "shadowmonk", "procedural", "avatar", "no such file" }) {
+        OptionsOf({ RecordForm::NumberedByDraw, false, GRASS_LAMPS_BINDING, PixelNumbers::Pushed, true }, { file, 0, Stage::Pixel }, CallRecords::One, ofStranger);
+        Expect(!ofStranger.offersFields, "what a spell puts on a model is drawn by programs that offer nothing", file);
+    }
+
     // The other forms know no such choice.
     CheckAgainst(g_names, { RecordForm::Numbered, false, GRASS_LAMPS_BINDING, PixelNumbers::Both }, false);
 
@@ -1411,6 +1426,7 @@ uint32_t RunListFolderChecks(const std::filesystem::path& folder, const std::str
     CheckNamesInFolder(files, { RecordForm::NumberedByDraw, false }, validatorDll, all);
     CheckNamesInFolder(files, { RecordForm::NumberedByDraw, true }, validatorDll, all);
     CheckNamesInFolder(files, { RecordForm::NumberedByDraw, false, GRASS_LAMPS_BINDING, PixelNumbers::Pushed }, validatorDll, all);
+    CheckNamesInFolder(files, { RecordForm::NumberedByDraw, false, GRASS_LAMPS_BINDING, PixelNumbers::Pushed, true }, validatorDll, all);
     TranslateFolder(files, { RecordForm::NumberedByDraw, true }, threads);
     return g_failures;
 }
