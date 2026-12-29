@@ -1933,12 +1933,9 @@ void NewerVisuals::AuraEnd(Unit unit, const SpellRec* spell, WOWGUID caster, boo
 
         if (last) {
             End(moment);
-        } else {
+        } else if (!HasAuraOf(unit, moment.spellId, moment.caster)) {
             EndChainsOfAura(unit.Object(), *visual, moment.spellId, moment.caster);
-
-            if (!HasAuraOf(unit, moment.spellId, moment.caster)) {
-                ForgetWaitingOfAura(unit.Object(), *visual, moment.spellId, moment.caster);
-            }
+            ForgetWaitingOfAura(unit.Object(), *visual, moment.spellId, moment.caster);
         }
 
         Start(moment);
