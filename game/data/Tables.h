@@ -246,6 +246,7 @@ using HeldRows = Formats::RowTypes<
     class SoundEntriesRec,
     class SoundFilterElemRec,
     class SoundFilterRec,
+    struct SoundKitAdvancedRow,
     struct SoundKitEntryRow,
     struct SoundKitRow,
     class SoundProviderPreferencesRec,

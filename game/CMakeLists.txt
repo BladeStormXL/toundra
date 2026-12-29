@@ -200,6 +200,7 @@ add_library(Magic STATIC
     spells/AnimKits.cpp
     spells/EffectModels.cpp
     spells/ItemCooldowns.cpp
+    spells/KitSounds.cpp
     spells/KitVariation.cpp
     spells/Spell.cpp
     spells/SpellAmounts.cpp

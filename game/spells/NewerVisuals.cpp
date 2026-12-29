@@ -50,6 +50,7 @@
 #include "game/spells/NewerProcedures.h"
 #include "game/spells/SpellEnums.h"
 #include "game/sound/SoundInterface2.h"
+#include "game/spells/KitSounds.h"
 #include "game/spells/KitVariation.h"
 #include "game/spells/AnimKits.h"
 #include "game/spells/EffectModels.h"
@@ -235,7 +236,8 @@ bool Shows(int32_t kitId) {
     const std::span<const SpellVisualKitEffectRow* const> effects = EffectsOf(static_cast<uint32_t>(kitId));
     return std::any_of(effects.begin(), effects.end(), [](const SpellVisualKitEffectRow* effect) {
         const SpellProceduralEffectRow* procedure = effect->effectType == SpellVisualKitEffectRow::TYPE_PROCEDURE ? g_table<SpellProceduralEffectRow>.Find(effect->effect) : nullptr;
-        return (procedure && NewerProcedures::Plays(*procedure)) || effect->effectType == SpellVisualKitEffectRow::TYPE_MODEL_ATTACH || effect->effectType == SpellVisualKitEffectRow::TYPE_SOUND || effect->effectType == SpellVisualKitEffectRow::TYPE_ANIMATION;
+        return (procedure && NewerProcedures::Plays(*procedure)) || effect->effectType == SpellVisualKitEffectRow::TYPE_MODEL_ATTACH || effect->effectType == SpellVisualKitEffectRow::TYPE_SOUND || effect->effectType == SpellVisualKitEffectRow::TYPE_ANIMATION
+            || (effect->effectType == SpellVisualKitEffectRow::TYPE_UNIT_SOUND && KitSounds::Plays(effect->effect));
     });
 }
 
@@ -892,7 +894,6 @@ const char* MissingTable(uint32_t type) {
         case SpellVisualKitEffectRow::TYPE_SHADOWY:
         case SpellVisualKitEffectRow::TYPE_EMISSION:
         case SpellVisualKitEffectRow::TYPE_OUTLINE:
-        case SpellVisualKitEffectRow::TYPE_UNIT_SOUND:
         case SpellVisualKitEffectRow::TYPE_DISSOLVE:
         case SpellVisualKitEffectRow::TYPE_EDGE_GLOW:
         case SpellVisualKitEffectRow::TYPE_BEAM:
@@ -1051,6 +1052,13 @@ void PlayKit(const NewerVisuals::Moment& moment, const SpellVisualEventRow& row,
 
             case SpellVisualKitEffectRow::TYPE_CAMERA:
                 MoveCamera(effect->effect, where, moment.caster);
+                break;
+
+            case SpellVisualKitEffectRow::TYPE_UNIT_SOUND:
+                if (!KitSounds::Play(where.inWorld ? nullptr : UnitOf(where.holder), effect->effect)) {
+                    LeftOut(NewerVisuals::REASON_SOUND_MISSING, effect->effect, "the kind of sound of a unit");
+                }
+
                 break;
 
             case SpellVisualKitEffectRow::TYPE_PROCEDURE:

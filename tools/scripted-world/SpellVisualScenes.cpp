@@ -27,6 +27,7 @@
 #include "game/data/db2/CreatureRows.h"
 #include "game/data/db2/ItemLooks.h"
 #include "game/data/db2/MissileRows.h"
+#include "game/data/db2/SoundDelayRows.h"
 #include "game/data/db2/SpellVisualRows.h"
 #include "game/data/db2/WeaponTrailRows.h"
 #include "game/data/records/SpellMissileMotionRec.h"
@@ -66,6 +67,7 @@
 #include "game/ui/input/InputControl.h"
 #include "game/ui/input/Types.h"
 #include "game/spells/AnimKits.h"
+#include "game/spells/KitSounds.h"
 #include "game/spells/KitVariation.h"
 #include "game/spells/NewerProcedures.h"
 #include "game/spells/NewerVisuals.h"
@@ -3209,6 +3211,20 @@ static uint32_t ItemLooksOfB() {
     return EffectsOfB([](const CEffect& effect) { return (effect.m_flags & CEffect::EFFECT_FLAGS::EFFECT_ITEM_VISUAL) != 0; });
 }
 
+/// A sound with a wait that is long enough to be seen, and that is not heard in the time of the steps after it.
+static uint32_t WaitingSound(uint32_t* delay) {
+    for (const SoundKitRow& kit : g_table<SoundKitRow>.NewerRows()) {
+        const SoundKitAdvancedRow* more = g_table<SoundKitAdvancedRow>.Find(kit.soundKitAdvancedId);
+
+        if (more && more->delayMin >= 600 && more->delayMax <= 1200 && SI2::SoundKitExists(static_cast<int32_t>(kit.id)) && !(kit.flags & SoundKitRow::FLAG_LOOPING)) {
+            *delay = more->delayMax;
+            return kit.id;
+        }
+    }
+
+    return 0;
+}
+
 static void StepsProcedures(Script& script) {
     script.After(1000, "B has an aura that tints of A and of C", [] {
         SendAuras(s_cases.b.guid, { { 0, s_asked.tint, BUFF, 80, 1, s_cases.a.guid, 60000 }, { 1, s_asked.tint, BUFF, 80, 1, s_cases.c.guid, 60000 } }, false);
@@ -3244,18 +3260,35 @@ static void StepsProcedures(Script& script) {
         item.type = 17;
         item.value[1] = 6948.0f;
         NewerProcedures::Show(unit, nullptr, item, procedure);
+        uint32_t delay = 0;
+
+        if (const uint32_t sound = WaitingSound(&delay)) {
+            CEffect* effect = new (SMemAlloc(sizeof(CEffect), __FILE__, __LINE__, 0)) CEffect();
+            effect->AddSoundEffect(static_cast<int32_t>(sound), 0, 0, nullptr, unit.Object(), 0);
+            Check(effect->m_waitingSound == static_cast<int32_t>(sound), "the sound %u waits, %u ms at most", sound, delay);
+            effect->Release();
+        } else {
+            Trace("the data has no sound that waits");
+        }
     });
     script.After(300, "they are there", [] {
+        uint32_t delay = 0;
+        const uint32_t waiting = EffectsOfB([](const CEffect& effect) { return effect.m_waitingSound != 0; });
+        Check(!WaitingSound(&delay) || waiting == 1, "the sound still waits (%u)", waiting);
         Check(ItemLooksOfB() == 1, "B has the look of an item (%u)", ItemLooksOfB());
     });
     script.After(1500, "A goes out of sight", [] {
         Check(Units::Effects(Unit::From(Object(s_cases.b.guid))).m_procEffects && OpacityOf(s_cases.b.guid) < 255, "B keeps both while A is there (%u)", OpacityOf(s_cases.b.guid));
+        Check(EffectsOfB([](const CEffect& effect) { return effect.m_waitingSound != 0; }) == 0, "the sound was heard");
         Update().OutOfRange({ s_cases.a.guid }).Send();
     });
     script.After(1500, "A is gone", [] {
         const UnitEffects& effects = Units::Effects(Unit::From(Object(s_cases.b.guid)));
         Check(!HasObject(s_cases.a.guid) && !effects.m_procEffects && !effects.m_auraEffects && OpacityOf(s_cases.b.guid) == 255, "B has its colour again and is whole (%u)", OpacityOf(s_cases.b.guid));
         Check(ItemLooksOfB() == 0, "and has the look of the item no more");
+        // A kind of sound of a unit: those the client has, and one of those it has not.
+        const Unit unit = Unit::From(Object(s_cases.b.guid));
+        Check(KitSounds::Play(unit, 1) && KitSounds::Play(unit, 25) && !KitSounds::Play(unit, 38) && !KitSounds::Play(nullptr, 1), "the kinds of sounds of a unit the client has are played");
         Update().Create(s_cases.a).Send();
     });
     script.When("A is there", [] { return HasObject(s_cases.a.guid); }, 20000);
