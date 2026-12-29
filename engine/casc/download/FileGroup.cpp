@@ -52,7 +52,7 @@ FileGroup::FileGroup(std::vector<WantedPiece> pieces, const PieceStore& store, s
 
 void FileGroup::SetPriority(Priority priority) {
     this->m_priority = priority;
-    this->m_inbox->Wake();
+    this->m_inbox->Rank(this->shared_from_this());
 }
 
 void FileGroup::Cancel() {
