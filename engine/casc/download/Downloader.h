@@ -210,6 +210,8 @@ class Downloader {
     void Pause(Clock::time_point now);
     void FailWant(Want& want, Trouble trouble, size_t server, Clock::time_point now);
     void WatchQuiet(Clock::time_point now);
+    /// The thread itself was held up: that is no silence of the servers.
+    void Excuse(Clock::duration time);
     void MakeProgress();
     void TakeDiskFull();
     void SetTrouble(const std::string& reason);

@@ -467,6 +467,61 @@ void CheckSilence() {
     CHECK(group->GetState() == GroupState::Here && client.server->GetStatus().state == DownloadState::Online && HoldsAll(client, files));
 }
 
+/// Holds every other thread of the process, as a computer does that sleeps or has no time for it.
+void HoldOthers(std::chrono::milliseconds time) {
+    std::vector<HANDLE> threads;
+    THREADENTRY32 entry = {};
+    entry.dwSize = sizeof(entry);
+    const HANDLE list = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
+
+    for (BOOL found = Thread32First(list, &entry); found; found = Thread32Next(list, &entry)) {
+        if (entry.th32OwnerProcessID == GetCurrentProcessId() && entry.th32ThreadID != GetCurrentThreadId()) {
+            if (const HANDLE thread = OpenThread(THREAD_SUSPEND_RESUME, FALSE, entry.th32ThreadID)) {
+                threads.push_back(thread);
+            }
+        }
+    }
+
+    CloseHandle(list);
+
+    // Nothing that takes a lock until they run again: one of them may have it.
+    for (const HANDLE thread : threads) {
+        SuspendThread(thread);
+    }
+
+    Sleep(static_cast<DWORD>(time.count()));
+
+    for (const HANDLE thread : threads) {
+        ResumeThread(thread);
+    }
+
+    for (const HANDLE thread : threads) {
+        CloseHandle(thread);
+    }
+}
+
+/// The client itself is held up in the middle of a question, for longer than a server may be silent: that is no silence of the server.
+void CheckHeldUp() {
+    const std::vector<BuiltFile> files = Files();
+    TestServer server(BuildStorage(files, 1, NoDamage));
+    const Client client = Open(Options(server.Address(), "held-up"));
+    CHECK(client);
+    server.SetReply([](const Request&, Reply& reply) { reply.wait = 200ms; });
+
+    for (uint32_t i = 0; i < 5; i++) {
+        ReadResult result = ReadResult::Missing;
+        std::thread reader([&] {
+            File bytes;
+            result = ReadNumber(client, FIRST_MANY + 50 * i, LANGUAGE_FR_FR, bytes);
+        });
+        std::this_thread::sleep_for(100ms);
+        HoldOthers(1500ms);
+        reader.join();
+        CHECK(result == ReadResult::Read);
+        CHECK(client.server->GetStatus().state == DownloadState::Online);
+    }
+}
+
 void CopyStore(const fs::path& from, const fs::path& to) {
     fs::remove_all(to);
     fs::create_directories(to);
@@ -1131,7 +1186,13 @@ void CheckTwoClients() {
         CHECK(first && second);
 
         for (size_t i = 0; i < files.size(); i++) {
-            CHECK(Holds(i % 2 ? first : second, files[i]));
+            const Client& client = i % 2 ? first : second;
+            const bool holds = Holds(client, files[i]);
+            CHECK(holds);
+
+            if (!holds) {
+                printf("  file %zu, state %d: %s\n", i, static_cast<int>(client.server->GetStatus().state), client.server->GetTrouble().c_str());
+            }
         }
 
         CHECK(HoldsAll(first, files) && HoldsAll(second, files));
@@ -1305,6 +1366,7 @@ int main(int argc, char** argv) {
         { "states", CheckStates },
         { "wrong answers", CheckWrongAnswers },
         { "silence", CheckSilence },
+        { "held up", CheckHeldUp },
         { "resume", CheckResume },
         { "damaged store", CheckDamagedStore },
         { "damaged lists", CheckDamagedLists },

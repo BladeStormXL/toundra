@@ -178,6 +178,8 @@ void Downloader::SetTrouble(const std::string& reason) {
 
 void Downloader::Run(const std::stop_token& stop) {
     std::vector<HttpEvent> events;
+    // When the wait before ended, or had to.
+    Clock::time_point due = Clock::now();
 
     while (!stop.stop_requested()) {
         this->TakeMessages();
@@ -187,6 +189,8 @@ void Downloader::Run(const std::stop_token& stop) {
         }
 
         const Clock::time_point now = Clock::now();
+        // The disk takes its time, the processor has others to serve, or the computer slept.
+        this->Excuse(now - due);
         this->WatchQuiet(now);
 
         if (this->m_state == DownloadState::DiskFull && now >= this->m_nextStart) {
@@ -216,7 +220,9 @@ void Downloader::Run(const std::stop_token& stop) {
         }
 
         this->CountSpeed(now);
-        this->m_mailbox->Take(this->GetNextTime(now), events);
+        const Clock::time_point next = this->GetNextTime(now);
+        this->m_mailbox->Take(next, events);
+        due = std::min(next, Clock::now());
     }
 
     this->Close();
@@ -1081,6 +1087,15 @@ void Downloader::WatchQuiet(Clock::time_point now) {
 
         transfer.watched = now;
         transfer.watchedReceived = transfer.received;
+    }
+}
+
+void Downloader::Excuse(Clock::duration time) {
+    const Clock::time_point now = Clock::now();
+    this->m_lastProgress = std::min(this->m_lastProgress + time, now);
+
+    for (const auto& transfer : this->m_transfers) {
+        transfer->watched = std::min(transfer->watched + time, now);
     }
 }
 
