@@ -40,7 +40,6 @@
 #include "game/entities/units/Unit.h"
 #include "game/network/Types.h"
 #include "game/entities/manager/ObjectMgrClient.h"
-#include "game/ui/framework/AddOns.h"
 #include "game/ui/framework/GameUI.h"
 #include "game/ui/framework/Types.h"
 #include "game/ui/unit-frames/PortraitButton.h"
@@ -872,9 +871,8 @@ char* ClientServices::GetClientStamp() {
 }
 
 void ClientServices::LoginServerStatus(LOGIN_STATE state, LOGIN_RESULT result, const char* addressString, const char* stateString, const char* resultString, uint16_t flags) {
-    CGlueMgr::SetLoginStateAndResult(state, result, addressString, stateString, resultString, flags);
-
     if (state != LOGIN_STATE_AUTHENTICATED) {
+        CGlueMgr::SetLoginStateAndResult(state, result, addressString, stateString, resultString, flags);
         return;
     }
 
@@ -889,8 +887,10 @@ void ClientServices::LoginServerStatus(LOGIN_STATE state, LOGIN_RESULT result, c
     ClientServices::s_currentConnection->SetLoginData(&loginData);
     SStrCopy(ClientServices::s_accountName, loginData.m_account, sizeof(ClientServices::s_accountName));
     CGlueMgr::SetCurrentAccount(loginData.m_account);
-    InitializeAddOns(loginData.m_account);
     CVar::DeleteAccountCVars();
+
+    // Last: this is the thread of the connection, and the main thread goes on to the realm, with what is above, as soon as it sees this.
+    CGlueMgr::SetLoginStateAndResult(state, result, addressString, stateString, resultString, flags);
 }
 
 inline void CommandManager::InternalSend(CDataStore* msg) {
