@@ -4,6 +4,7 @@
 #include <array>
 #include <map>
 #include <mutex>
+#include <set>
 #include <tuple>
 #include <unordered_set>
 #include <vector>
@@ -17,6 +18,8 @@
 #include "engine/graphics/device/modern-programs/Interface.h"
 #include "engine/graphics/device/modern-programs/LastCopy.h"
 #include "engine/graphics/device/modern-programs/Model.h"
+#include "engine/graphics/device/modern-programs/ModelEffect.h"
+#include "engine/graphics/device/modern-programs/ModelParts.h"
 #include "engine/graphics/device/modern-programs/Passes.h"
 #include "engine/graphics/device/modern-programs/Ribbon.h"
 #include "engine/graphics/device/modern-programs/ScreenFog.h"
@@ -486,6 +489,9 @@ void WalkModels(Gathering& to) {
     std::unordered_set<ModelFiles, ModelFilesHash> seen;
     std::vector<ModelKind> pairs;
     std::vector<ModelKind> pixels;
+    // The same for what a spell puts on a batch, which knows of it these alone.
+    std::set<std::tuple<ModelBlend, bool, uint8_t, SecondPicture, uint8_t>> described;
+    std::vector<ModelKind> effects;
 
     for (uint32_t number = 0; number < MODEL_COMBINED_END + MODEL_NUMBERS_END; number++) {
         for (uint8_t textures = 1; textures <= 2; textures++) {
@@ -511,6 +517,12 @@ void WalkModels(Gathering& to) {
                     if (seen.insert({ nullptr, programs.pixel.container.data(), kind.blend }).second) {
                         pixels.push_back(kind);
                     }
+
+                    const DrawnBatch drawn = DescribeDrawnBatch(kind);
+
+                    if (described.emplace(kind.blend, drawn.isPlain, drawn.firstSet, drawn.second, drawn.secondSet).second) {
+                        effects.push_back(kind);
+                    }
                 }
             }
         }
@@ -533,6 +545,28 @@ void WalkModels(Gathering& to) {
                     to.AddPrepass(programs, BonesOf(kind));
                 } else {
                     to.Add(programs, BonesOf(kind));
+                }
+            }
+        }
+    }
+
+    // What a spell puts on the batch: every way to reach the place, with what its pixel programs know.
+    constexpr ModelEffectPart EFFECT_PARTS[] = { ModelEffectPart::Glow, ModelEffectPart::Look, ModelEffectPart::Layer, ModelEffectPart::Band, ModelEffectPart::CutBatch, ModelEffectPart::CutDepth };
+
+    for (ModelKind kind : effects) {
+        for (const ModelVertices vertices : { ModelVertices::Still, ModelVertices::OneBone, ModelVertices::FourBones, ModelVertices::InView }) {
+            for (uint32_t bits = 0; bits < 1u << 3; bits++) {
+                kind.vertices = vertices;
+                kind.writesDepth = Bit(bits, 0);
+                kind.unfogged = Bit(bits, 1);
+                kind.softEdge = Bit(bits, 2);
+
+                for (const ModelEffectPart part : EFFECT_PARTS) {
+                    ProgramPair programs;
+
+                    if (ChooseModelEffectPrograms(kind, part, programs)) {
+                        to.Add(programs, BonesOf(kind));
+                    }
                 }
             }
         }

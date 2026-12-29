@@ -26,6 +26,7 @@
 #include "engine/graphics/device/modern-programs/Interface.h"
 #include "engine/graphics/device/modern-programs/LastCopy.h"
 #include "engine/graphics/device/modern-programs/Model.h"
+#include "engine/graphics/device/modern-programs/ModelEffect.h"
 #include "engine/graphics/device/modern-programs/Passes.h"
 #include "engine/graphics/device/modern-programs/Ribbon.h"
 #include "engine/graphics/device/modern-programs/ProgramList.h"
@@ -349,6 +350,16 @@ void AskModels(Names& names) {
         kind.vertices = static_cast<ModelVertices>(a >> 22 & 3);
         SetModelSwitches(kind, b);
         AskModel(kind, names, programs);
+
+        if (i % 16 == 0) {
+            kind.motion = kind.prepass = false;
+
+            for (const ModelEffectPart part : { ModelEffectPart::Glow, ModelEffectPart::Look, ModelEffectPart::Layer, ModelEffectPart::Band, ModelEffectPart::CutBatch, ModelEffectPart::CutDepth }) {
+                if (ChooseModelEffectPrograms(kind, part, programs)) {
+                    names.Add(programs, kind.vertices == ModelVertices::OneBone || kind.vertices == ModelVertices::FourBones ? MODEL_BONES : NO_BONES);
+                }
+            }
+        }
     }
 
     printf("list: models: %zu pairs of files and blend, each against %u switches and 4 ways to the place\n", kept.size(), MODEL_BITS);

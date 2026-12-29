@@ -1,6 +1,7 @@
 #include "engine/graphics/device/modern-programs/Model.h"
 
 #include <algorithm>
+#include "engine/graphics/device/modern-programs/ModelParts.h"
 #include "engine/graphics/device/modern-programs/SceneBlocks.h"
 
 namespace ModernPrograms {
@@ -437,36 +438,13 @@ struct GlowBlock {
 static_assert(sizeof(GlowBlock) == MODEL_GLOW_BYTES);
 static_assert(offsetof(GlowBlock, use) == 6 * ROW_BYTES);
 
-/// Vertex stage, register 0: this, then for each copy its placement and its bones, a MatrixRows each.
-struct PlacesStart {
-    Row clipPlane;
-    /// x: how much of the light is that of a room.
-    Row room;
-    Row unread0;
-    /// Two rows a set of coordinates: x and y multiply it, w is added.
-    Row firstSet[2];
-    Row secondSet[2];
-    /// The two are added and held between 0 and 1.
-    Row colour;
-    Row addedColour;
-    Row unread1[3];
-    /// x: the matrices of a copy.
-    Words matrices;
-    Row unread2[2];
-};
-
+/// The placement of a copy or a bone, after the PlacesStart.
 struct MatrixRows {
     Row rows[3];
 };
 
-static_assert(sizeof(PlacesStart) == MODEL_PLACES_START_BYTES);
 static_assert(sizeof(MatrixRows) == MODEL_MATRIX_BYTES);
 static_assert(sizeof(MatrixRows) == sizeof(ModelBone));
-static_assert(offsetof(PlacesStart, firstSet) == 3 * ROW_BYTES);
-static_assert(offsetof(PlacesStart, colour) == 7 * ROW_BYTES);
-static_assert(offsetof(PlacesStart, matrices) == 12 * ROW_BYTES);
-static_assert(MODEL_PLACES_START_BYTES == MODEL_PLACES_HEADER_ROWS * ROW_BYTES);
-static_assert(offsetof(PlacesStart, matrices) == MODEL_MATRICES_ROW * ROW_BYTES);
 static_assert(sizeof(MatrixRows) == 3 * ROW_BYTES);
 
 /// Vertex stage, register 1.
@@ -532,26 +510,6 @@ LightBlock MakeCopyLight(const SceneFrame& frame, const ModelPlacement& copy) {
     }
 
     return block;
-}
-
-uint32_t AlphaMode(ModelBlend blend) {
-    switch (blend) {
-        case ModelBlend::Opaque:
-            return ALPHA_ONE;
-        case ModelBlend::CutOut:
-            return ALPHA_TESTED;
-        case ModelBlend::AddedWhole:
-        case ModelBlend::Added:
-            // The colour takes what the edge fade leaves of the alpha.
-            return ALPHA_ADDED;
-        case ModelBlend::Blended:
-        case ModelBlend::Multiplied:
-        case ModelBlend::MultipliedTwice:
-        case ModelBlend::AddedOver:
-            break;
-    }
-
-    return ALPHA_OF_TEXTURE;
 }
 
 /// How the fogs act on a batch, by its blend: SurfaceBlock::fogUse.
@@ -707,6 +665,48 @@ ModelChoice ChooseModelPrograms(const ModelKind& kind, ProgramPair& programs) {
     programs.vertex = { VERTEX_PROGRAMS[files.vertex].container, VertexEntry(kind.vertices), Stage::Vertex };
     programs.pixel = { COMBINERS[files.number].container, entry, Stage::Pixel };
     return ModelChoice::Chosen;
+}
+
+DrawnBatch DescribeDrawnBatch(const ModelKind& kind) {
+    const Files files = FindDrawn(kind);
+    DrawnBatch drawn;
+
+    if (files.number == NUMBER_NONE) {
+        return drawn;
+    }
+
+    const Combiner& combiner = COMBINERS[files.number];
+    const VertexProgram& program = VERTEX_PROGRAMS[files.vertex];
+    drawn.pictures = combiner.pictures;
+
+    if (combiner.pictures == 2) {
+        drawn.second = combiner.roles[1] == Role::Factor ? SecondPicture::Multiplied : combiner.roles[1] == Role::Twice ? SecondPicture::MultipliedTwice : SecondPicture::Other;
+    }
+
+    drawn.firstSet = program.moved[1] == 0 ? 1 : 0;
+    drawn.secondSet = program.moved[1] == 1 ? 1 : 0;
+    drawn.isPlain = files.vertex < VERTEX_COLOUR_T1_T2_T3;
+    return drawn;
+}
+
+uint32_t AlphaMode(ModelBlend blend) {
+    switch (blend) {
+        case ModelBlend::Opaque:
+            return ALPHA_ONE;
+        case ModelBlend::CutOut:
+            return ALPHA_TESTED;
+        case ModelBlend::AddedWhole:
+        case ModelBlend::Added:
+            // The colour takes what the edge fade leaves of the alpha.
+            return ALPHA_ADDED;
+        case ModelBlend::Blended:
+        case ModelBlend::Multiplied:
+        case ModelBlend::MultipliedTwice:
+        case ModelBlend::AddedOver:
+            break;
+    }
+
+    return ALPHA_OF_TEXTURE;
 }
 
 uint32_t ModelPixelNumber(const ModelKind& kind) {
