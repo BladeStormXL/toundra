@@ -2789,7 +2789,9 @@ const CEffect* ModelOf(uint64_t guid, const RunningNewerVisuals::Flight& flight)
 void InFlight(const char* when) {
     const RunningNewerVisuals::Flight* flight = FlightOf(s_cases.a.guid);
     const CEffect* effect = flight ? ModelOf(s_cases.a.guid, *flight) : nullptr;
-    Check(effect && effect->m_model && SStrStrI(effect->m_model->m_shared->m_fileName, "\\objectcomponents\\weapon"), "%s: a weapon flies: %s", when, effect && effect->m_model ? effect->m_model->m_shared->m_fileName : "none");
+    // A model asked for by its number has only that for a name.
+    const std::string model = effect && effect->m_model ? SFile::NameOf(FileKey(effect->m_model->m_shared->m_fileName)) : "none";
+    Check(SStrStrI(model.c_str(), "\\objectcomponents\\weapon"), "%s: a weapon flies: %s", when, model.c_str());
 
     if (!effect || !flight->led) {
         Check(false, "%s: the missile has its path and its sound", when);
