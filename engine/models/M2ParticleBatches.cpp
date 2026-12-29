@@ -129,8 +129,8 @@ namespace {
         std::copy_n(&projection.a0, std::size(record.viewProjection), record.viewProjection);
         SetRows(record.toView, view);
 
-        // The lit fog is in the view of the world alone.
-        if (const ScreenFogRenderer* const fog = scene.m_isWorld ? g_theGxDevicePtr->ScreenFog() : nullptr) {
+        // The lit fog is in the view of the screen of the world alone.
+        if (const ScreenFogRenderer* const fog = scene.m_isWorld && !scene.m_otherView ? g_theGxDevicePtr->ScreenFog() : nullptr) {
             const ScreenFogGrid grid = fog->Grid();
             record.fogGrid = grid.slot;
             record.fogSampler = grid.sampler;
@@ -232,8 +232,8 @@ namespace {
         return true;
     }
 
-    uint32_t AddLight(WorldRenderer& renderer, const RecordedLight& light) {
-        const M2LightRecord record = MakeLightRecord(*light.lighting, light.fog ? &*light.fog : nullptr);
+    uint32_t AddLight(WorldRenderer& renderer, const CM2Scene& scene, const RecordedLight& light) {
+        const M2LightRecord record = MakeLightRecord(*light.lighting, light.fog ? &*light.fog : nullptr, scene.m_otherView ? &scene.m_otherView->fromScene : nullptr);
         return renderer.NumberInRecord(renderer.AddLight(record.light, record.Locals()));
     }
 
@@ -256,10 +256,10 @@ namespace {
     }
 
     /** Writes the light settings of the pass, and refuses the batches whose settings found no room. */
-    void WriteLights(WorldRenderer& renderer) {
-        Jobs::For(static_cast<uint32_t>(s_lights.size()), LIGHT_BLOCK, [&renderer](uint32_t begin, uint32_t end) {
+    void WriteLights(WorldRenderer& renderer, const CM2Scene& scene) {
+        Jobs::For(static_cast<uint32_t>(s_lights.size()), LIGHT_BLOCK, [&renderer, &scene](uint32_t begin, uint32_t end) {
             for (uint32_t i = begin; i < end; i++) {
-                s_lights[i].number = AddLight(renderer, s_lights[i]);
+                s_lights[i].number = AddLight(renderer, scene, s_lights[i]);
             }
         });
 
@@ -270,7 +270,7 @@ namespace {
             RecordedLight& light = s_lights[i];
 
             if (!light.number) {
-                light.number = AddLight(renderer, light);
+                light.number = AddLight(renderer, scene, light);
             }
 
             light.number = IsRefused("WOW_PARTICLES_NO_LIGHT", i) ? 0 : light.number;
@@ -379,7 +379,7 @@ uint32_t CM2ParticleBatches::Write(CM2Scene* scene, M2Element* elements, const u
         s_view = AddView(*renderer, *scene, view);
 
         if (s_view && !IsRefused("WOW_PARTICLES_NO_ROOM", s_pass) && renderer->AddParticles(s_room, particles, static_cast<uint32_t>(s_recorded.size()))) {
-            WriteLights(*renderer);
+            WriteLights(*renderer, *scene);
             Jobs::For(static_cast<uint32_t>(s_recorded.size()), RECORDED_BLOCK, [&view](uint32_t begin, uint32_t end) {
                 for (uint32_t i = begin; i < end; i++) {
                     WriteRecords(i, view);

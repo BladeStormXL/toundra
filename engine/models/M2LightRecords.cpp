@@ -1,6 +1,8 @@
 #include "engine/models/M2LightRecords.h"
 #include <algorithm>
 #include "engine/graphics/shader-effects/CShaderEffect.h"
+#include "engine/math/C33Matrix.h"
+#include "engine/math/C44Matrix.h"
 #include "engine/models/M2Light.h"
 #include "engine/models/M2PlaceFogs.h"
 
@@ -16,11 +18,16 @@ static float RoundToByte(float value) {
     return value > 0.0f ? static_cast<float>(static_cast<uint8_t>(std::min(value, 1.0f) * 255.0f + 0.5f)) / 255.0f : 0.0f;
 }
 
-M2LightRecord MakeLightRecord(const CM2Lighting& lighting, const M2DepthFog* placeFog) {
+M2LightRecord MakeLightRecord(const CM2Lighting& lighting, const M2DepthFog* placeFog, const C44Matrix* toOther) {
     M2LightRecord record;
     GxVk::LightGpu& light = record.light;
     C3Vector direction = lighting.m_sunDir;
     direction.NormalizeSafe();
+
+    if (toOther) {
+        direction = direction * C33Matrix(*toOther);
+    }
+
     Set(light.sunDirection, direction);
     Set(light.sunColor, C3Vector(std::min(lighting.m_sunDiffuse.x, 1.0f), std::min(lighting.m_sunDiffuse.y, 1.0f), std::min(lighting.m_sunDiffuse.z, 1.0f)));
 
@@ -47,7 +54,7 @@ M2LightRecord MakeLightRecord(const CM2Lighting& lighting, const M2DepthFog* pla
         // The programs of the game get black for any other kind.
         if (from.m_type == M2LIGHT_POINT) {
             GxVk::LocalLightGpu& local = record.locals[record.localCount++];
-            Set(local.position, from.m_viewPos);
+            Set(local.position, toOther ? from.m_viewPos * *toOther : from.m_viewPos);
             Set(local.color, from.m_dirColor);
             Set(local.attenuation, C3Vector(from.m_constantAttenuation, from.m_linearAttenuation, from.m_quadraticAttenuation));
         }

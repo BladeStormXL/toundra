@@ -5,6 +5,7 @@
 #include <span>
 #include "engine/graphics/device/world-programs/Records.h"
 
+class C44Matrix;
 class CM2Lighting;
 struct M2DepthFog;
 
@@ -26,5 +27,6 @@ struct M2LightRecord {
  *
  * @param lighting  its sun and its lights are ready (CameraSpace, SetupSunlight)
  * @param placeFog  takes the place of the fog of a setting that has one; null for that one
+ * @param toOther   from the view of the scene to the one that is drawn, where that is another; null where it is not
  */
-M2LightRecord MakeLightRecord(const CM2Lighting& lighting, const M2DepthFog* placeFog = nullptr);
+M2LightRecord MakeLightRecord(const CM2Lighting& lighting, const M2DepthFog* placeFog = nullptr, const C44Matrix* toOther = nullptr);
