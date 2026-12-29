@@ -273,11 +273,8 @@ std::string StorageFiles::NameOf(uint32_t number) {
     return end == text + sizeof(text) ? std::string() : std::string(static_cast<const uint8_t*>(text), end);
 }
 
-void StorageFiles::EachStored(const std::function<void(const std::string& name, const Casc::CatalogueEntry& entry)>& tell) {
-    EachName({}, [&tell](const std::string& name, const Casc::CatalogueEntry& entry, uint32_t) {
-        tell(name, entry);
-        return true;
-    });
+void StorageFiles::EachStored(const std::function<bool(const std::string& name, const Casc::CatalogueEntry& entry)>& tell) {
+    EachName({}, [&tell](const std::string& name, const Casc::CatalogueEntry& entry, uint32_t) { return tell(name, entry); });
 }
 
 void StorageFiles::ListStored(std::string_view prefix, int32_t (*callback)(const char* name, void* param), void* param) {

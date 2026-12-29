@@ -1507,6 +1507,8 @@ void ClientDestroyGame(int32_t charSelect, int32_t resumeGlue, int32_t loginErro
 static int32_t DestroyEngineCallback(const void* data, void* param) {
     STORM_ASSERT(EventIsContextInteractive());
     EventUnregister(EVENT_ID_IDLE, StorageIdle);
+    // The threads that read are waited for below: none of them may wait for a server.
+    ClientStorage::Stop();
 
     // Port: the last moment at which the script system, the graphics device and the archives are all there.
     Ecs::ExtensionHostStage(EXT_HOST_STAGE_CLOSING);
@@ -1613,8 +1615,12 @@ bool InitializeGlobal() {
     ClientStorage::ReadSettings();
     CVar* locale = CVar::Register("locale", "Set the game locale", CVAR_FLAGS::CVAR_NONE, "****", LocaleCallback, CATEGORY_DEFAULT, false, nullptr, false);
 
-    if (!SStrCmp(locale->m_stringValue.m_str, "****", STORM_MAX_STR)) {
-        locale->Set(ClientStorage::HasServer() || !CheckDataFilesExist() ? SystemLocaleName() : "enUS", true, false, false, true);
+    const bool isFirst = !SStrCmp(locale->m_stringValue.m_str, "****", STORM_MAX_STR);
+
+    if (isFirst) {
+        // Port: what the player reads before the files of the game are there is in the language of the system.
+        const bool hasFiles = !ClientStorage::HasServer() && (!ClientStorage::UsesArchives() || CheckDataFilesExist());
+        locale->Set(hasFiles ? "enUS" : SystemLocaleName(), true, false, false, false);
     }
 
     std::string storageError;
@@ -1622,6 +1628,11 @@ bool InitializeGlobal() {
     // Port: before any window of the game is made.
     if (!ClientStorage::Open(storageError)) {
         return RefuseStart(storageError);
+    }
+
+    if (isFirst) {
+        locale->Set(ClientStorage::HasServer() ? ClientStorage::ChooseLanguage(locale->m_stringValue.m_str) : locale->m_stringValue.m_str, true, false, false, false);
+        CVar::m_needsSave = true;
     }
 
     // The key is alone in an archive of its own, and only the original login server asks for it.
@@ -1737,12 +1748,18 @@ int32_t CommonMain() {
         SErrRegisterHandler(SendErrorLog);
     }
 
-    if (InitializeGlobal()) {
+    const bool isStarted = InitializeGlobal();
+
+    if (isStarted) {
         EventDoMessageLoop();
-        BeginCloseGame();
     }
 
     ClientStorage::Stop();
+
+    if (isStarted) {
+        BeginCloseGame();
+    }
+
     Ecs::ExtensionHostStop();
     Ecs::Shutdown();
     StormDestroy();

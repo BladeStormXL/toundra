@@ -71,8 +71,8 @@ std::string NameOf(uint32_t number);
 
 /// Whole paths, with their last separator, in the order they are asked in.
 const std::vector<std::string>& GetLooseFolders();
-/// Each name of the storage that a read finds, with its file.
-void EachStored(const std::function<void(const std::string& name, const Casc::CatalogueEntry& entry)>& tell);
+/// Each name of the storage that a read finds, with its file. An answer of false ends it.
+void EachStored(const std::function<bool(const std::string& name, const Casc::CatalogueEntry& entry)>& tell);
 /// The names of the storage that start with `prefix`, in any case, and that a read finds.
 void ListStored(std::string_view prefix, int32_t (*callback)(const char* name, void* param), void* param);
 /// The same, with those of the loose folders first. Each name is told once, whatever its case. A callback that answers 0 ends it.

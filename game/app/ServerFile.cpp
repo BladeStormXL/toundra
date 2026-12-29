@@ -5,14 +5,32 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <system_error>
 #include "engine/casc/Utf8Path.h"
+#include "engine/console/ConsoleCommand.h"
 #include "engine/console/ConsoleVar.h"
+#include "engine/console/Types.h"
 #include "engine/core/files/SFile2-Core.h"
 
 static const char FILE_NAME[] = "realmlist.wtf";
+
+namespace {
+
+/** One that has its line in this file and nowhere else. */
+struct Kept {
+    const char* name;
+    const char* help;
+};
+
+} // namespace
+
+static constexpr Kept KEPT[] = {
+    { "storageAddress", "Web server the files of the game come from, empty for the MPQ archives - changes require restart to take effect" },
+    { "storageProduct", "Product of the storage, empty when it has only one - changes require restart to take effect" },
+};
 
 /// The settings are being read, by nobody's wish.
 static bool s_isReading;
@@ -21,9 +39,19 @@ static std::filesystem::path PathOfFile() {
     return Casc::PathOf(SFile::m_basePath) / FILE_NAME;
 }
 
-static std::string ReadText() {
-    std::ifstream file(PathOfFile(), std::ios::binary);
-    return { std::istreambuf_iterator<char>(file), {} };
+/// Empty without a file. Nothing when there is one and it cannot be read.
+static std::optional<std::string> ReadText() {
+    const std::filesystem::path path = PathOfFile();
+    std::error_code failed;
+
+    if (!std::filesystem::exists(path, failed)) {
+        return failed ? std::nullopt : std::optional<std::string>("");
+    }
+
+    const uintmax_t size = std::filesystem::file_size(path, failed);
+    std::ifstream file(path, std::ios::binary);
+    std::string text{ std::istreambuf_iterator<char>(file), {} };
+    return failed || text.size() != size ? std::nullopt : std::optional(std::move(text));
 }
 
 static bool IsSame(std::string_view a, std::string_view b) {
@@ -86,11 +114,43 @@ static void Write(const std::string& text) {
 }
 
 void ServerFile::Read() {
+    /// What Config.wtf had, where they were kept before.
+    std::string former[std::size(KEPT)];
+
+    for (size_t i = 0; i < std::size(KEPT); i++) {
+        if (CVar* const old = CVar::Lookup(KEPT[i].name)) {
+            former[i] = old->m_stringValue.m_str ? old->m_stringValue.m_str : "";
+            CVar::Forget(old);
+            ConsoleCommandUnregister(KEPT[i].name);
+            // Its line goes.
+            CVar::m_needsSave = true;
+        }
+    }
+
     ServerFile::ReadOther(FILE_NAME);
+    const bool isNew = std::ranges::none_of(KEPT, [](const Kept& kept) { return ServerFile::Has(kept.name); });
+
+    for (size_t i = 0; i < std::size(KEPT); i++) {
+        CVar* const setting = CVar::Register(KEPT[i].name, KEPT[i].help, CVAR_FLAGS::CVAR_NONE, "", ServerFile::OnChanged, CATEGORY_DEFAULT, false, nullptr, false);
+        setting->m_flags &= ~CVAR_FLAGS::CVAR_ARCHIVE;
+
+        if (isNew && !former[i].empty()) {
+            setting->Set(former[i].c_str(), true, false, false, true);
+
+            // Where it was until it can be moved.
+            if (!ServerFile::Has(KEPT[i].name)) {
+                setting->m_flags |= CVAR_FLAGS::CVAR_ARCHIVE;
+            }
+        }
+    }
+
+    // At once: a line that is taken out of the file later is not to come back from there.
+    CVar::SaveAll();
 }
 
 bool ServerFile::Has(const char* name) {
-    return !FindLine(ReadText(), name).empty();
+    const std::optional<std::string> text = ReadText();
+    return text && !FindLine(*text, name).empty();
 }
 
 bool ServerFile::ReadOther(const char* path) {
@@ -106,20 +166,27 @@ bool ServerFile::OnChanged(CVar* var, const char* before, const char* value, voi
         return true;
     }
 
-    std::string text = ReadText();
-    const std::string line = std::string("SET ") + var->m_key.m_str + " \"" + value + "\"";
-    const std::string_view old = FindLine(text, var->m_key.m_str);
+    std::optional<std::string> text = ReadText();
 
-    if (!old.empty()) {
-        text.replace(static_cast<size_t>(old.data() - text.data()), old.size(), line);
-    } else {
-        if (!text.empty() && text.back() != '\n') {
-            text += "\r\n";
-        }
-
-        text += line + "\r\n";
+    // The other lines in it are the player's.
+    if (!text) {
+        fprintf(stderr, "%s cannot be read, so it is not written\n", FILE_NAME);
+        return true;
     }
 
-    Write(text);
+    const std::string line = std::string("SET ") + var->m_key.m_str + " \"" + value + "\"";
+    const std::string_view old = FindLine(*text, var->m_key.m_str);
+
+    if (!old.empty()) {
+        text->replace(static_cast<size_t>(old.data() - text->data()), old.size(), line);
+    } else {
+        if (!text->empty() && text->back() != '\n') {
+            *text += "\r\n";
+        }
+
+        *text += line + "\r\n";
+    }
+
+    Write(*text);
     return true;
 }

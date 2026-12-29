@@ -23,11 +23,15 @@ struct StorageTexts {
 
     // The question.
     std::string_view question; ///< the address
-    std::string_view about; ///< the size of the game, the room on the disk
+    std::string_view about; ///< the size of the game, the room on the disk, `limited` or nothing
+    std::string_view limited; ///< the most the settings allow
     std::string_view noRoomForAll;
     std::string_view playFirst; ///< the size
     std::string_view everythingFirst; ///< the size
     std::string_view option;
+    // The same where the system shows only a plain box.
+    std::string_view plainTwo; ///< the question, its text, the two choices
+    std::string_view plainOne; ///< the question, its text, the choice
 
     // Messages.
     std::string_view noFiles; ///< the folder of the program

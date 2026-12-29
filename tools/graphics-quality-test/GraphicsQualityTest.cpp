@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <map>
 #include <source_location>
 #include <string>
@@ -15,9 +16,13 @@
 #include "engine/console/ConsoleCommand.h"
 #include "engine/console/ConsoleVar.h"
 #include "engine/console/GraphicsQuality.h"
+#include "engine/console/IConsole.h"
 #include "engine/console/OldClientFile.h"
 #include "engine/console/Types.h"
 #include "engine/console/UnreadSettings.h"
+#include "engine/core/files/SFile2-Core.h"
+#include "game/app/ClientStorage.h"
+#include "game/app/ServerFile.h"
 #include "game/entities/units/Units.h"
 #include "game/sound/SoundInterface2.h"
 #include "game/ui/framework/GameUI.h"
@@ -483,6 +488,102 @@ void CheckLimits() {
     Expect(lines.at("levels") == "5" && lines.at("within") == "2" && lines.at("waits") == "1", "the file keeps what it is worth");
 }
 
+/// As a script does with ConsoleExec.
+void Run(std::string command) {
+    ConsoleCommandExecute(command.data(), 0);
+}
+
+/// Each way the console has to change a setting, while that one is read only.
+void CheckReadOnly() {
+    std::filesystem::remove(CONFIG);
+    CVar::Initialize("Config.wtf");
+    CVar* const kept = CVar::Register("kept", "", CVAR_FLAGS::CVAR_ARCHIVE, "1", See, CATEGORY_DEFAULT, false, nullptr, false);
+    Run("kept 2");
+    Expect(Value("kept") == "2" && s_seen == "2", "the console changes a setting");
+    kept->SetReadOnly(true);
+    s_seen.clear();
+
+    for (const char* const command : { "kept 3", "set kept 3", "cvar_reset kept", "cvar_default kept", "cvar_reset", "cvar_default" }) {
+        Run(command);
+        Expect(Value("kept") == "2" && s_seen.empty(), "one that is read only stays, and nobody hears of another value:", command);
+    }
+
+    kept->SetReadOnly(false);
+    Run("cvar_default kept");
+    Expect(Value("kept") == "1" && s_seen == "1", "afterwards it changes again");
+    CVar::Destroy();
+}
+
+constexpr const char* SERVER_FILE = "realmlist.wtf";
+
+void WriteServerFile(std::string_view text) {
+    std::ofstream(SERVER_FILE, std::ios::binary | std::ios::trunc) << text;
+}
+
+std::string ReadServerFile() {
+    std::ifstream file(SERVER_FILE, std::ios::binary);
+    return { std::istreambuf_iterator<char>(file), {} };
+}
+
+/// A start of the client, as far as the settings of the storage.
+void StartStorage() {
+    CVar::Initialize("Config.wtf");
+    ClientStorage::ReadSettings();
+    CVar::Register("realmList", "", CVAR_FLAGS::CVAR_NONE, "", ServerFile::OnChanged, CATEGORY_NET, false, nullptr, false);
+}
+
+/// Where the addresses are kept, and that they stay there.
+void CheckServerFile() {
+    snprintf(SFile::m_basePath, sizeof(SFile::m_basePath), "%s\\", std::filesystem::current_path().string().c_str());
+    WriteLines({ { "storageAddress", "files.example.org" }, { "storageProduct", "game" }, { "storageDownload", "1" } });
+    std::filesystem::remove(SERVER_FILE);
+    StartStorage();
+    const std::string moved = "SET storageAddress \"files.example.org\"\r\nSET storageProduct \"game\"\r\n";
+    Expect(Value("storageAddress") == "files.example.org" && Value("storageProduct") == "game" && ReadServerFile() == moved, "an address of Config.wtf is moved");
+    Lines lines = ReadLines();
+    Expect(!lines.contains("storageAddress") && !lines.contains("storageProduct") && lines.at("storageDownload") == "1", "at once, and nothing else");
+    CVar::Destroy();
+    Expect(!ReadLines().contains("storageAddress"), "it does not come back at the end");
+
+    WriteServerFile("# mine\r\nset realmlist \"login.example.org\"\r\n");
+    StartStorage();
+    Expect(Value("storageAddress").empty() && Value("storageProduct").empty() && ClientStorage::UsesArchives(), "a line that is taken out counts as taken out");
+    CVar::Destroy();
+
+    WriteLines({ { "storageAddress", "old.example.org" }, { "storageProduct", "old" } });
+    const std::string text = "# mine\r\nset realmlist \"login.example.org\"\r\nset storageAddress \"files.example.org\"\r\n";
+    WriteServerFile(text);
+    StartStorage();
+    Expect(Value("storageAddress") == "files.example.org" && Value("storageProduct").empty() && ReadServerFile() == text, "an old address does not replace the one of the file");
+
+    // As in the world.
+    for (const char* const name : { "realmList", "storageAddress", "storageProduct" }) {
+        CVar::Lookup(name)->SetReadOnly(true);
+    }
+
+    for (const char* const command : { "realmList other.example.org", "set storageAddress other.example.org", "cvar_default storageAddress", "cvar_reset realmList", "cvar_default" }) {
+        Run(command);
+        Expect(ReadServerFile() == text, "the file stays while its settings are read only:", command);
+    }
+
+    for (const char* const name : { "realmList", "storageAddress", "storageProduct" }) {
+        CVar::Lookup(name)->SetReadOnly(false);
+    }
+
+    {
+        const HANDLE held = CreateFileA(SERVER_FILE, GENERIC_READ, FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+        Expect(held != INVALID_HANDLE_VALUE && !ServerFile::Has("realmList"), "a file that somebody holds cannot be read");
+        Run("realmList other.example.org");
+        CloseHandle(held);
+        Expect(ReadServerFile() == text, "and is not written then");
+    }
+
+    Run("realmList new.example.org");
+    Expect(ReadServerFile() == "# mine\r\nSET realmlist \"new.example.org\"\r\nset storageAddress \"files.example.org\"\r\n", "a new address replaces its line only");
+    CVar::Destroy();
+    std::filesystem::remove(SERVER_FILE);
+}
+
 /// Every setting that can be made without a window, a device or a world, as the client makes it.
 void CheckEverySetting() {
     std::filesystem::remove(CONFIG);
@@ -542,6 +643,8 @@ int main(int argc, char** argv) {
     CheckLinesOfTable();
     CheckHelp();
     CheckLimits();
+    CheckReadOnly();
+    CheckServerFile();
     CheckEverySetting();
     printf("%u checks, %u failed\n", static_cast<unsigned>(s_checks), static_cast<unsigned>(s_failed));
     return s_failed != 0;

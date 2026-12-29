@@ -53,7 +53,8 @@ The address is under the green **Code** button of the project's page. At the end
    SET realmList "address.of.your.server"
    ```
 
-   Without this file, the one of your old client, `Data\<language>\realmlist.wtf`, is still read.
+   A client that reads the archives of its `Data` folder takes the address of `Data\<language>\realmlist.wtf` first when that file has one,
+   and any other client takes the one beside the program first.
 4. Start `Toundra.exe`.
 
 At the first start, a window prepares the game for your graphics card. It is done once, and again after some updates. Let it finish.
