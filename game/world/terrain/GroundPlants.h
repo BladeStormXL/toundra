@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstdint>
+#include <span>
 #include <vector>
 #include "engine/graphics/device/modern-programs/Grass.h"
 
@@ -62,6 +63,19 @@ void SetGroundPlants(const ModernPrograms::GrassChunk& chunk, const GroundCover&
  */
 bool IsInStoredShadow(const uint8_t* shadow, uint32_t shift, float down, float across);
 
+/// The distance the settings of the plants count for. Farther ones are drawn as well, fewer and fewer.
+constexpr float GROUND_PLANTS_NEAR = 320.0f;
+/// The latest they start to fade, as a share of their distance.
+constexpr float GROUND_PLANTS_LATEST_FADE = 0.85f;
+
 /// Where plants that are drawn up to a distance start to fade: where it is asked, but no later than the detail doodads do.
-/// For GrassSettings::groundEffectFade.
+/// Past GROUND_PLANTS_NEAR at the same share of the way as there. For GrassSettings::groundEffectFade.
 float GroundPlantsFade(float asked, float distance);
+
+/// How far plants are drawn that are asked for up to a distance, in a world that is seen up to farClip: to the half of that at the most, but
+/// never less far than GROUND_PLANTS_NEAR for it.
+float GroundPlantsReach(float asked, float farClip);
+
+/// Gives each plant of PlantGrass its rank (GrassThinning): that of its part of the density, spread over the plants its run has in that part.
+/// The first plants of a run keep theirs in a list that ends sooner.
+void RankGroundPlants(std::span<const ModernPrograms::GrassRun> runs, std::span<ModernPrograms::GrassInstance> plants);
