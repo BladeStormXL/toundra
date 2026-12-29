@@ -123,6 +123,7 @@ static void Session(const wchar_t* file, bool* loaded) {
         *loaded = GetModuleHandleW(L"WarcraftXL64.dll") != nullptr;
     }
 
+    Ecs::ExtensionHostSetLanguage("frFR");
     Ecs::ExtensionHostStage(EXT_HOST_STAGE_ARCHIVES);
     Ecs::ExtensionHostStage(EXT_HOST_STAGE_ENGINE);
     Frame();
@@ -140,7 +141,7 @@ static void SampleOk() {
 
     if (s_log.size() == 8) {
         CHECK(s_log[0] == "host-sample 0 started");
-        CHECK(s_log[1] == "host-sample 0 stage: the archives are about to be opened");
+        CHECK(s_log[1] == "host-sample 0 stage: the archives are about to be opened, in frFR");
         CHECK(s_log[2] == "host-sample 0 stage: the engine starts, no graphics device yet");
         CHECK(s_log[3] == "host-sample 0 frame 1" && s_log[4] == "host-sample 0 frame 2" && s_log[5] == "host-sample 0 frame 3");
         CHECK(s_log[6] == "host-sample 0 stage: the client closes");
@@ -599,6 +600,7 @@ int main(int argc, char** argv) {
         // One host at a time.
         CHECK(!Load(L"host_sample.dll") && !Loaded(L"host_sample.dll"));
 
+        Ecs::ExtensionHostSetLanguage("enGB");
         Ecs::ExtensionHostStage(EXT_HOST_STAGE_ARCHIVES);
         Ecs::ExtensionHostStage(EXT_HOST_STAGE_ARCHIVES);
         Ecs::ExtensionHostStage(0);
@@ -607,6 +609,8 @@ int main(int argc, char** argv) {
         Ecs::ExtensionHostStage(7); // one a later client may add
         Ecs::ExtensionHostStage(EXT_HOST_STAGE_ENGINE);
         CHECK(s_state.stage_count == 3 && s_state.stages[0] == EXT_HOST_STAGE_ARCHIVES && s_state.stages[1] == EXT_HOST_STAGE_ENGINE && s_state.stages[2] == 7);
+        // Inside the call of the first stage already.
+        CHECK(!strcmp(s_state.languages[0], "enGB") && !strcmp(s_state.languages[1], "enGB") && !strcmp(s_state.languages[2], "enGB"));
 
         // Outside the world the frame function runs alone; in it the world enter goes through the function of set_call.
         Frame();
@@ -628,6 +632,7 @@ int main(int argc, char** argv) {
         uint32_t calls = s_state.calls;
         Ecs::ExtensionHostStop();
         CHECK(s_state.stops == 1 && !Loaded(L"host_probe.dll"));
+        CHECK(!strcmp(s_state.last_language, "enGB"));
         ProbeOk("ok");
 
         // The table it left open is closed and the defaults are back.

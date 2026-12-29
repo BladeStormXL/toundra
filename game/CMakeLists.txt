@@ -554,6 +554,7 @@ file(GLOB PLATFORM_SOURCES CONFIGURE_DEPENDS "app/win64/*.cpp")
 add_library(WowClientMain OBJECT
     app/Client.cpp
     app/ClientCommands.cpp
+    app/ClientStorage.cpp
     app/Client_Debug.cpp
     app/LoadingScreen.cpp
     app/WowSysMessageOutput.cpp
@@ -636,3 +637,6 @@ target_link_libraries(Wow
         WowClientMain
         $<$<CONFIG:Debug>:CrashLog>
 )
+
+# What an extension can hook by name (cmake/Hooks.cmake).
+wowdecomp_hooks_list(Wow POINTS)

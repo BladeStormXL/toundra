@@ -1,4 +1,5 @@
 #include "game/entities/appearance/Types.h"
+#include "engine/base/HookPoint.h"
 #include "game/data/Tables.h"
 #include "game/entities/items/VisibleItem_C.h"
 #include <cstdlib>
@@ -44,6 +45,7 @@ INVENTORY_TYPES VisibleItem_C::GetInventoryType() {
     return rec ? rec->m_inventoryType : INVTYPE_NON_EQUIP;
 }
 
+HOOK_POINT("item.shown-display")
 uint32_t VisibleItem_C::GetDisplayID() {
     const std::optional<ItemRec> rec = AnswerOrRowOf(abs(this->m_itemId));
 

@@ -300,8 +300,8 @@ CM2Shared* CM2Cache::CreateShared(const char* name, uint32_t flags) {
     SFileImpl* file;
 
     if (!SFile::OpenEx(nullptr, path, (flags & M2_MODEL_CREATE_FLAG_DIRECT_ACCESS) != 0, &file)) {
-        // Some names of the game's files have a wrong folder.
-        if (CM2Shared* const other = this->FindByName(WithoutFolder(path))) {
+        // Some names of the game's files have a wrong folder. One that is there and cannot be read has the right one.
+        if (CM2Shared* const other = SFile::WasUnreadable() ? nullptr : this->FindByName(WithoutFolder(path))) {
             other->AddRef();
             return other;
         }

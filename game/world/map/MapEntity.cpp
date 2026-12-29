@@ -26,6 +26,7 @@
 #include <algorithm>
 #include "engine/blizzard-core/files/SFile2-Core.h"
 #include "engine/blizzard-core/streaming/Streaming.h"
+#include "engine/base/HookPoint.h"
 #include "engine/base/Handle.h"
 #include "engine/base/RCString.h"
 #include "engine/console/ConsoleCommand.h"
@@ -355,6 +356,7 @@ void CMap::UpdateEntity(CMapEntity* entity) {
     }
 }
 
+HOOK_KEPT // the lights of a draw
 void CMapStaticEntity::SelectLights(CM2Lighting* lighting) {
     if (CWorld::farFog > this->distanceToCamera) {
         if (this->flags & MAPOBJ_FLAG_UNPLACED) {

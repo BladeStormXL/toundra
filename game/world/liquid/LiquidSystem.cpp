@@ -4,6 +4,7 @@
 #include "engine/services/SysMessage.h"
 #include "game/data/Tables.h"
 #include "game/data/db2/LiquidRows.h"
+#include "engine/base/HookPoint.h"
 #include "engine/base/Handle.h"
 #include "engine/base/Status.h"
 #include "engine/graphics/device/gpu-resources/CGxTexFlags.h"
@@ -417,6 +418,7 @@ Liquid::CRenderer::DrawListSorter Liquid::CRenderer::s_drawListSorter[2] = {
 
 Liquid::CRenderer::~CRenderer() = default;
 
+HOOK_KEPT // chooses what is drawn
 int32_t Liquid::CRenderer::CompareOpaque(const void* a, const void* b) {
     const Liquid::CInstance* l = static_cast<const Liquid::CInstance*>(a);
     const Liquid::CInstance* r = static_cast<const Liquid::CInstance*>(b);
@@ -456,6 +458,7 @@ int32_t Liquid::CRenderer::CompareOpaque(const void* a, const void* b) {
     return 0;
 }
 
+HOOK_KEPT // chooses what is drawn
 int32_t Liquid::CRenderer::CompareTransparent(const void* a, const void* b) {
     const Liquid::CInstance* l = static_cast<const Liquid::CInstance*>(a);
     const Liquid::CInstance* r = static_cast<const Liquid::CInstance*>(b);
@@ -495,6 +498,7 @@ int32_t Liquid::CRenderer::CompareTransparent(const void* a, const void* b) {
     return 0;
 }
 
+HOOK_KEPT // draws the world
 void Liquid::CRenderer::Draw(Liquid::CInstance* instance) {
     if (!instance->m_queued) {
         this->m_drawList[instance->m_settings->m_transparent != 0].New(instance);
@@ -502,6 +506,7 @@ void Liquid::CRenderer::Draw(Liquid::CInstance* instance) {
     }
 }
 
+HOOK_KEPT // draws the world
 void Liquid::CRenderer::Flush(const C3Vector& cameraPos, uint32_t pass) {
     CGxLight lights[4];
 

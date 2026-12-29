@@ -1,3 +1,4 @@
+#include <bit>
 #include <cctype>
 #include <cstdint>
 #include <cstdio>
@@ -68,6 +69,8 @@ static char s_monthNames[12][4] = { "Jan", "Feb", "Mar", "Apr", "May", "Jun", "J
 int32_t g_memFullError;
 
 static LONG sgRecursionLevel;
+
+static CALL_NOTES s_callNotes;
 
 static CDbgHelpDll sgDbgHelpDll;
 
@@ -356,6 +359,26 @@ bool AreCallsBroken(const CONTEXT& context) {
     return !isRead && calls.beforeHandler + 1 >= calls.count;
 }
 
+void SetCallNotes(const CALL_NOTES& notes) {
+    s_callNotes = notes;
+}
+
+static __declspec(noinline) void sLogNoteAt(void (*logLineProc)(void*, const char*, ...), void* logLineProcParam, const void* address) {
+    char text[256];
+
+    if (s_callNotes.at && s_callNotes.at(address, text, sizeof(text))) {
+        logLineProc(logLineProcParam, "    %s", text);
+    }
+}
+
+static __declspec(noinline) void sLogNotes(void (*logLineProc)(void*, const char*, ...), void* logLineProcParam) {
+    char text[256];
+
+    for (size_t i = 0; s_callNotes.line && s_callNotes.line(i, text, sizeof(text)); i++) {
+        logLineProc(logLineProcParam, "%s", text);
+    }
+}
+
 /// The calls that led here, the last one first, each with the module it is in: the program or an extension. The dump has the other threads.
 static void sLogCalls(void (*logLineProc)(void*, const char*, ...), void* logLineProcParam, const CONTEXT& context, uint32_t callsToSkip) {
     sLogHeader(logLineProc, logLineProcParam, "Calls");
@@ -377,6 +400,16 @@ static void sLogCalls(void (*logLineProc)(void*, const char*, ...), void* logLin
         } else {
             logLineProc(logLineProcParam, "#%02u " LOG_PTR, i - callsToSkip, calls.addresses[i]);
         }
+
+        __try {
+            sLogNoteAt(logLineProc, logLineProcParam, std::bit_cast<const void*>(calls.addresses[i]));
+        } __except (EXCEPTION_EXECUTE_HANDLER) {
+        }
+    }
+
+    __try {
+        sLogNotes(logLineProc, logLineProcParam);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
     }
 
     logLineProc(logLineProcParam, "");

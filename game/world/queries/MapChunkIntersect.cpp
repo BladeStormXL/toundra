@@ -47,7 +47,7 @@
 
 static const int32_t s_subVertexTriangles[12] = { 17, 9, 0, 9, 1, 0, 9, 17, 18, 9, 18, 1 };
 
-static const int32_t s_subVertexIndexFlat[5] = { 0, 9, 17, 1, 18 };
+static constexpr int32_t s_subVertexIndexFlat[5] = { 0, 9, 17, 1, 18 };
 
 
 int32_t CMapChunk::Intersect(int32_t subX, int32_t subY, const C3Ray& ray, float* t) {
@@ -83,11 +83,13 @@ void CMapChunk::Intersect(CiRect* rect, CAaBox* box, TSGrowableArray<CFacet>* fa
 
     int32_t base = TERRAIN_CHUNK_VERTEX_ROW_STRIDE * rect->minY + rect->minX;
     const float* height = &this->height[base];
-    C3Vector* vertices = &CMapChunk::vertexList[base];
+    const C3Vector* places = &CMapChunk::vertexList[base];
     int32_t rowSkip = TERRAIN_CHUNK_VERTEX_ROW_STRIDE - (rect->maxX - rect->minX + 1);
+    // The corners of one square, by their place in the list of the chunk.
+    C3Vector vertices[s_subVertexIndexFlat[4] + 1];
 
     for (int32_t y = rect->minY; y <= rect->maxY; y++) {
-        for (int32_t x = rect->minX; x <= rect->maxX; x++, height++, vertices++) {
+        for (int32_t x = rect->minX; x <= rect->maxX; x++, height++, places++) {
             if (this->IsHole(x, y)) {
                 continue;
             }
@@ -96,7 +98,7 @@ void CMapChunk::Intersect(CiRect* rect, CAaBox* box, TSGrowableArray<CFacet>* fa
 
             for (uint32_t i = 0; i < sizeof(s_subVertexIndexFlat) / sizeof(s_subVertexIndexFlat[0]); i++) {
                 int32_t index = s_subVertexIndexFlat[i];
-                vertices[index].z = height[index];
+                vertices[index] = C3Vector(places[index].x, places[index].y, height[index]);
                 outcodes[index] = static_cast<uint8_t>(CWorldMath::ComputeAaBoxOutcode(box, &vertices[index]));
             }
 
@@ -168,7 +170,7 @@ void CMapChunk::Intersect(CiRect* rect, CAaBox* box, TSGrowableArray<CFacet>* fa
         }
 
         height += rowSkip;
-        vertices += rowSkip;
+        places += rowSkip;
     }
 }
 

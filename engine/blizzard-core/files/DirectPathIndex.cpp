@@ -1,4 +1,4 @@
-#include "engine/blizzard-core/mpq/DirectPathIndex.h"
+#include "engine/blizzard-core/files/DirectPathIndex.h"
 #include <windows.h>
 #include <algorithm>
 #include <cstring>

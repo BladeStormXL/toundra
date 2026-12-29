@@ -6,6 +6,7 @@
 #include "engine/base/Base.h"
 #include "engine/base/Sort.h"
 #include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/blizzard-core/files/StorageFiles.h"
 #include "engine/blizzard-core/mpq/Types.h"
 #include "engine/blizzard-core/streaming/Streaming.h"
 #include "engine/console/ConsoleVar.h"
@@ -185,13 +186,13 @@ static void ReplaceLocale(char* path, const char* locale) {
     }
 }
 
-/** The first locale with data installed. */
+/** The first locale with data installed, or that the storage has. */
 static bool SelectLocale() {
     for (int32_t i = 0; i < NUM_DB_LOCALES; i++) {
         char path[260];
         SStrPrintf(path, sizeof(path), "%sData\\%s\\locale-%s.MPQ", SFile::m_basePath, g_localeNames[i], g_localeNames[i]);
 
-        if (OsFileExists(path)) {
+        if (StorageFiles::IsOpen() ? (StorageFiles::GetLanguages() & Casc::LanguageOf(g_localeNames[i])) != 0 : OsFileExists(path)) {
             SStrCopy(s_localeCode, g_localeNames[i], sizeof(s_localeCode));
             // The enGB data uses the enUS strings.
             s_locale = LOCALE_en_US;
@@ -252,12 +253,19 @@ static void FindPatchArchives(const char* locale, TSGrowableArray<char*>& paths)
     ListPatchArchives(directory, pattern, paths);
 }
 
-bool StartupOpenData(const char* basePath) {
+bool StartupOpenData(const char* basePath, const std::string& storage, const std::string& catalogue) {
     SFile::DisableSFileCheckDisk();
     SFile::EnableDirectAccess(0);
     SFile::SetBasePath(basePath);
     SFile::SetDataPath("Data\\");
     CVar* localeVar = CVar::Register("locale", "Set the game locale", CVAR_FLAGS::CVAR_NONE, "enUS", nullptr, CATEGORY_DEFAULT, false, nullptr, false);
+
+    std::string error;
+
+    if (!storage.empty() && !StorageFiles::Open(storage, "", catalogue, error)) {
+        printf("no storage in %s: %s\n", storage.c_str(), error.c_str());
+        return false;
+    }
 
     if (!SelectLocale()) {
         return false;
@@ -269,6 +277,13 @@ bool StartupOpenData(const char* basePath) {
     SStrPrintf(dataPath, sizeof(dataPath), "Data\\%s", s_localeCode);
     SFile::SetDataPathAlternate(dataPath);
     SFile::RebuildHash();
+
+    if (StorageFiles::IsOpen()) {
+        printf("%s\n", StorageFiles::Describe().c_str());
+        StorageFiles::Mount(Casc::LanguageOf(s_localeCode), {});
+        s_expansionLevel = EXPANSION_LICH_KING;
+        return true;
+    }
 
     // The patches are above the other archives, the later ones higher (the client's priorities, from 64).
     TSGrowableArray<char*> patches;
@@ -344,6 +359,28 @@ static void ListFolder(const std::string& folder, const std::string& prefix, boo
 
 void StartupListFiles(const char* extension, std::vector<std::string>& names) {
     const size_t extensionLength = strlen(extension);
+
+    if (StorageFiles::IsOpen()) {
+        struct Wanted {
+            std::string_view extension;
+            std::vector<std::string>& names;
+        };
+
+        Wanted wanted = { extension, names };
+        StorageFiles::List("", [](const char* fileName, void* param) -> int32_t {
+            const Wanted& all = *static_cast<Wanted*>(param);
+            std::string name = fileName;
+            std::transform(name.begin(), name.end(), name.begin(), [](unsigned char letter) { return static_cast<char>(tolower(letter)); });
+
+            if (name.size() > all.extension.size() && name.ends_with(all.extension)) {
+                all.names.push_back(std::move(name));
+            }
+
+            return 1;
+        }, &wanted);
+        std::sort(names.begin(), names.end());
+        return;
+    }
 
     for (uint32_t i = 0; i < s_archives.Count(); i++) {
         SFileImpl* file = nullptr;

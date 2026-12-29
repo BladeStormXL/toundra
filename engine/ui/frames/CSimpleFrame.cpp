@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <new>
 #include "engine/base/Profile.h"
+#include "engine/base/HookPoint.h"
 #include "engine/ui/frames/CSimpleFrame.h"
 #include "engine/base/ConvertUTF.h"
 #include "engine/base/Coordinate.h"
@@ -549,6 +550,7 @@ int32_t CSimpleFrame::DragBy(float offsetX, float offsetY, FRAMEPOINT point) {
     return CLayoutFrame::DragBy(this->m_simpleTop, offsetX, offsetY, point);
 }
 
+HOOK_KEPT // the parent of a protected frame is protected too
 void CSimpleFrame::PropagateProtectFlagToParent(uint32_t flag) {
     if (this->m_parent) {
         this->m_parent->SetProtectFlag(flag);
@@ -651,6 +653,7 @@ void CSimpleFrame::RunOnAttributeChangedScript(const char* name, int32_t luaRef)
     }
 }
 
+HOOK_KEPT // lets any script change the attributes in combat
 void CSimpleFrame::AllowAttributeChanges(BOOL allow) {
     if (allow) {
         this->m_frameFlags |= FrameFlags::FRAME_ALLOW_ATTRIBUTE_CHANGES;
@@ -660,6 +663,7 @@ void CSimpleFrame::AllowAttributeChanges(BOOL allow) {
     }
 }
 
+HOOK_KEPT // whether any script may change the attributes in combat
 int32_t CSimpleFrame::AttributeChangesAllowed() {
     for (CSimpleFrame* frame = this; frame; frame = frame->m_parent) {
         if (frame->m_frameFlags & FrameFlags::FRAME_ALLOW_ATTRIBUTE_CHANGES) {
@@ -1914,6 +1918,7 @@ void CSimpleFrame::SetParent(CSimpleFrame* parent) {
     }
 }
 
+HOOK_KEPT
 int32_t CSimpleFrame::AreChildrenProtected(int32_t& deferred) {
     for (SIMPLEFRAMENODE* node = this->m_children.Head(); node; node = this->m_children.Next(node)) {
         if (node->frame->m_frameFlags & FrameFlags::FRAME_DEFER_PROTECTION_QUERY) {

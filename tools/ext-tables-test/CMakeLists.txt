@@ -34,9 +34,12 @@ add_executable(ExtTablesTest EXCLUDE_FROM_ALL
     WidgetsCases.cpp
     SpellsCases.cpp
     StagesCases.cpp
+    StorageCases.cpp
     XmlCases.cpp
     # The files the cases of the emotes read are made in code.
     ${CMAKE_SOURCE_DIR}/tools/formats-test/Built.cpp
+    # The storage, too.
+    ${CMAKE_SOURCE_DIR}/tools/casc-test/BuiltStorage.cpp
     $<TARGET_OBJECTS:WowClientMain>
     # The icon of the client, which its windows load.
     ${CMAKE_SOURCE_DIR}/resources/warcraftxl.rc
@@ -44,7 +47,7 @@ add_executable(ExtTablesTest EXCLUDE_FROM_ALL
 
 target_include_directories(ExtTablesTest PRIVATE ${CMAKE_SOURCE_DIR})
 # The whole client is linked in, its start left unused: the network client and the script engine do not link apart.
-target_link_libraries(ExtTablesTest PRIVATE $<TARGET_PROPERTY:WowClientMain,INTERFACE_LINK_LIBRARIES>)
+target_link_libraries(ExtTablesTest PRIVATE $<TARGET_PROPERTY:WowClientMain,INTERFACE_LINK_LIBRARIES> zlib)
 
 add_library(ExtTablesProbe MODULE EXCLUDE_FROM_ALL tables_probe.c)
 # The probe sees the public headers alone, as an extension host out of this tree does, and is plain C99.
@@ -97,3 +100,6 @@ set_target_properties(ExtTablesProbeCxx ExtTablesProbeC11 PROPERTIES
     LIBRARY_OUTPUT_DIRECTORY ${EXT_TABLES_TEST_OUTPUT}/other
 )
 add_dependencies(ExtTablesTest ExtTablesProbeCxx ExtTablesProbeC11)
+
+# What an extension can hook by name (cmake/Hooks.cmake).
+wowdecomp_hooks_list(ExtTablesTest)

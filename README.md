@@ -81,7 +81,15 @@ memory; `Wow.map`, made with it, gives the functions at its addresses. `Wow-debu
 |---|---|---|
 | `WOWDECOMP_THIN_LTO` | `ON` | Optimize across files and libraries at the link of a Release build. `OFF`: the frame takes longer, but a changed file links in a second instead of five |
 | `WOWDECOMP_LTO_CACHE` | empty | Folder of the ThinLTO cache, which several build directories may share; also read from the environment variable of the same name. Empty: `lto-cache` in the build directory |
+| `WOWDECOMP_HOOKS` | `ON` | An extension can put a function of its own in front of nearly any function of the client, by its name. `cmake/Hooks.cmake` says which are left out |
 | `WOWDECOMP_PROFILING` | `OFF` | Build the client with [Tracy](https://github.com/wolfpld/tracy) zones, see Profiling |
+
+## Hooks for extensions
+
+An extension can put a function of its own in front of nearly any function of the client, by its name: to look, to change an argument or
+a result, or to do the work instead. Left out are the drawing of the world and what is under it, and what decides what the script of an addon
+may do; every reader of files is in. The program holds the list the client searches. The build writes the same for people, `Wow.hooks.txt`,
+and `tools/hook-list` makes a C header of the functions you name. The table "hooks" of `game/extensions/ext_tables.h` says how to use them and what to respect.
 
 ## Profiling
 
@@ -142,11 +150,20 @@ The client draws with Vulkan: it needs a GPU and a driver with Vulkan 1.3.
 2. Point `Data/<locale>/realmlist.wtf` at the server you want to connect to.
 3. Start `bin/Win/Wow.exe`.
 
+The files of the game can also come from a CASC storage in a folder, laid out as a TACT web server gives it (`v2/products/...`
+and the data below it). No MPQ archive is opened then. In `WTF/Config.wtf`:
+
+| Setting | Meaning |
+|---|---|
+| `storageFolder` | The folder that holds `v2`, a full path or one from the folder of the client. Empty: the MPQ archives |
+| `storageProduct` | The product of the storage; empty when it has only one |
+| `storageLooseFolders` | Folders with files that go before those of the storage, separated by `;`, the first one first. Each holds the tree of the game (`Interface\...`, `World\...`) |
+
 ## Layout
 
 | Path | Contents |
 |---|---|
-| `engine/` | The engine, one folder a part: `base`, `memory`, `math`, `platform`, `storm`, `blizzard-core` (files, MPQ archives, threads), `event`, `console`, `services`, `models` (M2), `audio`, `sound` |
+| `engine/` | The engine, one folder a part: `base`, `memory`, `math`, `platform`, `storm`, `blizzard-core` (files, MPQ archives, threads), `casc` (storages in Blizzard's network format), `event`, `console`, `services`, `models` (M2), `audio`, `sound` |
 | `engine/graphics/` | The Gx device and its Vulkan back end (`device/`), fonts, images, textures, particles, post effects, screen layers |
 | `engine/ui/` | Frames, regions, widgets, animations, FrameScript (`script`), FrameXML (`xml`) |
 | `game/app/` | Start-up, the client loop, hardware detection, the loading screen, the console, `WinMain` |
