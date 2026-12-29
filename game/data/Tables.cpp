@@ -242,29 +242,19 @@ void DropAllWithoutLead(Formats::RowTypes<Rows...>) {
 /// Of the many curves of the newer files, keeps those another row names.
 void KeepNamedCurves() {
     std::unordered_set<uint32_t> named;
-    const auto name = [&](const auto& rows) {
+    const auto name = [&](const auto& rows, auto curve) {
         for (const auto& row : rows) {
-            if (row.curveId) {
-                named.insert(row.curveId);
+            if (row.*curve) {
+                named.insert(row.*curve);
             }
         }
     };
 
-    for (const CameraEffectEntryRow& entry : g_table<CameraEffectEntryRow>.Rows()) {
-        if (entry.amplitudeCurveId) {
-            named.insert(entry.amplitudeCurveId);
-        }
-    }
-
-    name(g_table<EdgeGlowEffectRow>.NewerRows());
-    name(g_table<ShadowyEffectRow>.NewerRows());
-    name(g_table<DissolveEffectRow>.NewerRows());
-
-    for (const SpellChainRow& chain : g_table<SpellChainRow>.NewerRows()) {
-        if (chain.widthCurveId) {
-            named.insert(chain.widthCurveId);
-        }
-    }
+    name(g_table<CameraEffectEntryRow>.Rows(), &CameraEffectEntryRow::amplitudeCurveId);
+    name(g_table<EdgeGlowEffectRow>.NewerRows(), &EdgeGlowEffectRow::curveId);
+    name(g_table<ShadowyEffectRow>.NewerRows(), &ShadowyEffectRow::curveId);
+    name(g_table<DissolveEffectRow>.NewerRows(), &DissolveEffectRow::curveId);
+    name(g_table<SpellChainRow>.NewerRows(), &SpellChainRow::widthCurveId);
 
     g_table<CurveRow>.KeepNewer([&](const CurveRow& row) { return named.contains(row.id); });
     g_table<CurvePointRow>.KeepNewer([&](const CurvePointRow& row) { return named.contains(row.curveId); });

@@ -41,6 +41,7 @@
 #include "game/entities/units/UnitKeyBones.h"
 #include "game/entities/units/UnitReplacedAnims.h"
 #include "game/entities/units/UnitState.h"
+#include "game/spells/SpellTextures.h"
 #include "game/world/time/FrameTime.h"
 
 namespace {
@@ -61,52 +62,11 @@ constexpr uint32_t LONGEST_WAIT = 1500;
 /// No time of a row is longer, in seconds: what it counts stays far from the end of a whole number of milliseconds.
 constexpr float LONGEST_TIME = 600.0f;
 
-/** A texture that is held for as long as this lives. */
-class HeldTexture {
-    public:
-    HeldTexture() = default;
-    explicit HeldTexture(HTEXTURE texture) : m_texture(texture) {}
-    HeldTexture(HeldTexture&& other) noexcept : m_texture(std::exchange(other.m_texture, nullptr)) {}
-
-    HeldTexture& operator=(HeldTexture&& other) noexcept {
-        std::swap(this->m_texture, other.m_texture);
-        return *this;
-    }
-
-    ~HeldTexture() {
-        if (this->m_texture) {
-            TextureClose(this->m_texture);
-        }
-    }
-
-    HTEXTURE Get() const {
-        return this->m_texture;
-    }
-
-    private:
-    HTEXTURE m_texture = nullptr;
-};
-
-/// The one place that opens a texture by its file number. Holds nothing when the player's files have none.
-HeldTexture OpenTexture(uint32_t file) {
-    char path[MAX_PATH] = "";
-    WorldFileNames::Find(file, "blp", path, sizeof(path));
-    SFileImpl* opened = nullptr;
-
-    if (!SFileOpenFile(path, &opened)) {
-        return {};
-    }
-
-    SFileCloseFile(opened);
-    CStatus status;
-    return HeldTexture(TextureCreate(path, CGxTexFlags(GxTex_LinearMipLinear, 1, 1), &status, 0));
-}
-
 /** What a trail looks like: shared by its strips. */
 struct Look {
     const WeaponTrailRow* row = nullptr;
     /// One or three, as the ribbon programs take them.
-    std::array<HeldTexture, Modern::RIBBON_MOST_TEXTURES> textures;
+    std::array<std::shared_ptr<HTEXTURE__>, Modern::RIBBON_MOST_TEXTURES> textures;
     uint32_t textureCount = 0;
 };
 
@@ -195,10 +155,10 @@ std::shared_ptr<const Look> OpenLook(const WeaponTrailRow& row) {
     look->textureCount = Modern::RibbonTextures(named);
 
     for (uint32_t i = 0; i < look->textureCount; i++) {
-        look->textures[i] = OpenTexture(row.textureFile[i]);
+        look->textures[i] = SpellTextures::Open(row.textureFile[i]);
 
         // The others are masks of each other: with one of them missing it would be another picture.
-        if (!look->textures[i].Get()) {
+        if (!look->textures[i]) {
             return nullptr;
         }
     }
@@ -425,7 +385,7 @@ Modern::RibbonLayer LayerOf(const Strip& strip, uint32_t number) {
 
 HOOK_KEPT // each strip of each frame
 bool AreTexturesLoaded(const Look& look) {
-    return std::ranges::all_of(look.textures, [](const HeldTexture& texture) { return !texture.Get() || TextureIsLoaded(texture.Get()); });
+    return std::ranges::all_of(look.textures, [](const std::shared_ptr<HTEXTURE__>& texture) { return !texture || TextureIsLoaded(texture.get()); });
 }
 
 /** The strips of a frame, for the ribbon programs of the player's files. */
@@ -448,7 +408,7 @@ void MakeDraw(Pass& pass, WorldRenderer& world, const Drawn& drawn, const C3Vect
     draw.fades = drawn.alpha < CM2Model::WHOLE_ALPHA;
 
     for (uint32_t i = 0; i < look.textureCount; i++) {
-        CGxTex* const texture = TextureGetGxTex(look.textures[i].Get(), 0, nullptr);
+        CGxTex* const texture = TextureGetGxTex(look.textures[i].get(), 0, nullptr);
         draw.textures[i] = texture ? world.TextureWord(texture) : 0;
 
         if (!(draw.textures[i] & GXVK_TEXTURE_NUMBER_MASK)) {
@@ -553,7 +513,7 @@ void DrawByStock(const CM2Scene& scene, std::span<const Drawn> strips) {
     g_theGxDevicePtr->RsSet(GxRs_PixelShader, nullptr);
 
     for (const Drawn& drawn : strips) {
-        CGxTex* const texture = drawn.strip->look->textureCount == 1 ? TextureGetGxTex(drawn.strip->look->textures[0].Get(), 0, nullptr) : nullptr;
+        CGxTex* const texture = drawn.strip->look->textureCount == 1 ? TextureGetGxTex(drawn.strip->look->textures[0].get(), 0, nullptr) : nullptr;
 
         if (!texture) {
             continue;

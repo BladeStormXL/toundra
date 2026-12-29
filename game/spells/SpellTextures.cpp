@@ -7,7 +7,14 @@
 std::shared_ptr<HTEXTURE__> SpellTextures::Open(uint32_t file, bool repeatsAcross) {
     char path[MAX_PATH] = "";
 
-    if (!file || !WorldFileNames::Find(file, "blp", path, sizeof(path)) || !SFile::FileExists(path)) {
+    if (!file) {
+        return nullptr;
+    }
+
+    // A file without a name has one made of its number.
+    WorldFileNames::Find(file, "blp", path, sizeof(path));
+
+    if (!SFile::FileExists(path)) {
         return nullptr;
     }
 
