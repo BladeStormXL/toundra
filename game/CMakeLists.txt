@@ -568,12 +568,12 @@ add_library(CrashLog OBJECT app/debug/CrashLog.cpp)
 target_include_directories(CrashLog PRIVATE ${CMAKE_SOURCE_DIR})
 target_link_libraries(CrashLog PUBLIC dbghelp)
 
-# Release: Toundra.exe, for players. Debug: Toundra-debug.exe.
+# Release: Toundra.exe, for players. Debug: Toundra-debug.exe. Or another name, that of TOUNDRA_NAME.
 add_executable(Toundra WIN32 $<$<CONFIG:Release>:app/QuietLogs.cpp>)
 
 set_target_properties(Toundra PROPERTIES
-    OUTPUT_NAME Toundra
-    OUTPUT_NAME_DEBUG Toundra-debug
+    OUTPUT_NAME ${TOUNDRA_NAME}
+    OUTPUT_NAME_DEBUG ${TOUNDRA_NAME}-debug
     RUNTIME_OUTPUT_DIRECTORY ${CMAKE_SOURCE_DIR}/bin/Win
 )
 

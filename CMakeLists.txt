@@ -58,7 +58,6 @@ add_link_options($<$<CONFIG:Debug>:-Wl,--pdb=>)
 if (NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
     message(FATAL_ERROR "Toundra builds for x64 only.")
 endif ()
-add_compile_definitions(TOUNDRA_ARCH_64=1)
 
 set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/lib)
 set(CMAKE_LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/lib)
@@ -103,7 +102,15 @@ option(TOUNDRA_RENDER_BENCH "Build the RenderBench tool" OFF)
 # prove it in a world with no server and no person.
 option(TOUNDRA_SCRIPTED_WORLD "Build the ScriptedWorld tool" OFF)
 
-# Game identity (build 12340, version 3.3.5, client name) lives in GameVersion.h at the repository root.
+# The name of the program, for a server that gives its own: that of its files, of its window, and the one it says at the login and in its
+# messages. The program never looks for itself by a name: the finished .exe may be renamed too.
+set(TOUNDRA_NAME "Toundra" CACHE STRING "Name of the program: its files, its window, its messages")
+if (NOT TOUNDRA_NAME MATCHES "^[A-Za-z0-9_-]+$")
+    message(FATAL_ERROR "TOUNDRA_NAME is made of letters without accents, digits, - and _.")
+endif ()
+configure_file(${CMAKE_SOURCE_DIR}/cmake/ClientName.h.in ${CMAKE_BINARY_DIR}/generated/ClientName.h @ONLY)
+
+# Game identity (build 12340, version 3.3.5) lives in GameVersion.h at the repository root.
 # ClientVersion.h is regenerated from git on every build; the login screen shows its build number.
 set(CLIENT_VERSION_HEADER ${CMAKE_BINARY_DIR}/generated/ClientVersion.h)
 add_custom_target(ClientVersion
