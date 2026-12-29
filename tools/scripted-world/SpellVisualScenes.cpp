@@ -3193,6 +3193,22 @@ static void StepsMissiles(Script& script) {
     script.When("they arrived", [] { return NewerVisuals::Waiting() == 0; }, 20000);
 }
 
+/// The effects of B this picks.
+template <class Test>
+static uint32_t EffectsOfB(const Test& test) {
+    uint32_t count = 0;
+
+    for (const CEffect* effect = Object(s_cases.b.guid)->m_effectList; effect; effect = effect->m_next) {
+        count += !(effect->m_flags & CEffect::EFFECT_FLAGS::EFFECT_DESTROY_PENDING) && test(*effect);
+    }
+
+    return count;
+}
+
+static uint32_t ItemLooksOfB() {
+    return EffectsOfB([](const CEffect& effect) { return (effect.m_flags & CEffect::EFFECT_FLAGS::EFFECT_ITEM_VISUAL) != 0; });
+}
+
 static void StepsProcedures(Script& script) {
     script.After(1000, "B has an aura that tints of A and of C", [] {
         SendAuras(s_cases.b.guid, { { 0, s_asked.tint, BUFF, 80, 1, s_cases.a.guid, 60000 }, { 1, s_asked.tint, BUFF, 80, 1, s_cases.c.guid, 60000 } }, false);
@@ -3224,6 +3240,13 @@ static void StepsProcedures(Script& script) {
         procedure.starter = WOWGUID{ s_cases.a.guid };
         NewerProcedures::Show(unit, g_table<SpellRec>.Find(static_cast<int32_t>(s_asked.tint)), *s_asked.tintRow, procedure);
         NewerProcedures::Show(unit, g_table<SpellRec>.Find(static_cast<int32_t>(s_asked.opacity)), *s_asked.opacityRow, procedure);
+        SpellProceduralEffectRow item;
+        item.type = 17;
+        item.value[1] = 6948.0f;
+        NewerProcedures::Show(unit, nullptr, item, procedure);
+    });
+    script.After(300, "they are there", [] {
+        Check(ItemLooksOfB() == 1, "B has the look of an item (%u)", ItemLooksOfB());
     });
     script.After(1500, "A goes out of sight", [] {
         Check(Units::Effects(Unit::From(Object(s_cases.b.guid))).m_procEffects && OpacityOf(s_cases.b.guid) < 255, "B keeps both while A is there (%u)", OpacityOf(s_cases.b.guid));
@@ -3232,6 +3255,7 @@ static void StepsProcedures(Script& script) {
     script.After(1500, "A is gone", [] {
         const UnitEffects& effects = Units::Effects(Unit::From(Object(s_cases.b.guid)));
         Check(!HasObject(s_cases.a.guid) && !effects.m_procEffects && !effects.m_auraEffects && OpacityOf(s_cases.b.guid) == 255, "B has its colour again and is whole (%u)", OpacityOf(s_cases.b.guid));
+        Check(ItemLooksOfB() == 0, "and has the look of the item no more");
         Update().Create(s_cases.a).Send();
     });
     script.When("A is there", [] { return HasObject(s_cases.a.guid); }, 20000);

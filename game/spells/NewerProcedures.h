@@ -19,7 +19,7 @@ namespace NewerProcedures {
 /// Whether the client plays procedures of this kind for a newer kit.
 bool Plays(const SpellProceduralEffectRow& row);
 
-/// Whether it has no end of its own: a tint and an opacity.
+/// Whether it has no end of its own: a tint, an opacity and the look of an item.
 bool Lasts(const SpellProceduralEffectRow& row);
 
 /**

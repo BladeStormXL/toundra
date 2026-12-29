@@ -820,6 +820,15 @@ bool Units::ShowProcedure(Unit unit, const SpellRec* spell, const UnitProcedure&
             unit.State().m_weapons.m_pendingWeaponTrailDuration = static_cast<uint32_t>(static_cast<int32_t>(value[2]));
             return true;
 
+        case SPELL_VISUAL_CHAR_PROC_ITEM_VISUAL: {
+            CEffect* effect = MakeProcedureEffect(spellId, procedure);
+            const WOWGUID self = unit->m_obj->m_guid;
+            // There is no model of its own to wait for.
+            effect->InitProceduralEffect(0, static_cast<int32_t>(value[1]), spellId, procedure.kit, &self, CEffect::EFFECT_FLAGS::EFFECT_POST_INITIALIZED);
+            effect->Release();
+            return true;
+        }
+
         case SPELL_VISUAL_CHAR_PROC_NEWER_WEAPON_TRAIL:
             NewerTrails::Show(unit, static_cast<uint32_t>(std::max(value[0], 0.0f)));
             return true;
