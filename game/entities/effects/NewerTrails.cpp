@@ -27,6 +27,8 @@
 #include "engine/models/ModelFilePrograms.h"
 #include "engine/base/HookPoint.h"
 #include "engine/base/Status.h"
+#include "engine/console/ConsoleVar.h"
+#include "engine/console/Types.h"
 #include "engine/storm/storm.h"
 #include "game/data/Tables.h"
 #include "game/data/db2/RowLists.h"
@@ -50,15 +52,20 @@ constexpr uint32_t HANDS = 2;
 /// The hand of a row that means both.
 constexpr uint32_t BOTH_HANDS = 2;
 
-/// An edge is kept each hundredth of a second at most, as the ribbons of the trail models of the newer files have them.
-constexpr uint32_t EDGE_TIME = 10;
-/// The most edges of a strip, and the most strips of a unit: the oldest go first.
-constexpr size_t MOST_EDGES = 1024;
+/// The least time between two edges that are kept, in milliseconds.
+CVar* s_edgeTime;
+/// The time the edges of a strip reach back at most, in milliseconds, and the most strips of a unit: the oldest go first.
+constexpr uint32_t LONGEST_REACH = 10240;
 constexpr size_t MOST_STRIPS = 16;
 /// A look whose strike does not come in this time is forgotten, in milliseconds.
 constexpr uint32_t LONGEST_WAIT = 1500;
 /// No time of a row is longer, in seconds: what it counts stays far from the end of a whole number of milliseconds.
 constexpr float LONGEST_TIME = 600.0f;
+
+HOOK_KEPT // each strip of each frame
+uint32_t EdgeTime() {
+    return static_cast<uint32_t>(s_edgeTime->m_intValue);
+}
 
 /** What a trail looks like: shared by its strips. */
 struct Look {
@@ -300,7 +307,7 @@ void TakeEdge(Unit unit, Strip& strip) {
     }
 
     // The newest edge is always where the weapon is. It gives way to the next one until it is old enough to stay.
-    if (strip.edges.size() >= 2 && now - strip.edges[strip.edges.size() - 2].time < EDGE_TIME) {
+    if (strip.edges.size() >= 2 && now - strip.edges[strip.edges.size() - 2].time < EdgeTime()) {
         strip.edges.back() = edge;
     } else {
         strip.edges.push_back(edge);
@@ -333,8 +340,8 @@ bool Age(Strip& strip) {
         strip.edges.erase(strip.edges.begin(), alive - 1);
     }
 
-    if (strip.edges.size() > MOST_EDGES) {
-        strip.edges.erase(strip.edges.begin(), strip.edges.end() - MOST_EDGES);
+    if (const size_t most = LONGEST_REACH / EdgeTime(); strip.edges.size() > most) {
+        strip.edges.erase(strip.edges.begin(), strip.edges.end() - most);
     }
 
     const bool hasRun = static_cast<int32_t>(now - strip.start - strip.duration) > 0;
@@ -538,6 +545,11 @@ void DrawByStock(const CM2Scene& scene, std::span<const Drawn> strips) {
 }
 
 } // namespace
+
+void NewerTrails::RegisterSettings() {
+    // By itself as the ribbons of the trail models of the newer files have it. Below the least one there is more than an edge for each frame.
+    s_edgeTime = CVar::Register("weaponTrailEdgeTime", "The least milliseconds between two edges of the trail of a weapon: the fewer, the rounder it is. It counts at once (5-50)", CVAR_FLAGS::CVAR_ARCHIVE, "10", nullptr, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Whole(5, 50));
+}
 
 bool NewerTrails::Has(uint32_t trail) {
     const WeaponTrailRow* const row = g_table<WeaponTrailRow>.Find(trail);
