@@ -38,7 +38,8 @@ class TranslatedPrograms {
     static constexpr ModernPrograms::TranslateOptions NORMAL_OPTIONS = { ModernPrograms::RecordForm::NumberedByDraw };
     /// What this client chooses for all its programs: the list of the library gives the options of each from it.
     /// The third one has the lamps of the grass where all other programs read them, Bindless::LAMPS_BINDING.
-    static constexpr ModernPrograms::ListChoices CHOICES = { ModernPrograms::RecordForm::NumberedByDraw, false, 22, ModernPrograms::PixelNumbers::Pushed };
+    /// The last one has the programs offer the fields a pipeline may be given (FoldedPipelines.h).
+    static constexpr ModernPrograms::ListChoices CHOICES = { ModernPrograms::RecordForm::NumberedByDraw, false, 22, ModernPrograms::PixelNumbers::Pushed, true };
     /// A program there was no memory for is tried this many times in all, this long after the time before, then answered as refused.
     static constexpr uint32_t MOST_SHORTAGES = 5;
     static constexpr std::chrono::milliseconds AFTER_SHORTAGE{ 1000 };

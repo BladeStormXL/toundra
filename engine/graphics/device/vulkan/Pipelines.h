@@ -8,6 +8,7 @@
 #include <string_view>
 #include <vector>
 #include <ankerl/unordered_dense.h>
+#include "engine/graphics/device/modern-programs/KnownFields.h"
 #include "engine/graphics/device/modern-programs/SpirvRecords.h"
 #include "engine/graphics/device/vulkan/Bindless.h"
 
@@ -21,8 +22,10 @@ struct Program {
     uint32_t id = 0;
     VkShaderModule module = VK_NULL_HANDLE;
     std::string entry;
-    /// Specialization constants 0 to n - 1.
+    /// Specialization constants 0 to n - 1, unless `places` says otherwise.
     std::vector<uint32_t> constants;
+    /// Where each constant is in `constants`, for a program with values of its fields. Empty for all others.
+    std::vector<VkSpecializationMapEntry> places;
     /// The hash of the SPIR-V, the entry and the constants: stable from one run to the next.
     uint64_t hash = 0;
     /// The hash of the SPIR-V alone (Pipelines::Hash).
@@ -35,6 +38,8 @@ struct Program {
     uint32_t integerInputs[2] = {};
     /// Where a program of the player's files has the number of its record from. It says nothing of our own.
     ModernPrograms::RecordNumber recordNumber = ModernPrograms::RecordNumber::None;
+    /// A pixel program of the player's files: the fields GetFolded may give it.
+    ModernPrograms::OfferedFields offered;
 };
 
 struct VertexAttribute {
@@ -159,6 +164,13 @@ class Pipelines {
      * @return null when the driver refuses the module
      */
     const Program* GetProgram(const uint32_t* spirv, size_t bytes, const char* entry, const uint32_t* constants, uint32_t constantCount);
+    /**
+     * A program with the values of some of its fields: the same module, whose pipelines leave out what these values switch off. The same one for the
+     * same values.
+     *
+     * @param fields  some of those the program offers
+     */
+    const Program* GetFolded(const Program& program, ModernPrograms::OfferedFields fields, const ModernPrograms::FieldValues& values);
 
     /**
      * The pipeline of a description. Asking again for the last one is one comparison.

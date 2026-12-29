@@ -9,6 +9,7 @@
 #include <spirv/unified1/spirv.hpp11>
 #include "engine/graphics/device/CGxDevice.h"
 #include "engine/graphics/device/shader-translator/Interface.h"
+#include "engine/graphics/device/vulkan/FoldCheck.h"
 #include "engine/graphics/device/vulkan/StateTables.h"
 #include "engine/graphics/device/vulkan/WholeFile.h"
 
@@ -226,16 +227,17 @@ uint32_t VertexInputs(const uint32_t* spirv, size_t words, const char* entry, ui
     return inputs;
 }
 
-/// Constant i of a program is word i of its list.
+/// Constant i of a program is word i of its list, unless it says where they are.
 static void Stage(VkPipelineShaderStageCreateInfo& stage, VkSpecializationInfo& specialization, std::vector<VkSpecializationMapEntry>& entries,
                   VkShaderStageFlagBits kind, const Program& program) {
-    const uint32_t count = static_cast<uint32_t>(program.constants.size());
+    entries = program.places;
 
-    for (uint32_t i = 0; i < count; i++) {
+    for (uint32_t i = 0; program.places.empty() && i < program.constants.size(); i++) {
         entries.push_back({ i, i * 4, 4 });
     }
 
-    specialization = { count, entries.data(), count * sizeof(uint32_t), program.constants.data() };
+    const uint32_t count = static_cast<uint32_t>(entries.size());
+    specialization = { count, entries.data(), program.constants.size() * sizeof(uint32_t), program.constants.data() };
     stage = { VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO };
     stage.stage = kind;
     stage.module = program.module;
@@ -369,6 +371,9 @@ void Pipelines::Destroy() {
 
     const VkDevice device = this->m_context->m_device;
     vkDeviceWaitIdle(device);
+#ifdef TOUNDRA_DEBUG_FEATURES
+    FoldCheck::Get().Forget();
+#endif
 
     if (this->m_cache && this->m_created && !this->m_cacheFile.empty()) {
         WriteCache(*this->m_context, this->m_cache, this->m_cacheFile);
@@ -381,7 +386,11 @@ void Pipelines::Destroy() {
     }
 
     for (Program* program : this->m_programs) {
-        vkDestroyShaderModule(device, program->module, nullptr);
+        // One with values of its fields has the module of another.
+        if (program->places.empty()) {
+            vkDestroyShaderModule(device, program->module, nullptr);
+        }
+
         delete program;
     }
 
@@ -458,8 +467,36 @@ const Program* Pipelines::GetProgram(const uint32_t* spirv, size_t bytes, const 
     program->stage = EntryStage(spirv, bytes / 4, entry);
     program->inputs = VertexInputs(spirv, bytes / 4, entry, program->integerInputs);
     program->recordNumber = ModernPrograms::RecordNumberOf({ spirv, bytes / 4 });
+    program->offered = program->stage == VK_SHADER_STAGE_FRAGMENT_BIT ? ModernPrograms::OfferedFieldsOf({ spirv, bytes / 4 }) : ModernPrograms::OfferedFields();
     this->m_programsByHash.emplace(hash, program);
     return program;
+}
+
+const Program* Pipelines::GetFolded(const Program& program, ModernPrograms::OfferedFields fields, const ModernPrograms::FieldValues& values) {
+    const ModernPrograms::GivenFields given = ModernPrograms::GiveFieldValues(fields, values);
+    const uint64_t parts[3] = { program.hash, fields.bits, Hash(given.data.data(), sizeof(given.data)) };
+    const uint64_t hash = Hash(parts, sizeof(parts));
+    const std::lock_guard lock(this->m_programsMutex);
+    const auto found = this->m_programsByHash.find(hash);
+
+    if (found != this->m_programsByHash.end()) {
+        return found->second;
+    }
+
+    Program* const folded = new Program(program);
+    this->m_programs.push_back(folded);
+    folded->id = static_cast<uint32_t>(this->m_programs.size());
+    folded->constants.assign(given.data.begin(), given.data.end());
+    folded->places.clear();
+    folded->hash = hash;
+    folded->offered = {};
+
+    for (const ModernPrograms::GivenConstant& constant : std::span(given.constants).first(given.count)) {
+        folded->places.push_back({ constant.number, constant.byteOffset, constant.bytes });
+    }
+
+    this->m_programsByHash.emplace(hash, folded);
+    return folded;
 }
 
 /// The colour formats the client draws to. The driver is not to be asked about a number that is no format.
