@@ -12,7 +12,7 @@ void EventDestroy();
 void EventDoMessageLoop();
 HEVENTCONTEXT EventGetCurrentContext();
 void EventInitialize(uint32_t threadCount, int32_t netServer);
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
 bool EventIsContextInteractive();
 #endif
 void EventInitiateShutdown();

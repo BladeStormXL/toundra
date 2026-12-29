@@ -310,7 +310,7 @@ BlitFormat GxGetBlitFormat(EGxTexFormat format) {
 }
 
 void CGxDevice::XformSetViewport(float minX, float maxX, float minY, float maxY, float minZ, float maxZ) {
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
     // Assertion builds only (12213, inlined into GxXformSetViewport).
     CMath::checkfloats(&minX, 1, "CGxDevice::XformSetViewport: minX", -9.9999996e24f, 9.9999996e24f);
     CMath::checkfloats(&maxX, 1, "CGxDevice::XformSetViewport: maxX", -9.9999996e24f, 9.9999996e24f);

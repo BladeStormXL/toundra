@@ -9,7 +9,7 @@
 #include <string>
 #include <typeinfo>
 #include <vector>
-#include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/core/files/SFile2-Core.h"
 #include "engine/models/M2Model.h"
 #include "engine/ui/widgets/CSimpleModel.h"
 #include "game/entities/appearance/CharacterOutfit.h"

@@ -47,7 +47,7 @@ class Swapchain {
      * @param isPlanned  nothing else held it back beyond what NextStart said: whether it reaches its refresh tells how good the plan is
      */
     void BeginFrame(int64_t now, bool follows, bool isPlanned);
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     /// For a measure: every frame is followed, whatever BeginFrame says.
     void FollowAll() { this->m_followsAll = true; }
     std::vector<PresentTimes::Frame> TakeTimes() { return this->m_times ? this->m_times->Take() : std::vector<PresentTimes::Frame>(); }
@@ -91,7 +91,7 @@ class Swapchain {
     /// The frame under way: see BeginFrame. Its aim is that of the last NextStart.
     PresentTimes::Frame m_frame;
     bool m_follows = false;
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     bool m_followsAll = false;
     /// The number of the last picture each image showed.
     std::vector<uint64_t> m_numbers;

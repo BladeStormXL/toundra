@@ -1,6 +1,6 @@
 #include "engine/graphics/screen/Perf.h"
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
 
 #include <cstdint>
 #include "engine/graphics/device/CGxDevice.h"

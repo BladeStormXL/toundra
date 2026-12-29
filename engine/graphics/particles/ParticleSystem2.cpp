@@ -123,7 +123,7 @@ static float PartTrackKeys(std::span<const ModelFixed16> keyTimes, float t, uint
     prevKey = PartTrackSearch(keyTimes, t);
     nextKey = prevKey + 1;
     STORM_ASSERT_INT(nextKey < keyTimes.size(), nextKey);
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
     int32_t interpTime = keyTimes[nextKey].value - keyTimes[prevKey].value;
     STORM_ASSERT_FLOAT(interpTime > 0, interpTime * 0.000030518509f);
 #endif

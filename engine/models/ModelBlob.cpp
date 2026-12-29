@@ -1,7 +1,7 @@
 #include <cstddef>
 #include <cstdint>
 #include "engine/models/ModelBlob.h"
-#include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/core/files/SFile2-Core.h"
 #include "engine/storm/storm.h"
 
 namespace {

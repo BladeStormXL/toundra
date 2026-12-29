@@ -6,7 +6,7 @@
 #include <vector>
 #include "engine/base/HookPoint.h"
 #include "engine/base/Jobs.h"
-#include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/core/files/SFile2-Core.h"
 #include "engine/graphics/device/CGxDevice.h"
 #include "engine/math/cmath.h"
 #include "engine/models/DetailLevels.h"

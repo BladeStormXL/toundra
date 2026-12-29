@@ -9,7 +9,7 @@
 #include <map>
 #include <set>
 #include <span>
-#include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/core/files/SFile2-Core.h"
 #include "engine/formats/names/FileNames.h"
 #include "engine/formats/tables/StockPlaces.h"
 #include "engine/formats/tables/StockRows.h"

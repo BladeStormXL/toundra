@@ -11,7 +11,7 @@
 #include "game/world/buildings/MapObjGroup.h"
 #include "game/world/map/Types.h"
 #include "game/world/doodads/MapDoodadDef.h"
-#include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/core/files/SFile2-Core.h"
 #include "engine/models/M2Model.h"
 #include "game/world/map/MapLoad.h"
 #include "engine/graphics/particles/ParticleSystem2.h"
@@ -36,7 +36,7 @@
 #include <cstdlib>
 #include <algorithm>
 #include <cmath>
-#include "engine/blizzard-core/streaming/Streaming.h"
+#include "engine/core/streaming/Streaming.h"
 #include "engine/base/RCString.h"
 #include "engine/console/ConsoleCommand.h"
 #include "engine/console/ConsoleVar.h"
@@ -104,7 +104,7 @@
 #include <malloc.h>
 #include <cstdio>
 #include "engine/console/IConsole.h"
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
 #include "game/app/DebugFeatures.h"
 #endif
 #include <cstring>
@@ -115,7 +115,7 @@
 #include "game/world/queries/PolyClipper.h"
 #include "engine/memory/CDataAllocator.h"
 #include "engine/base/ObjectAlloc.h"
-#include "engine/blizzard-core/mpq/SFile.h"
+#include "engine/core/mpq/SFile.h"
 #include "engine/graphics/device/gpu-resources/CGxBuf.h"
 #include "engine/graphics/device/CGxLight.h"
 #include "engine/graphics/device/gpu-resources/CGxTex.h"
@@ -155,7 +155,7 @@ void CMapObjDef::CullMapObjDefGroupFromExterior(CMapObjDefGroup* mapObjDefGroup,
     uint32_t groupFlags = this->mapObj->GetGroupFlags(mapObjDefGroup->groupNum);
 
     if (!CWorldScene::FrustumCull(&mapObjDefGroup->aaBox) && (skipOcclusion || !CWorldOcclusion::QueryBuffer(&mapObjDefGroup->aaBox, CWorldOcclusion::QUERY_FLAG_UNKNOWN_1))) {
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
         // Debug features: with portal culling off (CWorld::NoPortalCulling) each group draws on its own, not
         // through its portals, an interior one with the interior fog as RenderThruPortals gives it.
         if (CWorld::NoPortalCulling()) {

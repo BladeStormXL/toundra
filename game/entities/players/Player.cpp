@@ -1061,7 +1061,7 @@ uint32_t PlayerFields::DescriptorToMirrorOffset(uint32_t offset, uint32_t size, 
 }
 
 uint32_t PlayerFields::GetSavedIndexFromDataIndex(uint32_t index, uint32_t count, int32_t local) {
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
     // Assertion builds only: the playermirror.h checks, see MirrorCheck.h. 12213 checks the local list the same way.
     const uint32_t base = (sizeof(CGObjectData) + sizeof(CGUnitData)) / sizeof(uint32_t);
     const CGFieldDescriptor* names = &s_playerDescriptors[base];
@@ -1070,7 +1070,7 @@ uint32_t PlayerFields::GetSavedIndexFromDataIndex(uint32_t index, uint32_t count
 
     for (uint32_t i = 0; i < ARRSIZE(PlayerFields::s_savedFields); i++) {
         if (PlayerFields::s_savedFields[i] == index) {
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
             MirrorCheckSavedRange(PlayerFields::s_savedFields, ARRSIZE(PlayerFields::s_savedFields), i, index, count, "playermirror.h", names, numNames, __FILE__, __LINE__);
 #endif
             return i;
@@ -1080,7 +1080,7 @@ uint32_t PlayerFields::GetSavedIndexFromDataIndex(uint32_t index, uint32_t count
     if (local) {
         for (uint32_t i = 0; i < ARRSIZE(PlayerFields::s_savedLocalFields); i++) {
             if (PlayerFields::s_savedLocalFields[i] == index) {
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
                 MirrorCheckSavedRange(PlayerFields::s_savedLocalFields, ARRSIZE(PlayerFields::s_savedLocalFields), i, index, count, "playermirror.h", names, numNames, __FILE__, __LINE__);
 #endif
                 return i + ARRSIZE(PlayerFields::s_savedFields);
@@ -1088,7 +1088,7 @@ uint32_t PlayerFields::GetSavedIndexFromDataIndex(uint32_t index, uint32_t count
         }
     }
 
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
     MirrorReportUnmarked("playermirror.h", names, numNames, index, __FILE__, __LINE__);
 #endif
     (void)count;

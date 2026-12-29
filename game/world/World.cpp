@@ -9,8 +9,8 @@
 #include <new>
 #include <algorithm>
 #include <cmath>
-#include "engine/blizzard-core/files/SFile2-Core.h"
-#include "engine/blizzard-core/streaming/Streaming.h"
+#include "engine/core/files/SFile2-Core.h"
+#include "engine/core/streaming/Streaming.h"
 #include "engine/base/Handle.h"
 #include "engine/base/RCString.h"
 #include "engine/console/ConsoleCommand.h"
@@ -111,7 +111,7 @@
 #include "game/world/map/CMap.h"
 #include "game/entities/units/Types.h"
 #include "game/world/lighting/WorldLightingConstants.h"
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
 #include "game/app/DebugFeatures.h"
 #endif
 #include <cstring>
@@ -233,7 +233,7 @@ uint32_t CWorld::enables;
 
 uint32_t CWorld::enables2;
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
 // Port: see World.h.
 uint32_t CWorld::debugEnables;
 
@@ -1680,7 +1680,7 @@ void CWorld::Initialize() {
     ConsoleCommandRegister("showSimpleDoodads", CWorld::ConsoleCommand_ShowSimpleDoodads, CATEGORY_GRAPHICS, nullptr);
     ConsoleCommandRegister("detailDoodadAlpha", CWorld::ConsoleCommand_DetailDoodadAlpha, CATEGORY_GRAPHICS, nullptr);
     ConsoleCommandRegister("characterAmbient", CWorld::ConsoleCommand_CharacterAmbient, CATEGORY_GRAPHICS, nullptr);
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     CWorld::DebugRegisterConsoleCommands();
 #endif
 
@@ -1769,7 +1769,7 @@ bool World::GetFacets(CAaBox* queryBox, CAaBox* box, FacetData* facets, uint32_t
 
 
 
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
 // AssertEmpty (inferred).
 void CSortTable::AssertEmpty() {
     for (uint32_t i = 0; i < ARRSIZE(visRenderChunkList); i++) {
@@ -1867,7 +1867,7 @@ int32_t World::QueryObjectVisible(CMapEntity* entity) {
     }
 
     STORM_ASSERT(entity->GetType() & CMapBaseObj::Type_Entity);
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     EntityFrameTraceTripwire("World::QueryObjectVisible");
 #endif
     return entity->culled == CMapStaticEntity::CULL_VISIBLE;
@@ -1951,7 +1951,7 @@ void World::AppendFacet(const C3Vector& a, const C3Vector& b, const C3Vector& c,
 
     facet->plane.d = -(facet->vertices[0].z * facet->plane.n.z + facet->vertices[0].y * facet->plane.n.y + facet->vertices[0].x * facet->plane.n.x);
 
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
     // Assertion builds only. 12213 builds the facets in two loops and checks each (World.cpp:2726 on d alone,
     // :2780 on n.x and d); the one function here takes the second form.
     if (!CMath::finite_(facet->plane.n.x) || !CMath::finite_(facet->plane.d)) {

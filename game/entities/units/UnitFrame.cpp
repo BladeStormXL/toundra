@@ -369,7 +369,7 @@ void UnitBase::PreAnimate(CGObject_C& object, CGWorldFrame* worldFrame) {
 
     ObjectBase::PreAnimate(object, worldFrame);
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     // Debug feature: DebugTargetPath, after the circle of the target.
     Units::DebugPathingPreAnimate(unit);
 #endif

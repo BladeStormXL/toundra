@@ -1,7 +1,7 @@
 #include "game/ui/login/SurveyDownloadGlue.h"
 #include <cstdint>
 #include <cstring>
-#include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/core/files/SFile2-Core.h"
 #include "engine/ui/script/FrameScript.h"
 #include "engine/graphics/device/CGxDevice.h"
 #include "engine/platform/OsFile.h"

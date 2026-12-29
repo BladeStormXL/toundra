@@ -5,8 +5,8 @@
 #include <thread>
 #include <vector>
 #include <windows.h>
-#include "engine/blizzard-core/files/SFile2-Core.h"
-#include "engine/blizzard-core/files/StorageFiles.h"
+#include "engine/core/files/SFile2-Core.h"
+#include "engine/core/files/StorageFiles.h"
 #include "engine/casc/Storage.h"
 #include "game/ecs/Ecs.h"
 #include "game/extensions/Common.h"

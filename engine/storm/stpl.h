@@ -115,7 +115,7 @@ class TSFixedArray {
         STORM_ASSERT(this->m_alloc >= this->m_count);
         return this->m_alloc - this->m_count;
     }
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
     virtual const char* MemFileName();
     virtual int32_t MemLineNo();
 #else

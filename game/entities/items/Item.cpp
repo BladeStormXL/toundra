@@ -34,7 +34,7 @@ static constexpr auto s_savedFields = [] {
 static_assert(s_savedFields.back() == CGItemData::FIELD_ID::ITEM_FIELD_MAXDURABILITY, "NUM_SAVED_FIELDS is the sum of the runs");
 
 uint32_t ItemFields::GetSavedIndexFromDataIndex(uint32_t index, [[maybe_unused]] uint32_t count) {
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
     // Assertion builds only: the itemmirror.h checks, see MirrorCheck.h.
     const CGFieldDescriptor* names = &s_itemDescriptors[sizeof(CGObjectData) / sizeof(uint32_t)];
     const uint32_t numNames = ARRSIZE(s_itemDescriptors) - sizeof(CGObjectData) / sizeof(uint32_t);
@@ -42,14 +42,14 @@ uint32_t ItemFields::GetSavedIndexFromDataIndex(uint32_t index, [[maybe_unused]]
 
     for (uint32_t i = 0; i < s_savedFields.size(); i++) {
         if (s_savedFields[i] == index) {
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
             MirrorCheckSavedRange(s_savedFields.data(), NUM_SAVED_FIELDS, i, index, count, "itemmirror.h", names, numNames, __FILE__, __LINE__);
 #endif
             return i;
         }
     }
 
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
     MirrorReportUnmarked("itemmirror.h", names, numNames, index, __FILE__, __LINE__);
 #endif
     return CGItemData::NUM_FIELDS;

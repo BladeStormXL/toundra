@@ -8,7 +8,7 @@
 #include <memory>
 #include <span>
 #include <string>
-#include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/core/files/SFile2-Core.h"
 #include "engine/base/HookPoint.h"
 #include "engine/console/IConsole.h"
 #include "engine/services/AsyncFile.h"

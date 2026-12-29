@@ -1,26 +1,26 @@
 #include <cstdint>
 #include <windows.h>
-#include "engine/blizzard-core/files/File.h"
-#include "engine/blizzard-core/text/Path.h"
-#include "engine/blizzard-core/text/String.h"
+#include "engine/core/files/File.h"
+#include "engine/core/text/Path.h"
+#include "engine/core/text/String.h"
 #include "engine/platform/OsFile.h"
 
 bool OsCloseFile(HOSFILE file) {
-    return Blizzard::File::Close(reinterpret_cast<Blizzard::File::StreamRecord*>(file));
+    return Toundra::File::Close(reinterpret_cast<Toundra::File::StreamRecord*>(file));
 }
 
 int32_t OsFileExists(const char* fileName) {
-    return Blizzard::File::IsFile(fileName);
+    return Toundra::File::IsFile(fileName);
 }
 
 int32_t OsDirectoryExists(const char* pathName) {
-    return Blizzard::File::IsDirectory(pathName);
+    return Toundra::File::IsDirectory(pathName);
 }
 
 int32_t OsReadFile(HOSFILE file, void* buffer, uint32_t bytesToRead, uint32_t* bytesRead) {
     if (buffer && bytesRead) {
         *bytesRead = bytesToRead;
-        return Blizzard::File::Read(reinterpret_cast<Blizzard::File::StreamRecord*>(file), buffer, reinterpret_cast<int32_t*>(bytesRead));
+        return Toundra::File::Read(reinterpret_cast<Toundra::File::StreamRecord*>(file), buffer, reinterpret_cast<int32_t*>(bytesRead));
     }
 
     SetLastError(ERROR_INVALID_PARAMETER);
@@ -30,7 +30,7 @@ int32_t OsReadFile(HOSFILE file, void* buffer, uint32_t bytesToRead, uint32_t* b
 int32_t OsWriteFile(HOSFILE file, const void* buffer, uint32_t bytesToWrite, uint32_t* bytesWritten) {
     if (buffer && bytesWritten) {
         *bytesWritten = bytesToWrite;
-        return Blizzard::File::Write(reinterpret_cast<Blizzard::File::StreamRecord*>(file), buffer, reinterpret_cast<int32_t*>(bytesWritten));
+        return Toundra::File::Write(reinterpret_cast<Toundra::File::StreamRecord*>(file), buffer, reinterpret_cast<int32_t*>(bytesWritten));
     }
 
     SetLastError(ERROR_INVALID_PARAMETER);
@@ -38,7 +38,7 @@ int32_t OsWriteFile(HOSFILE file, const void* buffer, uint32_t bytesToWrite, uin
 }
 
 uint64_t OsGetFileSize(HOSFILE file) {
-    Blizzard::File::FileInfo* info = Blizzard::File::GetFileInfo(reinterpret_cast<Blizzard::File::StreamRecord*>(file));
+    Toundra::File::FileInfo* info = Toundra::File::GetFileInfo(reinterpret_cast<Toundra::File::StreamRecord*>(file));
     return info ? info->m_size : 0xFFFFFFFF;
 }
 
@@ -48,8 +48,8 @@ uint32_t OsGetFileAttributes(const char* fileName) {
         return 0;
     }
 
-    Blizzard::File::FileInfo info;
-    if (!Blizzard::File::GetFileInfo(fileName, &info)) {
+    Toundra::File::FileInfo info;
+    if (!Toundra::File::GetFileInfo(fileName, &info)) {
         return 0xFFFFFFFF;
     }
 
@@ -62,12 +62,12 @@ int32_t OsSetFileAttributes(const char* fileName, uint32_t attributes) {
         return 0;
     }
 
-    return Blizzard::File::SetAttributes(fileName, attributes);
+    return Toundra::File::SetAttributes(fileName, attributes);
 }
 
 int32_t OsMoveFile(const char* existingFileName, const char* newFileName) {
     if (existingFileName && newFileName) {
-        return Blizzard::File::Move(existingFileName, newFileName);
+        return Toundra::File::Move(existingFileName, newFileName);
     }
 
     SetLastError(ERROR_INVALID_PARAMETER);
@@ -76,7 +76,7 @@ int32_t OsMoveFile(const char* existingFileName, const char* newFileName) {
 
 int32_t OsCopyFile(const char* existingFileName, const char* newFileName, int32_t failIfExists) {
     if (existingFileName && newFileName) {
-        return Blizzard::File::Copy(existingFileName, newFileName, failIfExists == 0);
+        return Toundra::File::Copy(existingFileName, newFileName, failIfExists == 0);
     }
 
     SetLastError(ERROR_INVALID_PARAMETER);
@@ -89,7 +89,7 @@ int32_t OsDeleteFile(const char* fileName) {
         return 0;
     }
 
-    return Blizzard::File::Delete(fileName);
+    return Toundra::File::Delete(fileName);
 }
 
 int32_t OsCreateDirectory(const char* pathName, int32_t recursive) {
@@ -98,7 +98,7 @@ int32_t OsCreateDirectory(const char* pathName, int32_t recursive) {
         return 0;
     }
 
-    return Blizzard::File::CreateDirectory(pathName, recursive != 0);
+    return Toundra::File::CreateDirectory(pathName, recursive != 0);
 }
 
 int32_t OsRemoveDirectory(const char* pathName) {
@@ -107,7 +107,7 @@ int32_t OsRemoveDirectory(const char* pathName) {
         return 0;
     }
 
-    return Blizzard::File::RemoveDirectory(pathName);
+    return Toundra::File::RemoveDirectory(pathName);
 }
 
 int32_t OsRemoveDirectoryRecurse(const char* pathName, uint32_t flags) {
@@ -116,12 +116,12 @@ int32_t OsRemoveDirectoryRecurse(const char* pathName, uint32_t flags) {
         return 0;
     }
 
-    return Blizzard::File::RemoveDirectoryAndContents(pathName, (flags & 0x1) != 0);
+    return Toundra::File::RemoveDirectoryAndContents(pathName, (flags & 0x1) != 0);
 }
 
 bool OsSetCurrentDirectory(const char* path) {
     if (path) {
-        return Blizzard::File::SetWorkingDirectory(path) != 0;
+        return Toundra::File::SetWorkingDirectory(path) != 0;
     }
 
     SetLastError(ERROR_INVALID_PARAMETER);
@@ -135,43 +135,43 @@ int32_t OsGetCurrentDirectory(uint32_t bufferSize, char* buffer) {
         return 0;
     }
 
-    return Blizzard::File::GetWorkingDirectory(buffer, bufferSize);
+    return Toundra::File::GetWorkingDirectory(buffer, bufferSize);
 }
 
-bool OsFileList_Internal::Callback(const Blizzard::File::ProcessDirParms& parms) {
+bool OsFileList_Internal::Callback(const Toundra::File::ProcessDirParms& parms) {
     OS_FILE_DATA data;
-    Blizzard::String::Copy(data.fileName, parms.m_filename, sizeof(data.fileName));
+    Toundra::String::Copy(data.fileName, parms.m_filename, sizeof(data.fileName));
 
     char path[260];
-    Blizzard::String::JoinPath(path, sizeof(path), parms.m_pathRoot, parms.m_filename);
+    Toundra::String::JoinPath(path, sizeof(path), parms.m_pathRoot, parms.m_filename);
 
     OsFileList_Internal* list = static_cast<OsFileList_Internal*>(parms.m_cookie);
 
-    if (!Blizzard::File::SimpleGlob(parms.m_filename, list->m_pattern)) {
+    if (!Toundra::File::SimpleGlob(parms.m_filename, list->m_pattern)) {
         return true;
     }
 
-    Blizzard::File::FileInfo info;
-    if (!Blizzard::File::GetFileInfo(path, &info)) {
+    Toundra::File::FileInfo info;
+    if (!Toundra::File::GetFileInfo(path, &info)) {
         return true;
     }
 
     data.size = static_cast<uint32_t>(info.m_size);
     data.flags = 0;
 
-    if (info.m_attributes & Blizzard::File::ATTRIBUTE_DIRECTORY) {
+    if (info.m_attributes & Toundra::File::ATTRIBUTE_DIRECTORY) {
         data.flags = FILE_ATTRIBUTE_DIRECTORY;
     }
 
-    if (info.m_attributes & Blizzard::File::ATTRIBUTE_READONLY) {
+    if (info.m_attributes & Toundra::File::ATTRIBUTE_READONLY) {
         data.flags |= FILE_ATTRIBUTE_READONLY;
     }
 
-    if (info.m_attributes & Blizzard::File::ATTRIBUTE_HIDDEN) {
+    if (info.m_attributes & Toundra::File::ATTRIBUTE_HIDDEN) {
         data.flags |= FILE_ATTRIBUTE_HIDDEN;
     }
 
-    if (!list->m_includeHidden && (info.m_attributes & Blizzard::File::ATTRIBUTE_HIDDEN)) {
+    if (!list->m_includeHidden && (info.m_attributes & Toundra::File::ATTRIBUTE_HIDDEN)) {
         return true;
     }
 
@@ -226,7 +226,7 @@ char* OsFileGetDownloadFolder() {
     static char s_downloadfolder[260];
 
     if (!s_downloadfolder[0]) {
-        Blizzard::File::GetWorkingDirectory(s_downloadfolder, sizeof(s_downloadfolder));
+        Toundra::File::GetWorkingDirectory(s_downloadfolder, sizeof(s_downloadfolder));
     }
 
     return s_downloadfolder;
@@ -237,8 +237,8 @@ HOSFILE OsCreateFile(const char* fileName, uint32_t desiredAccess, uint32_t shar
         return reinterpret_cast<HOSFILE>(INVALID_HANDLE_VALUE);
     }
 
-    Blizzard::File::StreamRecord* file;
-    if (!Blizzard::File::Open(fileName, GetFileMode(desiredAccess, shareMode, createDisposition), file)) {
+    Toundra::File::StreamRecord* file;
+    if (!Toundra::File::Open(fileName, GetFileMode(desiredAccess, shareMode, createDisposition), file)) {
         return reinterpret_cast<HOSFILE>(INVALID_HANDLE_VALUE);
     }
 
@@ -251,15 +251,15 @@ HOSFILE OsCreateFile(const char* fileName, uint32_t desiredAccess, uint32_t shar
 
 int32_t OsFileList(const char* dir, const char* pattern, OsFileListCallback callback, void* param, int32_t includeHidden) {
     char relative[260];
-    Blizzard::String::Copy(relative, dir, sizeof(relative));
+    Toundra::String::Copy(relative, dir, sizeof(relative));
 
-    char* separator = Blizzard::String::FindPathSeparatorReverse(relative, 0x7FFFFFFF);
+    char* separator = Toundra::String::FindPathSeparatorReverse(relative, 0x7FFFFFFF);
     if (separator) {
         *separator = '\0';
     }
 
     char path[260];
-    if (!Blizzard::File::MakeAbsolutePath(relative, path, sizeof(path), false)) {
+    if (!Toundra::File::MakeAbsolutePath(relative, path, sizeof(path), false)) {
         return 0;
     }
 
@@ -269,5 +269,5 @@ int32_t OsFileList(const char* dir, const char* pattern, OsFileListCallback call
     list.m_includeHidden = includeHidden;
     list.m_pattern = pattern;
 
-    return Blizzard::File::ProcessDirFast(path, &list, OsFileList_Internal::Callback, false);
+    return Toundra::File::ProcessDirFast(path, &list, OsFileList_Internal::Callback, false);
 }

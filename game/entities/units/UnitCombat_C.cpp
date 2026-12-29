@@ -59,7 +59,7 @@
 #include "game/world/time/FrameTime.h"
 #include "game/network/client-services/ClientServices.h"
 
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
 static constexpr int32_t MONSTERSIZECLASS_SMALL = 0;
 static constexpr int32_t NUM_MONSTERSIZECLASSES = 5;
 #endif

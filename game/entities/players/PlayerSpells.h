@@ -75,7 +75,7 @@ struct InitialSpellStruct {
 /** The spells of a player: learned and forgotten, cast time and rank, glyphs, runes, what the action bar holds. */
 namespace Players {
     inline float GetRuneRegen(Player player, int32_t i) {
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
         constexpr int32_t NUM_RUNE_TYPES = CGPlayerLocalData::NUM_RUNE_TYPES;
         STORM_ASSERT(i >= 0 && i < NUM_RUNE_TYPES);
 #endif

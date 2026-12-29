@@ -79,7 +79,7 @@ bool Frames::Create(Context& context) {
     for (Slot& slot : this->m_slots) {
         slot.pool = isMade ? CreatePool(context, context.m_queueFamily) : VK_NULL_HANDLE;
         isMade = isMade && AllocateCommands(context, slot.pool, { &slot.uploads, 1 }, "Uploads") && AllocateCommands(context, slot.pool, std::span(slot.draws).first(1), "Draws");
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
         if (isMade) {
             this->CreateTimes(slot);
         }
@@ -145,7 +145,7 @@ void Frames::Destroy() {
             context.DestroyBuffer(block);
         }
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
         vkDestroyQueryPool(context.m_device, slot.times, nullptr);
 #endif
 
@@ -168,7 +168,7 @@ VkCommandBuffer Frames::Commands() {
 
     if (!slot.drawsOpen) {
         slot.drawsOpen = Begin(draws);
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
         if (!slot.part) {
             slot.drawsTimed = slot.times && slot.drawsOpen;
 
@@ -223,7 +223,7 @@ VkCommandBuffer Frames::Uploads() {
 
     if (!slot.uploadsOpen) {
         slot.uploadsOpen = Begin(slot.uploads);
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
         slot.uploadsTimed = slot.times && slot.uploadsOpen;
 
         if (slot.uploadsTimed) {
@@ -433,7 +433,7 @@ static void EndUploads(VkCommandBuffer commands, bool meshShader) {
  * the first ones: the game gives up when it loses too many in a row.
  */
 static bool InjectedLoss(uint64_t submission) {
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     static uint64_t s_lossAt;
     static uint64_t s_left = [] {
         char value[32] = {};
@@ -454,7 +454,7 @@ static bool InjectedLoss(uint64_t submission) {
 #endif
 }
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
 void Frames::CreateTimes(Slot& slot) {
     const VkPhysicalDeviceLimits& limits = this->m_context->m_properties.limits;
     VkQueryPoolCreateInfo info = { VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO };
@@ -566,7 +566,7 @@ uint64_t Frames::Submit(VkSemaphore wait, VkSemaphore signal) {
 
     if (slot.drawsOpen) {
         const VkCommandBuffer draws = slot.draws[slot.part];
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
         if (slot.drawsTimed) {
             vkCmdWriteTimestamp2(draws, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, slot.times, 2);
         }
@@ -627,7 +627,7 @@ uint64_t Frames::Submit(VkSemaphore wait, VkSemaphore signal) {
     const uint64_t before = isEarlier ? OsGetTimeNs() : 0;
     this->Wait(next.submission);
     this->m_waited += isEarlier ? static_cast<int64_t>(OsGetTimeNs() - before) : 0;
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     this->ReadTimes(next);
 #endif
     this->Done(submission);

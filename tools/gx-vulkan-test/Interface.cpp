@@ -664,7 +664,7 @@ void CheckInterface(Test& test, const char* folder) {
         return;
     }
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     test.context.m_refuses = [](const char* name) { return name && !strcmp(name, "Interface records"); };
     const VkCommandBuffer commands = shapes.Begin();
     const bool isRefused = !shapes.Draw(shapes.Cases()[0], 0);

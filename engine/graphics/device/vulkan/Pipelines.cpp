@@ -419,7 +419,7 @@ const Program* Pipelines::GetProgram(const uint32_t* spirv, size_t bytes, const 
     info.codeSize = bytes;
     info.pCode = spirv;
     VkShaderModule module = VK_NULL_HANDLE;
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     // Debug feature: WOW_VK_SALT writes its number in the word of the generator, which changes nothing a program does. The driver then
     // knows none of the programs, as at the first start on a computer.
     std::vector<uint32_t> salted;
@@ -750,7 +750,7 @@ GraphicsInfo::GraphicsInfo(const PipelineDesc& desc, const Features& features, V
  * their names, "whole" and "parts".
  */
 static bool IsWithoutMemory([[maybe_unused]] const char* kind) {
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     const char* value = getenv("WOW_VK_NO_MEMORY");
     return value && strstr(value, kind);
 #else

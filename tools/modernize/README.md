@@ -49,7 +49,7 @@ the units are read again for the other. The step stops, with nothing applied, wh
 
 clang-tidy sees the code of one configuration, so the fixes depend on the options of the build folder. The pass uses
 the default options, as above; use them on a branch too, and the same version of clang-tidy. A folder built with
-`-DWOWDECOMP_ASSERTIONS=ON` adds fixes inside assertions (`NULL` to `nullptr`), which change the text that an
+`-DTOUNDRA_ASSERTIONS=ON` adds fixes inside assertions (`NULL` to `nullptr`), which change the text that an
 assertion prints: that is a change of its own, not a part of the pass.
 
 Before its first step the command checks its options, the programs it needs and the build folders, and it refuses a

@@ -1,6 +1,6 @@
 # ScriptedWorld64: the client itself, with a scripted server in place of its connection. It enters a world, receives
 # made-up packets through its real handlers, leaves, and gives a verdict, with no server and no person. Off by default
-# (WOWDECOMP_SCRIPTED_WORLD); no source file of the client knows it.
+# (TOUNDRA_SCRIPTED_WORLD); no source file of the client knows it.
 file(GLOB PRIVATE_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp")
 
 # Scene files kept in another folder: -DSCRIPTED_WORLD_EXTRA_SCENES=<file.cpp>[;<file.cpp>...]. Each one enters its scenes
@@ -85,4 +85,4 @@ target_include_directories(ScriptedWorld PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/inc
 add_dependencies(ScriptedWorld HiddenRun)
 
 # What an extension can hook by name (cmake/Hooks.cmake). The functions this program wraps lose their place: said, not refused.
-wowdecomp_hooks_list(ScriptedWorld LENIENT)
+toundra_hooks_list(ScriptedWorld LENIENT)

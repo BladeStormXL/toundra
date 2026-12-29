@@ -17,7 +17,7 @@
 #include <type_traits>
 #include <unordered_set>
 #include <vector>
-#include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/core/files/SFile2-Core.h"
 #include "engine/formats/layouts/ModelChunks.h"
 #include "engine/formats/names/FileNames.h"
 #include "engine/models/data/ModelRead.h"

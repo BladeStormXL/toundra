@@ -570,7 +570,7 @@ void FileRibbons::Draw(VkCommandBuffer commands, uint32_t draw) {
         vkCmdPushConstants(commands, this->m_bindless->RecordsLayout(), Bindless::PUSH_STAGES, Modern::RECORD_NUMBER_PUSH_OFFSET, sizeof(record), &record);
         vkCmdDraw(commands, vertices, 1, firstVertex, 0);
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
         GxPerfAdd(GxPerf_Batches, 1);
         GxPerfAdd(GxPerf_Primitives, vertices - 2);
 #endif

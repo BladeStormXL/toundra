@@ -1,8 +1,8 @@
 #include "game/app/ClientCommands.h"
 #include <cstdint>
 #include <cstdio>
-#include "engine/blizzard-core/files/SFile2-Core.h"
-#include "engine/blizzard-core/streaming/Streaming.h"
+#include "engine/core/files/SFile2-Core.h"
+#include "engine/core/streaming/Streaming.h"
 #include "engine/console/ConsoleCommand.h"
 #include "engine/console/IConsole.h"
 #include "engine/console/Types.h"
@@ -64,7 +64,7 @@ void GameClientCommands::Uninstall() {
     ConsoleCommandUnregister("showplayer");
     ConsoleCommandUnregister("togglehelm");
     ConsoleCommandUnregister("togglecloak");
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     GameClientCommandsDebugUninstall();
 #endif
 }
@@ -308,7 +308,7 @@ void GameClientCommands::Install() {
     ConsoleCommandRegister("showplayer", CCommand_TogglePlayer, CATEGORY_GRAPHICS, nullptr);
     ConsoleCommandRegister("togglehelm", CCommand_ToggleHelm, CATEGORY_GAME, nullptr);
     ConsoleCommandRegister("togglecloak", CCommand_ToggleCloak, CATEGORY_GAME, nullptr);
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     GameClientCommandsDebugInstall();
 #endif
 }

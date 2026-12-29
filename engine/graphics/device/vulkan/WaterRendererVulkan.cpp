@@ -667,7 +667,7 @@ void WaterRendererVulkan::Draw() {
         vkCmdDrawIndexed(commands, drawn.indexCount, 1, drawn.firstIndex, drawn.firstVertex, 0);
         bound = drawn;
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
         GxPerfAdd(GxPerf_Batches, 1);
         GxPerfAdd(GxPerf_Primitives, drawn.indexCount / 3);
 #endif

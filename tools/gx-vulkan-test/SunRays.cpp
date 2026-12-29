@@ -476,7 +476,7 @@ void CheckMemory(Test& test, Sun& sun) {
     sun.Set({ 0 }, Choose({ 0 }, sun.m_values));
     Expect(!sun.Draw({}) && sun.IsPlain() && !sun.m_pass.Bytes(), "nor has the setting at 0");
     sun.Set({}, Choose({}, sun.m_values));
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     test.context.m_refuses = [](const char* name) { return name && !strcmp(name, "Sun rays"); };
     Expect(!sun.Draw({}) && sun.IsPlain() && !sun.m_pass.Bytes() && sun.m_pass.Find({}, sun.m_picture.targets) == SunRaysPass::State::Loading, "a card that refuses the pictures has no rays, and the caller is told");
     test.context.m_refuses = nullptr;
@@ -484,7 +484,7 @@ void CheckMemory(Test& test, Sun& sun) {
 #endif
 }
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
 /// For rays that were never drawn: the records are made once.
 void CheckRecordsRefused(Test& test, Sun& sun) {
     sun.Set({}, Choose({}, sun.m_values));
@@ -517,7 +517,7 @@ void CheckSunRays(Test& test, const char* folder) {
     Expect(isMade, "the small programs of the rays are compiled");
 
     if (isMade) {
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
         {
             Sun sun(test, files);
             CheckRecordsRefused(test, sun);

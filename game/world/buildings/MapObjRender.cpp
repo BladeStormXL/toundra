@@ -15,7 +15,7 @@
 #include "engine/memory/CDataAllocator.h"
 #include "engine/base/Handle.h"
 #include "engine/base/ObjectAlloc.h"
-#include "engine/blizzard-core/mpq/SFile.h"
+#include "engine/core/mpq/SFile.h"
 #include "engine/graphics/device/gpu-resources/CGxBuf.h"
 #include "engine/graphics/device/CGxDevice.h"
 #include "engine/graphics/device/CGxLight.h"
@@ -1870,7 +1870,7 @@ void CMapObj::RenderGroup(int32_t groupIndex, uint32_t level, C44Matrix& matrix,
 
     uint32_t index = 0;
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     // Debug feature: the face renderers showMapObjBSP selects (RenderGroupCollisionFaces and the others, unused in the
     // release build) draw from the group's own lists without marking it drawn; the group's vertex and index buffers
     // would then be freed by CMapObj::PrepareUpdate after 5 seconds. The normal renderers set this too.
@@ -1895,7 +1895,7 @@ void CMapObj::RenderGroup(int32_t groupIndex, uint32_t level, C44Matrix& matrix,
     }
 
     if (CWorld::enables & Enables::Enable_Portals) {
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
         // Debug feature: drawn at the end of the frame so later geometry does not paint over the planes.
         this->DebugDeferPortals(whole);
 #else
@@ -2406,7 +2406,7 @@ void CMapObj::PrepareUpdate() {
             break;
     }
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     // Debug feature: the face modes (showMapObjBSP collision, detail, ...). In 3.3.5 the face renderer the switch above
     // chose replaces the group renderer, so the faces it does not select are not drawn at all. The port draws the
     // group normally and the selected faces over it instead (RenderGroupFaceOverlay).

@@ -112,7 +112,7 @@ void GrassRendererVulkan::Draw() {
 
     this->m_device.IDepthBesideClose();
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     GxPerfAdd(GxPerf_Batches, parts);
 #endif
 }

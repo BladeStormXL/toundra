@@ -6,13 +6,13 @@ usage() {
     cat <<'TEXT'
 ./build.sh [--config Release|Debug] [--build <dir>] [--clean] [--zip] [-D<option>=<value>...]
 
-  --config   Release (default): bin/Win/Wow.exe, for players; optimized across files at the link, no terminal, no log while
-             all goes well. -DWOWDECOMP_THIN_LTO=OFF links faster
-             Debug: bin/Win/Wow-debug.exe; a terminal, every log, the developer commands, function names and lines in
+  --config   Release (default): bin/Win/Toundra.exe, for players; optimized across files at the link, no terminal, no log while
+             all goes well. -DTOUNDRA_THIN_LTO=OFF links faster
+             Debug: bin/Win/Toundra-debug.exe; a terminal, every log, the developer commands, function names and lines in
              the crash log
   --build    build directory; default: build/x64, or build/x64-debug
   --clean    empties the build directory first
-  --zip      also packs Wow.exe, its map and XvidDecoder.dll into bin/WarcraftXL-<commit>.zip
+  --zip      also packs Toundra.exe, its map and XvidDecoder.dll into bin/Toundra-<commit>.zip
   -D...      passed to CMake (see the options in README.md)
 
 llvm-mingw: $LLVM_MINGW_ROOT, the PATH, or %LOCALAPPDATA%/Programs/llvm-mingw. Ninja: the PATH, or
@@ -56,13 +56,13 @@ fi
 
 cmake -G Ninja -S "$root" -B "$build" -DCMAKE_BUILD_TYPE="$config" \
     --toolchain "$root/cmake/toolchain/llvm-mingw-x86_64.cmake" ${options[@]+"${options[@]}"}
-cmake --build "$build" --target Wow
+cmake --build "$build" --target Toundra
 
 if [[ $zip -eq 1 ]]; then
     [[ "$config" == Release ]] || { echo "--zip packs the players' build: --config Release" >&2; exit 2; }
     git -C "$root" diff --quiet HEAD || echo "warning: uncommitted changes, the zip does not match its commit" >&2
-    files=(Wow.exe Wow.map XvidDecoder.dll)
-    archive="$root/bin/WarcraftXL-$(git -C "$root" rev-parse --short=7 HEAD).zip"
+    files=(Toundra.exe Toundra.map XvidDecoder.dll)
+    archive="$root/bin/Toundra-$(git -C "$root" rev-parse --short=7 HEAD).zip"
     stage="$(mktemp -d)"
     trap 'rm -rf "$stage"' EXIT
     (cd "$root/bin/Win" && cp "${files[@]}" "$stage/")

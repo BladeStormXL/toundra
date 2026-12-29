@@ -1,7 +1,7 @@
 #include <cstddef>
 #include <cstdint>
 #include "engine/graphics/fonts/GxuFontFace.h"
-#include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/core/files/SFile2-Core.h"
 #include "engine/storm/storm.h"
 
 // 12213 RTTI declares TSHashObject first; CHandleObject is still laid out at 0

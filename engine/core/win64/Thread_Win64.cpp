@@ -1,0 +1,251 @@
+#include <cstdint>
+#include <cstdlib>
+#include <cstring>
+#include <process.h>
+#include <windows.h>
+#include "engine/core/threads/Lock.h"
+#include "engine/core/text/String.h"
+#include "engine/core/threads/Thread.h"
+#include "engine/core/threads/ThreadLocalStorage.h"
+
+bool System_Thread::s_initialized;
+
+Toundra::Lock::Mutex System_Thread::s_mutex;
+
+Toundra::Lock::Mutex System_Thread::s_registryMutex;
+
+Toundra::Thread::TLSSlot System_Thread::s_threadRecordTLS;
+
+Toundra::Thread::TLSSlot System_Thread::s_stackTraceEntryPointTLS;
+
+Toundra::Thread::ThreadRecord* System_Thread::s_mainThread;
+
+std::set<Toundra::Thread::ThreadRecord*, std::less<Toundra::Thread::ThreadRecord*>, Toundra::Memory::AllocSTL_raw<Toundra::Thread::ThreadRecord*>>* System_Thread::s_ThreadRegistry;
+
+int32_t System_Thread::s_DefaultStackSize;
+
+/**
+ * A thread the client did not start through Toundra::Thread. Nobody calls the destructors of its slots for it, so this
+ * object of the thread itself does when the thread ends.
+ */
+struct ForeignThread {
+    bool m_holdsValues = false;
+
+    ~ForeignThread() {
+        if (m_holdsValues) {
+            System_Thread::RunForeignTLSDestructors();
+        }
+    }
+};
+
+static thread_local ForeignThread t_foreignThread;
+
+// Set once, under s_mutex, before the memory the values live in is given back: a thread that ends later leaves its own.
+static bool s_foreignValuesLeft;
+
+bool Toundra::Thread::Sleep(uint32_t milliseconds) {
+    ::Sleep(milliseconds);
+    return true;
+}
+
+bool Toundra::Thread::IsRunning(ThreadRecord* thread) {
+    return thread->m_state >= 0;
+}
+
+bool System_Thread::SetPriorityLevel(Toundra::Thread::ThreadRecord* thread, int32_t level) {
+    switch (level) {
+        case 0:
+            return SetThreadPriority(thread->m_handle, THREAD_PRIORITY_IDLE) != 0;
+        case 1:
+            return SetThreadPriority(thread->m_handle, THREAD_PRIORITY_LOWEST) != 0;
+        case 2:
+            return SetThreadPriority(thread->m_handle, THREAD_PRIORITY_BELOW_NORMAL) != 0;
+        case 3:
+            return SetThreadPriority(thread->m_handle, THREAD_PRIORITY_NORMAL) != 0;
+        case 4:
+            return SetThreadPriority(thread->m_handle, THREAD_PRIORITY_ABOVE_NORMAL) != 0;
+        case 5:
+            return SetThreadPriority(thread->m_handle, THREAD_PRIORITY_HIGHEST) != 0;
+        case 6:
+            return SetThreadPriority(thread->m_handle, THREAD_PRIORITY_TIME_CRITICAL) != 0;
+        default:
+            return false;
+    }
+}
+
+bool System_Thread::GetPriorityLevel(Toundra::Thread::ThreadRecord* thread, int32_t* level) {
+    switch (GetThreadPriority(thread->m_handle)) {
+        case THREAD_PRIORITY_IDLE:
+            *level = 0;
+            return true;
+        case THREAD_PRIORITY_LOWEST:
+            *level = 1;
+            return true;
+        case THREAD_PRIORITY_BELOW_NORMAL:
+            *level = 2;
+            return true;
+        case THREAD_PRIORITY_NORMAL:
+            *level = 3;
+            return true;
+        case THREAD_PRIORITY_ABOVE_NORMAL:
+            *level = 4;
+            return true;
+        case THREAD_PRIORITY_HIGHEST:
+            *level = 5;
+            return true;
+        case THREAD_PRIORITY_TIME_CRITICAL:
+            *level = 6;
+            return true;
+        default:
+            return false;
+    }
+}
+
+void System_Thread::ShutdownThreadLocalStorage() {
+    if (!s_initialized) {
+        return;
+    }
+
+    Toundra::Lock::ScopedMutex lock(s_mutex);
+    s_foreignValuesLeft = true;
+}
+
+void System_Thread::RunForeignTLSDestructors() {
+    Toundra::Lock::ScopedMutex lock(s_mutex);
+
+    if (!s_foreignValuesLeft) {
+        RunTLSDestructors();
+    }
+}
+
+void System_Thread::AddToRegistry(Toundra::Thread::ThreadRecord* thread) {
+    Toundra::Lock::ScopedMutex lock(s_registryMutex);
+
+    if (!s_ThreadRegistry) {
+        s_ThreadRegistry = new std::set<Toundra::Thread::ThreadRecord*, std::less<Toundra::Thread::ThreadRecord*>, Toundra::Memory::AllocSTL_raw<Toundra::Thread::ThreadRecord*>>();
+    }
+
+    s_ThreadRegistry->insert(thread);
+}
+
+Toundra::Thread::ThreadRecord* System_Thread::NewThread(uint32_t (*function)(void*), void* param, const char* name) {
+    if (!name) {
+        name = "";
+    }
+
+    uint32_t length = static_cast<uint32_t>(strlen(name));
+    Toundra::Thread::ThreadRecord* thread = static_cast<Toundra::Thread::ThreadRecord*>(malloc(sizeof(Toundra::Thread::ThreadRecord) + length + 1));
+    memset(thread, 0, sizeof(Toundra::Thread::ThreadRecord));
+    thread->m_param = param;
+    thread->m_function = function;
+    thread->m_state = Toundra::Thread::THREAD_STATE_SUSPENDED;
+    thread->m_refCount.m_value = 2;
+    Toundra::String::Copy(thread->m_name, name, length + 1);
+    AddToRegistry(thread);
+
+    return thread;
+}
+
+void System_Thread::RemoveFromRegistry(Toundra::Thread::ThreadRecord* thread) {
+    Toundra::Lock::ScopedMutex lock(s_registryMutex);
+    s_ThreadRegistry->erase(thread);
+
+    if (s_ThreadRegistry->empty()) {
+        delete s_ThreadRegistry;
+        s_ThreadRegistry = nullptr;
+    }
+}
+
+void System_Thread::InitMainThread() {
+    s_mainThread = NewThread(nullptr, nullptr, nullptr);
+    InternalSetLocalStorage(&s_threadRecordTLS, s_mainThread);
+    s_mainThread->m_state = Toundra::Thread::THREAD_STATE_RUNNING;
+    s_mainThread->m_refCount.m_value = 1;
+}
+
+void System_Thread::InitThreadSystem() {
+    if (s_initialized) {
+        return;
+    }
+
+    s_initialized = true;
+    Toundra::Lock::MutexCreate(s_mutex);
+    Toundra::Lock::MutexCreate(s_registryMutex);
+    AllocateLocalStorage(&s_threadRecordTLS, nullptr);
+    AllocateLocalStorage(&s_stackTraceEntryPointTLS, nullptr);
+    InitMainThread();
+}
+
+void System_Thread::SetStackTraceEntryPoint(void* entryPoint) {
+    InitThreadSystem();
+    InternalSetLocalStorage(&s_stackTraceEntryPointTLS, entryPoint);
+}
+
+Toundra::Thread::ThreadRecord* System_Thread::GetThreadRecord() {
+    InitThreadSystem();
+
+    return static_cast<Toundra::Thread::ThreadRecord*>(TlsGetValue(~s_threadRecordTLS.m_key));
+}
+
+bool System_Thread::AllocateTLSSlot(Toundra::Thread::TLSSlot* slot, Toundra::Thread::TLSDestructor destructor) {
+    InitThreadSystem();
+    Toundra::Lock::ScopedMutex lock(s_mutex);
+
+    return slot->m_key || AllocateLocalStorage(slot, destructor);
+}
+
+void System_Thread::InitStackTraceEntryPoint() {
+    void* entryPoint;
+
+    if (RtlCaptureStackBackTrace(2, 1, &entryPoint, nullptr) == 1) {
+        SetStackTraceEntryPoint(entryPoint);
+    }
+}
+
+uint32_t __stdcall System_Thread::ThreadStarter(void* param) {
+    Toundra::Thread::ThreadRecord* thread = static_cast<Toundra::Thread::ThreadRecord*>(param);
+
+    InternalSetLocalStorage(&s_threadRecordTLS, thread);
+    InitStackTraceEntryPoint();
+
+    while (thread->m_state == Toundra::Thread::THREAD_STATE_SUSPENDED) {
+        Sleep(1);
+    }
+
+    uint32_t result = thread->m_function(thread->m_param);
+    thread->m_result = result;
+    RunTLSDestructors();
+    thread->m_state = Toundra::Thread::THREAD_STATE_FINISHED;
+    Toundra::Thread::Close(thread);
+
+    return result;
+}
+
+bool Toundra::Thread::Create(uint32_t (*function)(void*), void* param, ThreadRecord** thread, const char* name, int32_t flags, int32_t stackSize) {
+    System_Thread::InitThreadSystem();
+    ThreadRecord* record = System_Thread::NewThread(function, param, name);
+    *thread = record;
+
+    uint32_t initFlags = (flags & 1) ? CREATE_SUSPENDED : 0;
+
+    if (!stackSize) {
+        stackSize = System_Thread::s_DefaultStackSize;
+    }
+
+    if (stackSize > 0) {
+        initFlags |= STACK_SIZE_PARAM_IS_A_RESERVATION;
+    }
+
+    record->m_handle = reinterpret_cast<HANDLE>(_beginthreadex(nullptr, stackSize, System_Thread::ThreadStarter, record, initFlags, &record->m_threadId));
+    (*thread)->m_state = (flags & 1) == 0;
+
+    return true;
+}
+
+void System_Thread::InternalSetLocalStorage(const Toundra::Thread::TLSSlot* slot, const void* value) {
+    TlsSetValue(~slot->m_key, const_cast<void*>(value));
+
+    if (slot->m_destructor && value && !GetThreadRecord()) {
+        t_foreignThread.m_holdsValues = true;
+    }
+}

@@ -50,7 +50,7 @@ BSN::Protocol::Protocol::Protocol(const uint8_t* bytecodeData, uint32_t bytecode
         STORM_ASSERT(dumpInfoSize != 0);
         this->dumpInfo = &dumpOffsets[4 * typeIdCount];
         this->dumpOffsets = dumpOffsets;
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
         bytecode = this->dumpInfo + dumpInfoSize;
         STORM_ASSERT(bytecode == bytecodeData + bytecodeSize);
 #endif

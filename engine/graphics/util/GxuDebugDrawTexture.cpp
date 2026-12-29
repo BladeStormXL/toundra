@@ -1,6 +1,6 @@
 #include "engine/graphics/util/GxuDebugDraw.h"
 
-#ifdef WOWDECOMP_GXU_DEBUG_DRAW
+#ifdef TOUNDRA_GXU_DEBUG_DRAW
 
 #include <cstring>
 #include "engine/base/Coordinate.h"

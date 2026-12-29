@@ -82,7 +82,7 @@ void MirrorInitialize();
 CGObject_C* ClntObjMgrVisibleHead();
 CGObject_C* ClntObjMgrVisibleNext(CGObject_C* object);
 uint32_t ClntObjMgrVisibleUnlinkCount();
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
 void ClntObjMgrCheckVisible(CGObject_C* object);
 #endif
 
@@ -93,7 +93,7 @@ template <class T>
 void ClntObjMgrForEachVisible(T func) {
     for (CGObject_C* object = ClntObjMgrVisibleHead(); object; object = ClntObjMgrVisibleNext(object)) {
         uint32_t unlinks = ClntObjMgrVisibleUnlinkCount();
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
         ClntObjMgrCheckVisible(object);
 #endif
         func(object);

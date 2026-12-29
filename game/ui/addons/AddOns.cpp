@@ -6,7 +6,7 @@
 #include "engine/base/CDataStore.h"
 #include "engine/base/HookPoint.h"
 #include "engine/base/Status.h"
-#include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/core/files/SFile2-Core.h"
 #include "engine/console/ConsoleVar.h"
 #include "engine/ui/script/FrameScript.h"
 #include "engine/platform/OsFile.h"

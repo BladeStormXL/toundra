@@ -364,7 +364,7 @@ bool Compare(const std::string& out) {
 } // namespace
 
 GROUPS_STATE GroupsPaint(uint32_t every, const std::string& out) {
-#ifndef WOWDECOMP_DEBUG_FEATURES
+#ifndef TOUNDRA_DEBUG_FEATURES
     printf("-groups needs the debug features\n");
     return GROUPS_DIFFERENT;
 #endif

@@ -101,14 +101,14 @@ class Context {
     /// What the GPU is done with, some of it perhaps not destroyed yet: an object that finds no memory waits for it. Set by Frames.
     Releases* m_releases = nullptr;
     Features m_features;
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     /// For a test: whether an object is to be refused, by the name it is created with, as by a driver without memory.
     std::function<bool(const char* name)> m_refuses;
 #endif
     /// How many targets the memory of the card did not take since the client started: they are in the memory of the system, or missing.
     static uint32_t TargetsOffCard();
     bool Refuses([[maybe_unused]] const char* name) const {
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
         return name && this->m_refuses && this->m_refuses(name);
 #else
         return false;

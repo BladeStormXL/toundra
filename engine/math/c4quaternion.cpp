@@ -59,7 +59,7 @@ C4Quaternion::C4Quaternion(const C4QuaternionCompressed& compressed) {
 }
 
 void C4Quaternion::FromAngleAxis(float angle, const C3Vector& axis) {
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
     float mag = axis.Mag();
     STORM_ASSERT(CMath::fequal_(mag, 1.0f));
 #endif

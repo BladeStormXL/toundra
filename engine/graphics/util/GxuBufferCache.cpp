@@ -1,6 +1,6 @@
 #include "engine/graphics/util/GxuDebugDraw.h"
 
-#ifdef WOWDECOMP_GXU_DEBUG_DRAW
+#ifdef TOUNDRA_GXU_DEBUG_DRAW
 
 #include "engine/graphics/device/gpu-resources/CGxBuf.h"
 #include "engine/graphics/device/CGxDevice.h"

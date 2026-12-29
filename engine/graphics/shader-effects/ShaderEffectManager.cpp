@@ -2,7 +2,7 @@
 #include <cstdint>
 #include <cstdio>
 #include "engine/graphics/shader-effects/ShaderEffectManager.h"
-#include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/core/files/SFile2-Core.h"
 #include "engine/storm/storm.h"
 
 TSHashTable<CShaderEffect, HASHKEY_STRI> CShaderEffectManager::m_ShaderList;

@@ -2,17 +2,17 @@
 #include <shellapi.h>
 #include <cstdint>
 #include "game/ui/login/CGlueMgr.h"
-#include "engine/blizzard-core/system/Process.h"
-#include "engine/blizzard-core/text/Unicode.h"
+#include "engine/core/system/Process.h"
+#include "engine/core/text/Unicode.h"
 
 static bool ShellExecuteRunAs(const char* path, const char* arguments) {
     if (!arguments) {
         arguments = "";
     }
 
-    Blizzard::StringConversion_CodepageToUTF8::ToNative nativeArguments(arguments);
-    Blizzard::StringConversion_CodepageToUTF8::ToNative nativePath(path);
-    Blizzard::StringConversion_CodepageToUTF8::ToNative verb("runas");
+    Toundra::StringConversion_CodepageToUTF8::ToNative nativeArguments(arguments);
+    Toundra::StringConversion_CodepageToUTF8::ToNative nativePath(path);
+    Toundra::StringConversion_CodepageToUTF8::ToNative verb("runas");
 
     return reinterpret_cast<uintptr_t>(ShellExecuteA(nullptr, verb.m_data, nativePath.m_data, nativeArguments.m_data, nullptr, SW_SHOWNORMAL)) > 32;
 }
@@ -23,7 +23,7 @@ bool CGlueMgr::PatchDownloadExecuteCommand(const char* path, const char* argumen
     GetVersionExA(&versionInfo);
 
     if (versionInfo.dwMajorVersion < 6) {
-        return Blizzard::Process::LaunchChildProcessWithArguments(path, arguments, nullptr, nullptr);
+        return Toundra::Process::LaunchChildProcessWithArguments(path, arguments, nullptr, nullptr);
     }
 
     return ShellExecuteRunAs(path, arguments);

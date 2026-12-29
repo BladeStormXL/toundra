@@ -7,7 +7,7 @@
 #include <emmintrin.h>
 #include <new>
 #include "engine/storm/storm.h"
-#include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/core/files/SFile2-Core.h"
 #include "engine/graphics/device/gpu-resources/Buffer.h"
 #include "engine/graphics/device/CGxDevice.h"
 #include "GameVersion.h"
@@ -81,7 +81,7 @@ bool CGxDevice::s_wantsLowLatency = true;
 
 bool CGxDevice::s_wantsSecondQueue = true;
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
 int64_t CGxDevice::s_inputReadNs;
 #endif
 
@@ -244,7 +244,7 @@ void CGxDevice::DeviceTakeScreenShot() {
 }
 
 void CGxDevice::ScenePresent() {
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     // Debug feature: the 0.5.3 performance counters (GxPerf.h).
     GxPerfScenePresent();
 #endif
@@ -350,7 +350,7 @@ void CGxDevice::PrimColor(const CImVector& c) {
 
 void CGxDevice::ITexMarkAsUpdated(CGxTex* texId) {
     if (texId->m_needsUpdate) {
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
         // Debug feature: the 0.5.3 performance counters (GxPerf.h).
         GxPerfAdd(GxPerf_TexUploads, 1);
         GxPerfAdd(GxPerf_TexUploadBytes, this->ITexBitsSize(texId, texId->m_updateRect.maxX - texId->m_updateRect.minX, texId->m_updateRect.maxY - texId->m_updateRect.minY));
@@ -954,7 +954,7 @@ void CGxDevice::CursorUnlock(uint32_t x, uint32_t y) {
 int32_t CGxDevice::TexCreate(EGxTexTarget target, uint32_t width, uint32_t height, uint32_t depth, EGxTexFormat format, EGxTexFormat dataFormat, CGxTexFlags flags, void* userArg, GxTexUserFunc userFunc, const char* name, CGxTex*& texId) {
     texId = new (SMemAlloc(sizeof(CGxTex), __FILE__, __LINE__, 0)) CGxTex(target, width, height, depth, format, dataFormat, flags, userArg, userFunc, name);
     this->m_textures.LinkToHead(texId);
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     // Debug feature: the 0.5.3 performance counters (GxPerf.h).
     GxPerfAdd(GxPerf_Textures, 1);
     GxPerfAdd(GxPerf_TextureBytes, this->ITexBitsSize(texId, 0xFFFFFFFF, 0xFFFFFFFF));
@@ -965,14 +965,14 @@ int32_t CGxDevice::TexCreate(EGxTexTarget target, uint32_t width, uint32_t heigh
 void CGxDevice::TexDestroy(CGxTex* texId) {
     STORM_ASSERT(texId);
 
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
     for (uint32_t i = GxRs_Texture0; i <= GxRs_Texture15; i++) {
         const CGxTex* activeTex = static_cast<const CGxTex*>(this->m_appRenderStates[i].mValue.m_data.p);
         STORM_ASSERT(activeTex != texId);
     }
 #endif
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     // Debug feature: the 0.5.3 performance counters (GxPerf.h).
     GxPerfSubtract(GxPerf_Textures, 1);
     GxPerfSubtract(GxPerf_TextureBytes, this->ITexBitsSize(texId, 0xFFFFFFFF, 0xFFFFFFFF));

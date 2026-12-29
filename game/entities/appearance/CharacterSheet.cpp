@@ -9,7 +9,7 @@
 #include "engine/base/Handle.h"
 #include "engine/base/Processor.h"
 #include "engine/base/Prop.h"
-#include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/core/files/SFile2-Core.h"
 #include "engine/graphics/device/Gx.h"
 #include "engine/graphics/device/gpu-resources/CGxTexFlags.h"
 #include "engine/graphics/images/MippedImg.h"

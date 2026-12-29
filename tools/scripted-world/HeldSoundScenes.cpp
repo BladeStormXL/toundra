@@ -13,7 +13,7 @@
 #include <string_view>
 #include <vector>
 #include "engine/console/ConsoleVar.h"
-#include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/core/files/SFile2-Core.h"
 #include "engine/sound/SoundEngine.h"
 #include "engine/ui/widgets/CSimpleMovieFrame.h"
 #include "game/extensions/Common.h"

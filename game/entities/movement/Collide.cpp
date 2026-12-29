@@ -94,7 +94,7 @@ struct CClippedTriangle {
     CClippedTriangle(const CClippedTriangle& source);
 };
 
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
 // Assertion builds only. 12213 reads and grows CClippedTriangle through checked accessors (Collide.cpp:68 index,
 // :130 Add, :52 copy constructor); the release reaches the arrays directly, so the checks stand alone here.
 static inline void CheckClippedIndex(const CClippedTriangle* poly, uint32_t index) {
@@ -125,7 +125,7 @@ static inline void CheckExtrudeMagnitude(const char* function, float mag, float 
 // movement report (4.1 lists GetMoveFacets and PassengerMove among CMovementData_C::DisplayAssertion's callers).
 static inline void ValidateCollisionPosition(const CMovement_C* mover, const C3Vector& position) { // (inferred)
     const bool valid = World::IsValidPosition(position.x, position.y, position.z, 0.0f);
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
     if (!valid) {
         mover->DisplayAssertion("CWorld::IsValidPosition(position)", __FILE__, __LINE__);
     }
@@ -141,7 +141,7 @@ static void Swap(C4Plane& a, C4Plane& b) {
 }
 
 CClippedTriangle::CClippedTriangle(const CClippedTriangle& source) {
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
     if (static_cast<uint32_t>(source.m_count) > ARRSIZE(source.m_v)) {
         SErrPrepareAppFatal(__FILE__, __LINE__);
         SErrDisplayAppFatal("CClippedTriangle() overflow: 0x%08x verts is too many (limit is 0x%08x)", source.m_count, ARRSIZE(source.m_v));
@@ -174,12 +174,12 @@ static void ClipPolygonToPlane(CClippedTriangle* poly, int32_t planeIndex, const
     STORM_ASSERT(vertexCount <= ARRSIZE(vertexDist));
 
     for (int32_t i = 0; i < vertexCount; i++) {
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
         CheckClippedIndex(poly, i);
 #endif
         float d = -(poly->m_v[i].x * plane.n.x + poly->m_v[i].z * plane.n.z + poly->m_v[i].y * plane.n.y + plane.d);
 
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
         // Assertion builds only (12213 Collide.cpp:229).
         if (!CMath::finite_(d)) {
             SErrPrepareAppFatal(__FILE__, __LINE__);
@@ -218,7 +218,7 @@ static void ClipPolygonToPlane(CClippedTriangle* poly, int32_t planeIndex, const
             if (cur < 0.0f) {
                 if (prv > 0.0013888889f) {
                     float t = prv / (cur - prv);
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
                     CheckClippedAdd(poly);
 #endif
                     poly->m_flags[poly->m_count] = planeIndex;
@@ -235,7 +235,7 @@ static void ClipPolygonToPlane(CClippedTriangle* poly, int32_t planeIndex, const
 
             if (cur > 0.0013888889f) {
                 float t = prv / (cur - prv);
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
                 CheckClippedAdd(poly);
 #endif
                 poly->m_flags[poly->m_count] = planeIndex;
@@ -244,7 +244,7 @@ static void ClipPolygonToPlane(CClippedTriangle* poly, int32_t planeIndex, const
             }
         }
 
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
         CheckClippedAdd(poly);
 #endif
         poly->m_flags[poly->m_count] = source.m_flags[i];
@@ -330,7 +330,7 @@ static int32_t ExtrudeTriangle(const C3Vector* vertices, const uint8_t* indices,
         }
 
         float mag = CMath::sqrt_(lengthSq);
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
         CheckExtrudeMagnitude("ExtrudeTriangle", mag, nx, ny, nz);
 #endif
         float scale = 1.0f / mag;
@@ -379,7 +379,7 @@ static int32_t ComputeDistanceToMoveImpl(const C3Vector* vertices, const C3Vecto
         }
 
         float mag = CMath::sqrt_(lengthSq);
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
         CheckExtrudeMagnitude("ExtrudeQuad", mag, nx, ny, nz);
 #endif
         float scale = 1.0f / mag;
@@ -1387,7 +1387,7 @@ void CMovement_C::GroundNormal() {
     if (s_answer && s_answer->mover == this && s_answer->isPlaced && !memcmp(&s_answer->place, &this->m_position, sizeof(C3Vector))) {
         // Its body is the one of the query: FindMoveFacets.
         this->m_groundNormal = s_answer->normal;
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
         const C3Vector normal = this->FindGroundNormal(s_moveFacets, this->m_position);
         STORM_ASSERT(!memcmp(&normal, &this->m_groundNormal, sizeof(C3Vector)));
 #endif
@@ -1591,7 +1591,7 @@ int32_t CMovement_C::DistanceToMove(World::FacetData* facets, const C3Vector& di
     SweepHit here;
     const SweepHit* hit = facets == &s_moveFacets ? FindSweepAhead(*this, query) : nullptr;
 
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
     if (hit) {
         this->Sweep(*facets, query, here);
         STORM_ASSERT(here.distance == hit->distance && here.facet == hit->facet && here.planeCount == hit->planeCount);
@@ -1609,7 +1609,7 @@ int32_t CMovement_C::DistanceToMove(World::FacetData* facets, const C3Vector& di
     *facetIndex = hit->facet;
     *moveDistance = hit->distance;
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     // Debug feature: collision info coloring (0.5.3 FindObstacles / TraceSurface CollisionInfoColorFace calls).
     if (facets == &s_moveFacets) {
         CollisionInfoColorSweep(*facetIndex);
@@ -1708,7 +1708,7 @@ MoveQuery CMovement_C::MakeMoveQuery(const C3Vector& position, float distance, u
         move.z = move.z - this->RelDistanceFallen(elapsed + this->m_fallTimeMs);
     }
 
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
     // Assertion builds only: 12213 checks the moved position here (Collide.cpp:1413).
     this->CheckMoveVector(__FILE__, __LINE__, position, elapsed, move);
 #endif
@@ -2008,7 +2008,7 @@ static bool FindMoveFacets(const CMovement_C& mover, uint32_t askedAhead, MoveQu
 
         if (ahead.mover == &mover && ahead.isAnswered && !memcmp(&ahead.query, &query, sizeof(MoveQuery))
             && CMap::AreAsGuessed(ahead.objects, query.flags)) {
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
             const bool isFound = World::GetFacets(&query.box, &query.reach, &s_moveFacets, query.flags, nullptr);
             STORM_ASSERT(isFound);
             STORM_ASSERT(s_moveFacets.facets.Count() == ahead.facets.facets.Count());
@@ -2050,7 +2050,7 @@ int32_t CMovement_C::GetMoveFacets(float distance, uint32_t elapsed, C3Vector di
         return 0;
     }
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     // Debug feature: 0.5.3 GetMoveFacets fed the collision info display here (world space, before the transport
     // transform below).
     CollisionInfoSetFaces(*this->m_ownerGuid, s_moveFacets.facets);
@@ -2800,7 +2800,7 @@ uint32_t CMovement_C::TraceSurface(uint32_t time, uint32_t elapsed, float distan
                     goto finish;
                 }
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
                 // Debug feature: 0.5.3 CheckSurfaceObstacles colored too-steep facets as blocking.
                 CollisionInfoColorFace(facetIndex, FACET_BLOCKING);
 #endif
@@ -2850,7 +2850,7 @@ uint32_t CMovement_C::TraceSurface(uint32_t time, uint32_t elapsed, float distan
             if (this->UseWalkableRedirection(facetIndex, &cleared)) {
                 hasBox = GetBoxPushNormal(planes, planeCount, boxNormal);
             } else {
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
                 // Debug feature: 0.5.3 CheckSurfaceObstacles colored obstructing (non-walkable) facets as blocking.
                 CollisionInfoColorFace(facetIndex, FACET_BLOCKING);
 #endif

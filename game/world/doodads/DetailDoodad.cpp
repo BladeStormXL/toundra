@@ -114,7 +114,7 @@ static void AcquireBuffers(uint32_t vertexCount, CGxBuf** vtxBufOut, uint32_t in
     } else {
         *vtxBufOut = g_theGxDevicePtr->BufStream(GxPoolTarget_Vertex, sizeof(CGxVertexPNCT), vertexCount);
         *indexBuf = g_theGxDevicePtr->BufStream(GxPoolTarget_Index, sizeof(uint16_t), indexCount);
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
         const CGxBuf* vtxBuf = *vtxBufOut;
         STORM_ASSERT(!GxBufValid(vtxBuf));
 #endif

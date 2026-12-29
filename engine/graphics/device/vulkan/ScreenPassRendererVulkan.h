@@ -46,7 +46,7 @@ class ScreenPassRendererVulkan final : public ScreenPassRenderer {
     bool Begin() override;
     void End(const ScreenPassFrame& frame) override;
     ScreenPassUse Use() const override;
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     /// For the tools: with WOW_VK_SHOW_PASS set to the number of a picture of the passes, shows it in place of the frame.
     void ShowForTools();
 #endif

@@ -1,6 +1,6 @@
 #include "game/world/lighting/MapFogs.h"
 #include <memory>
-#include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/core/files/SFile2-Core.h"
 #include "engine/console/IConsole.h"
 #include "engine/storm/storm.h"
 

@@ -1,0 +1,145 @@
+#include <algorithm>
+#include <cstdint>
+#include <cstring>
+#include <set>
+#include <string>
+#include <windows.h>
+#include "engine/core/files/File.h"
+#include "engine/core/memory/TempBuffer.h"
+#include "engine/core/system/Process.h"
+#include "engine/core/text/Path.h"
+#include "engine/core/text/String.h"
+#include "engine/core/text/Unicode.h"
+
+struct ChildProcess {
+    HANDLE m_process;
+    void (*m_callback)(void*);
+    void* m_param;
+};
+
+static UINT_PTR s_timer;
+
+static std::set<ChildProcess*> s_childProcesses;
+
+static void CALLBACK TimerFunc(HWND hwnd, UINT message, UINT_PTR id, DWORD time) {
+    for (std::set<ChildProcess*>::iterator it = s_childProcesses.begin(); it != s_childProcesses.end();) {
+        std::set<ChildProcess*>::iterator current = it++;
+        ChildProcess* child = *current;
+
+        if (!WaitForSingleObjectEx(child->m_process, 0, FALSE)) {
+            child->m_callback(child->m_param);
+            s_childProcesses.erase(current);
+            delete child;
+        }
+    }
+
+    if (!s_childProcesses.size()) {
+        KillTimer(nullptr, s_timer);
+        s_timer = 0;
+    }
+}
+
+bool Toundra::Process::GetProcessPath(char* buffer, int32_t buffersize) {
+    if (!buffer || buffersize <= 0) {
+        return false;
+    }
+
+    char filename[MAX_PATH];
+    filename[0] = '\0';
+    GetModuleFileNameA(GetModuleHandleA(nullptr), filename, MAX_PATH);
+    System_File::FromNativeName(buffer, buffersize, filename);
+
+    return true;
+}
+
+bool Toundra::Process::GetProcessDirectory(char* buffer, int32_t buffersize) {
+    Toundra::Memory::TempBuffer<char, 1024> path(buffersize);
+
+    if (!GetProcessPath(path.m_data, buffersize)) {
+        return false;
+    }
+
+    if (path.m_data) {
+        if (buffer) {
+            int32_t length = static_cast<int32_t>(Toundra::String::FindFilename(path.m_data) - path.m_data + 1);
+            Toundra::String::Copy(buffer, path.m_data, std::min(length, buffersize));
+        }
+    } else if (buffer && buffersize > 0) {
+        *buffer = '\0';
+    }
+
+    return true;
+}
+
+bool Toundra::Process::LaunchChildProcessWithArguments(const char* path, const char* arguments, void (*callback)(void*), void* param) {
+    if (!arguments) {
+        arguments = "";
+    }
+
+    std::string command;
+    command.push_back('"');
+    command.append(path);
+    command.push_back('"');
+
+    while (*arguments) {
+        size_t length = strcspn(arguments, "\n");
+        command.push_back(' ');
+
+        bool quote = Toundra::String::FindFirstOf(arguments, "\t ", static_cast<int32_t>(length)) != nullptr;
+
+        if (quote) {
+            command.push_back('"');
+        }
+
+        command.append(std::string(arguments, length));
+
+        if (quote) {
+            command.push_back('"');
+        }
+
+        arguments += length;
+        arguments += strspn(arguments, "\n");
+    }
+
+    STARTUPINFOA startup;
+    PROCESS_INFORMATION info;
+    memset(&startup, 0, sizeof(startup));
+    memset(&info, 0, sizeof(info));
+    startup.cb = sizeof(startup);
+
+    BOOL created;
+
+    {
+        Toundra::StringConversion_CodepageToUTF8::ToNative nativeCommand(command.c_str());
+        Toundra::StringConversion_CodepageToUTF8::ToNative nativePath(path);
+        created = CreateProcessA(nativePath.m_data, nativeCommand.m_data, nullptr, nullptr, FALSE, 0, nullptr, nullptr, &startup, &info);
+    }
+
+    if (!created) {
+        return false;
+    }
+
+    if (!callback) {
+        return true;
+    }
+
+    if (WaitForInputIdle(info.hProcess, 10000)) {
+        return false;
+    }
+
+    ChildProcess* child = new ChildProcess;
+    child->m_process = info.hProcess;
+    child->m_callback = callback;
+    child->m_param = param;
+    s_childProcesses.insert(child);
+
+    if (!s_timer) {
+        s_timer = SetTimer(nullptr, 0, 250, TimerFunc);
+    }
+
+    return true;
+}
+
+void Toundra::Process::Sleep(uint32_t milliseconds) {
+    ::Sleep(milliseconds);
+}

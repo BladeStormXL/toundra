@@ -2,7 +2,7 @@
 #include "game/ui/framework/WorldFrame.h"
 #include "engine/console/ConsoleCommand.h"
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
 
 // Debug feature: console command "SeeIfWorldFrameSucks".
 // 0.5.3 reference: CheckFadeOutModels (0x004F1D30).

@@ -5,7 +5,7 @@
 #include <vector>
 #include "game/world/queries/PolyClipper.h"
 #include "engine/base/Handle.h"
-#include "engine/blizzard-core/mpq/SFile.h"
+#include "engine/core/mpq/SFile.h"
 #include "engine/graphics/device/CGxDevice.h"
 #include "engine/graphics/device/gpu-resources/CGxTex.h"
 #include "engine/graphics/device/Gx.h"

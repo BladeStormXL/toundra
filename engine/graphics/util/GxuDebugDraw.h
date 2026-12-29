@@ -48,11 +48,11 @@
 //
 // Built with the debug features (model bounds, pathing), which draw through it.
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
-#define WOWDECOMP_GXU_DEBUG_DRAW 1
+#ifdef TOUNDRA_DEBUG_FEATURES
+#define TOUNDRA_GXU_DEBUG_DRAW 1
 #endif
 
-#ifdef WOWDECOMP_GXU_DEBUG_DRAW
+#ifdef TOUNDRA_GXU_DEBUG_DRAW
 
 #include <cstdint>
 #include "engine/graphics/device/Types.h"

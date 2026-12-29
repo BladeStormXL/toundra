@@ -8,7 +8,7 @@
 #include "game/network/login/Types.h"
 #include "game/network/client-services/ClientServices.h"
 #include <cstdint>
-#include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/core/files/SFile2-Core.h"
 #include "engine/ui/script/FrameScript_Object.h"
 #include "engine/ui/xml/LoadXML.h"
 #include "third-party/lua-5.1/src/lauxlib.h"

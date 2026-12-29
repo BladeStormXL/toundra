@@ -123,7 +123,7 @@ void BecomeReadWhole(VkCommandBuffer commands, const Image& image) {
  * when the memory of a frame is full.
  */
 bool IsRefusedForTools() {
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     static const int s_every = [] {
         const char* const value = getenv("WOW_VK_REFUSE_PASSES");
         return value ? atoi(value) : 0;
@@ -374,7 +374,7 @@ bool ScreenPasses::MakePicture(PictureState& state, const Modern::PictureDescrip
     desc.mips = description.levels;
     desc.layers = description.layers;
     desc.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     desc.usage |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
 #endif
     desc.name = "Screen pass picture";
@@ -1225,7 +1225,7 @@ VkDeviceSize ScreenPasses::Bytes() const {
 
 } // namespace GxVk
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
 
 namespace GxVk {
 

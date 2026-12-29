@@ -4,7 +4,7 @@
 #include <span>
 #include <unordered_map>
 #include <vector>
-#include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/core/files/SFile2-Core.h"
 #include "engine/console/ConsoleVar.h"
 #include "engine/console/IConsole.h"
 #include "engine/graphics/device/Gx.h"

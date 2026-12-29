@@ -2,8 +2,8 @@
 #include <cstdint>
 #include <cstdio>
 #include "engine/base/Coordinate.h"
-#include "engine/blizzard-core/files/SFile2-Core.h"
-#include "engine/blizzard-core/streaming/Streaming.h"
+#include "engine/core/files/SFile2-Core.h"
+#include "engine/core/streaming/Streaming.h"
 #include "engine/console/ConsoleVar.h"
 #include "engine/console/GraphicsQuality.h"
 #include "engine/console/IConsole.h"
@@ -107,7 +107,7 @@ static int32_t Script_SetCurrentScreen(lua_State* L) {
 
     CGlueMgr::UpdateCurrentScreen(lua_tolstring(L, 1, nullptr));
 
-    if (!Blizzard::Streaming::IsStreamingMode()) {
+    if (!Toundra::Streaming::IsStreamingMode()) {
         AsyncFileReadWaitAll();
     }
 

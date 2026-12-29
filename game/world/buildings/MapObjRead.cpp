@@ -15,7 +15,7 @@
 #include "game/world/map/Types.h"
 #include "game/world/lighting/DayNight.h"
 #include "engine/services/AsyncFile.h"
-#include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/core/files/SFile2-Core.h"
 #include "game/world/map/CMap.h"
 #include "game/world/buildings/CMapObj.h"
 #include "game/world/buildings/MapObjGroup.h"

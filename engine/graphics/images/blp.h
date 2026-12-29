@@ -3,7 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <windows.h>
-#include "engine/blizzard-core/files/FileKey.h"
+#include "engine/core/files/FileKey.h"
 #include "engine/graphics/images/Types.h"
 #include "engine/services/Types.h"
 
