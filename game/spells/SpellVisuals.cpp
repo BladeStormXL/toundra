@@ -1,4 +1,5 @@
 #include "game/spells/SpellVisuals.h"
+#include "game/spells/NewerChains.h"
 #include "game/spells/NewerVisuals.h"
 #include <new>
 #include <typeinfo>
@@ -294,6 +295,7 @@ void SpellVisualsInitialize() {
 }
 
 void SpellVisualsClear() {
+    NewerChains::Clear();
     s_lightningObjects.Clear();
 
     BlizzardObject* object;
@@ -652,6 +654,7 @@ void SpellVisualsGetMountTransitionPosAndNormal(const MountTransitionObject* mou
 void SpellVisualsTick() {
     NewerVisuals::Tick();
     uint32_t time = OsGetAsyncTimeMs();
+    NewerChains::Tick(time);
     LightningObject* lightning = s_lightningObjects.Head();
 
     while (!s_lightningObjects.IsEnd(lightning)) {

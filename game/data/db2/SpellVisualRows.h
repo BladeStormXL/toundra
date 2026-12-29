@@ -399,6 +399,11 @@ struct SpellProceduralEffectRow {
     static constexpr Formats::TableFiles FILES = { .newer = "SpellProceduralEffect", .layout = 0xB442AB81, .with = "SpellVisual" };
     static constexpr uint32_t VALUES = 4;
 
+    /// The kinds of the 3.3.5 kits keep their numbers (SPELL_VISUAL_CHAR_PROC); these are newer.
+    enum Type : uint32_t {
+        TYPE_CHAIN = 26, ///< a chain: the value 0 names it, the value 3 says how it is held
+    };
+
     uint32_t id = 0;
     uint32_t type = 0;
     float value[VALUES] = {};

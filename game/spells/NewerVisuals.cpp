@@ -46,6 +46,7 @@
 #include "game/entities/units/UnitMotion.h"
 #include "game/entities/units/UnitSpellRules.h"
 #include "game/entities/units/UnitWeapons.h"
+#include "game/spells/NewerChains.h"
 #include "game/spells/NewerMissiles.h"
 #include "game/spells/NewerProcedures.h"
 #include "game/spells/SpellEnums.h"
@@ -235,7 +236,7 @@ bool Shows(int32_t kitId) {
     const std::span<const SpellVisualKitEffectRow* const> effects = EffectsOf(static_cast<uint32_t>(kitId));
     return std::any_of(effects.begin(), effects.end(), [](const SpellVisualKitEffectRow* effect) {
         const SpellProceduralEffectRow* procedure = effect->effectType == SpellVisualKitEffectRow::TYPE_PROCEDURE ? g_table<SpellProceduralEffectRow>.Find(effect->effect) : nullptr;
-        return (procedure && NewerProcedures::Plays(*procedure)) || effect->effectType == SpellVisualKitEffectRow::TYPE_MODEL_ATTACH || effect->effectType == SpellVisualKitEffectRow::TYPE_SOUND || effect->effectType == SpellVisualKitEffectRow::TYPE_ANIMATION;
+        return (procedure && (NewerProcedures::Plays(*procedure) || NewerChains::IsChain(*procedure))) || effect->effectType == SpellVisualKitEffectRow::TYPE_BEAM || effect->effectType == SpellVisualKitEffectRow::TYPE_MODEL_ATTACH || effect->effectType == SpellVisualKitEffectRow::TYPE_SOUND || effect->effectType == SpellVisualKitEffectRow::TYPE_ANIMATION;
     });
 }
 
@@ -298,6 +299,11 @@ bool Concerns(const NewerVisuals::Moment& moment, const SpellVisualEventRow& row
 /// Who alone ends what the row starts: the caster of the spell. An aura is of its bearer, whoever gave it.
 WOWGUID OwnerOf(const SpellVisualEventRow& row, WOWGUID caster) {
     return OfAura(row.startEvent) ? WOWGUID() : caster;
+}
+
+/// The same for an effect that shows: a chain of an aura is of who gave the aura.
+WOWGUID OwnerOf(const CEffect& effect, WOWGUID caster) {
+    return effect.m_newerChains ? caster : OwnerOf(*effect.m_newerEvent, caster);
 }
 
 /// A time of a row or of a flight in milliseconds: 0 when it is no time, an hour at most.
@@ -895,7 +901,6 @@ const char* MissingTable(uint32_t type) {
         case SpellVisualKitEffectRow::TYPE_UNIT_SOUND:
         case SpellVisualKitEffectRow::TYPE_DISSOLVE:
         case SpellVisualKitEffectRow::TYPE_EDGE_GLOW:
-        case SpellVisualKitEffectRow::TYPE_BEAM:
         case SpellVisualKitEffectRow::TYPE_CLIENT_SCENE:
         case SpellVisualKitEffectRow::TYPE_CLONE:
         case SpellVisualKitEffectRow::TYPE_GRADIENT:
@@ -937,6 +942,7 @@ bool PutOff(const NewerVisuals::Moment& moment, const SpellVisualEventRow& row, 
     later.spellId = moment.spellId;
     later.caster = moment.caster;
     later.target = moment.target;
+    later.struck = moment.struck;
     later.hasPlace = moment.hasPlace;
     later.place = moment.place;
     later.transport = moment.transport;
@@ -948,6 +954,8 @@ bool PutOff(const NewerVisuals::Moment& moment, const SpellVisualEventRow& row, 
 void EndEffect(CGObject_C* holder, CEffect* effect) {
     if (effect->m_flags & CEffect::EFFECT_FLAGS::EFFECT_SOUND_ONLY) {
         SI2::StopSound(&effect->m_soundKitObject, 0, 0.3f, 1);
+        effect->MoveToDestroyList();
+    } else if (effect->m_newerChains) {
         effect->MoveToDestroyList();
     } else {
         // The model plays its own end, if it has one, and goes: from here it ends by itself, and is not ended again.
@@ -968,7 +976,7 @@ void Drop(CGObject_C* holder, const SpellVisualEventRow& row, uint32_t spellId, 
     for (CEffect* effect = holder->m_effectList; effect;) {
         CEffect* next = effect->m_next;
 
-        if (effect->m_newerEvent == &row && effect->m_spellId == spellId && effect->m_newerCaster == OwnerOf(row, caster) && !(effect->m_flags & CEffect::EFFECT_FLAGS::EFFECT_DESTROY_PENDING)) {
+        if (effect->m_newerEvent == &row && effect->m_spellId == spellId && effect->m_newerCaster == OwnerOf(*effect, caster) && !(effect->m_flags & CEffect::EFFECT_FLAGS::EFFECT_DESTROY_PENDING)) {
             if (effect->m_flags & CEffect::EFFECT_FLAGS::EFFECT_SOUND_ONLY) {
                 SI2::StopSound(&effect->m_soundKitObject, 1, 0.0f, 1);
             }
@@ -980,6 +988,45 @@ void Drop(CGObject_C* holder, const SpellVisualEventRow& row, uint32_t spellId, 
     }
 }
 
+/// Ties the caster of the spell to others with a chain, which the object of the event holds, and plays its sounds.
+void PlayChain(const NewerVisuals::Moment& moment, const SpellVisualEventRow& row, NewerChains::Asked asked, const Where& where) {
+    // What nothing would end has the time of its own rows.
+    asked.lasts = asked.lasts && (!OneShot(row) || Closing(row.startEvent));
+    CEffect* effect = new (SMemAlloc(sizeof(CEffect), __FILE__, __LINE__, 0)) CEffect();
+
+    if (NewerChains::Show(*effect, asked, OsGetAsyncTimeMs())) {
+        effect->m_newerEvent = &row;
+        effect->m_newerStarter = StarterOf(moment, row, where, asked.lasts);
+        effect->m_newerCaster = moment.caster;
+        effect->m_spellId = moment.spellId;
+        effect->m_sourceGuid = where.holder->m_obj->m_guid;
+        effect->LinkTo(&where.holder->m_effectList);
+        effect->m_refCount++;
+
+        if (!asked.lasts) {
+            effect->m_flags |= CEffect::EFFECT_FLAGS::EFFECT_CALLBACK_LIFETIME;
+        }
+
+        if (row.startEvent == Event::EVENT_PRECAST_START) {
+            effect->m_flags |= CEffect::EFFECT_FLAGS::EFFECT_PRECAST;
+        }
+
+        if (IsArea(where.holder)) {
+            effect->MoveToOrphanList();
+        }
+
+        for (const uint32_t soundId : NewerChains::SoundsOf(asked.chainId)) {
+            PlaySound(moment, row, soundId, where);
+        }
+
+        s_counts.chains++;
+    } else {
+        LeftOut(NewerVisuals::REASON_CHAIN, asked.chainId, "the chain");
+    }
+
+    effect->Release();
+}
+
 /// Shows a procedure of a kit on the unit the event is on. One at a place has no unit.
 void PlayProcedure(const NewerVisuals::Moment& moment, const SpellVisualEventRow& row, uint32_t procedureId, const Where& where) {
     const SpellProceduralEffectRow* procedure = g_table<SpellProceduralEffectRow>.Find(procedureId);
@@ -987,6 +1034,8 @@ void PlayProcedure(const NewerVisuals::Moment& moment, const SpellVisualEventRow
 
     if (!procedure) {
         LeftOut(NewerVisuals::REASON_ROW_MISSING, procedureId, "the procedure row");
+    } else if (NewerChains::IsChain(*procedure)) {
+        PlayChain(moment, row, NewerChains::OfProcedure(moment, *procedure, where.inWorld), where);
     } else if (!unit || !NewerProcedures::Plays(*procedure)) {
         LeftOut(NewerVisuals::REASON_PROCEDURE, procedure->type, unit ? "the kind of procedure" : "at a place, the kind of procedure");
     } else if (NewerProcedures::Lasts(*procedure) && OneShot(row) && !Closing(row.startEvent)) {
@@ -1053,6 +1102,10 @@ void PlayKit(const NewerVisuals::Moment& moment, const SpellVisualEventRow& row,
                 MoveCamera(effect->effect, where, moment.caster);
                 break;
 
+            case SpellVisualKitEffectRow::TYPE_BEAM:
+                PlayChain(moment, row, NewerChains::OfBeam(moment, effect->effect, where.inWorld), where);
+                break;
+
             case SpellVisualKitEffectRow::TYPE_PROCEDURE:
                 break; // below: they come after the animation, as those of a 3.3.5 kit
 
@@ -1086,6 +1139,11 @@ bool IsLoopedSound(const CEffect& effect) {
     return (effect.m_flags & CEffect::EFFECT_FLAGS::EFFECT_SOUND_ONLY) && (effect.m_flags & CEffect::EFFECT_FLAGS::EFFECT_SOUND_LOOPING);
 }
 
+/// Whether it has no end of its own: a sound that loops, a chain that lasts.
+bool IsEndless(const CEffect& effect) {
+    return IsLoopedSound(effect) || (effect.m_newerChains && effect.m_newerChains->Lasts());
+}
+
 /// Ends on the object the effects of the spell of this caster the test picks.
 template <class Test>
 void EndOn(CGObject_C* holder, uint32_t spellId, WOWGUID caster, const Test& test) {
@@ -1094,14 +1152,14 @@ void EndOn(CGObject_C* holder, uint32_t spellId, WOWGUID caster, const Test& tes
     }
 
     const auto isOver = [&](const CEffect& effect, bool endless) {
-        return effect.m_newerEvent && effect.m_spellId == spellId && effect.m_newerCaster == OwnerOf(*effect.m_newerEvent, caster) && !(effect.m_flags & CEffect::EFFECT_FLAGS::EFFECT_DESTROY_PENDING)
+        return effect.m_newerEvent && effect.m_spellId == spellId && effect.m_newerCaster == OwnerOf(effect, caster) && !(effect.m_flags & CEffect::EFFECT_FLAGS::EFFECT_DESTROY_PENDING)
             && test(*effect.m_newerEvent, endless);
     };
 
     for (CEffect* effect = holder->m_effectList; effect;) {
         CEffect* next = effect->m_next;
 
-        if (isOver(*effect, IsLoopedSound(*effect))) {
+        if (isOver(*effect, IsEndless(*effect))) {
             EndEffect(holder, effect);
         }
 
@@ -1111,6 +1169,19 @@ void EndOn(CGObject_C* holder, uint32_t spellId, WOWGUID caster, const Test& tes
     if (Unit unit = UnitOf(holder)) {
         // A tint and an opacity have no end of their own either.
         NewerProcedures::End(unit, [&](const CEffect& effect) { return isOver(effect, true); });
+    }
+}
+
+/// Of an aura the unit has of another caster too, ends the chains to the caster whose aura goes.
+void EndChainsOfAura(CGObject_C* bearer, const SpellVisualRow& visual, uint32_t spellId, WOWGUID caster) {
+    for (CEffect* effect = bearer->m_effectList; effect;) {
+        CEffect* next = effect->m_next;
+
+        if (effect->m_newerChains && effect->m_newerEvent && effect->m_spellId == spellId && effect->m_newerCaster == caster && effect->m_newerEvent->visualId == visual.id && Ends(*effect->m_newerEvent, Event::EVENT_AURA_END, IsEndless(*effect), false)) {
+            EndEffect(bearer, effect);
+        }
+
+        effect = next;
     }
 }
 
@@ -1540,6 +1611,7 @@ const char* NewerVisuals::ReasonName(Reason reason) {
         "the bones a kit of animations moves",
         "a pose whose end is not known",
         "a procedure",
+        "a chain with nobody and no place to go to, or without a file",
         "a part of an effect of the camera whose numbers are not understood",
         "a missile without a model that can be shown",
     };
@@ -1562,6 +1634,7 @@ std::string NewerVisuals::Describe() {
     add("kits started", s_counts.events);
     add("models shown", s_counts.models);
     add("sounds played", s_counts.sounds);
+    add("chains shown", s_counts.chains);
     add("animations played", s_counts.animations);
     add("shakes of the camera", s_counts.shakes);
     add("procedures shown", s_counts.procedures);
@@ -1725,6 +1798,11 @@ void NewerVisuals::Go(Unit caster, const SpellRec* spell, const GoTargets& targe
 
     const uint32_t spellId = static_cast<uint32_t>(spell->m_ID);
     Moment cast = MomentOf(visual, spellId, Event::EVENT_CAST, caster->m_obj->m_guid, struck.empty() ? WOWGUID() : struck[0].guid);
+
+    for (const Struck& one : struck) {
+        cast.struck.push_back(one.guid);
+    }
+
     cast.hasPlace = targets.hasPlace;
     cast.place = targets.place;
     cast.transport = targets.transport;
@@ -1777,6 +1855,8 @@ void NewerVisuals::AuraEnd(Unit unit, const SpellRec* spell, WOWGUID caster, boo
 
         if (last) {
             End(moment);
+        } else {
+            EndChainsOfAura(unit.Object(), *visual, moment.spellId, moment.caster);
         }
 
         Start(moment);
@@ -1855,7 +1935,7 @@ void NewerVisuals::AreaEnd(CGObject_C* area) {
         CEffect* next = effect->m_next;
 
         if (effect->m_newerStarter == area->m_obj->m_guid) {
-            if (effect->m_newerEvent && (!OneShot(*effect->m_newerEvent) || IsLoopedSound(*effect))) {
+            if (effect->m_newerEvent && (!OneShot(*effect->m_newerEvent) || IsEndless(*effect))) {
                 EndEffect(area, effect);
             } else {
                 // It ends by itself, without the area.
@@ -2038,6 +2118,7 @@ void NewerVisuals::Tick() {
             }
 
             Moment moment = MomentOf(later.visual, later.spellId, later.end ? later.event->endEvent : later.event->startEvent, later.caster, later.target);
+            moment.struck = later.struck;
             moment.hasPlace = later.hasPlace;
             moment.place = later.place;
             moment.transport = later.transport;
