@@ -1,6 +1,7 @@
 #include "game/world/liquid/MapChunkLiquid.h"
 #include "game/world/map/MapDefs.h"
 #include <cmath>
+#include "engine/base/HookPoint.h"
 #include "engine/graphics/device/gpu-resources/CGxBuf.h"
 #include "engine/graphics/device/CGxDevice.h"
 #include "engine/graphics/device/gpu-resources/CGxPool.h"
@@ -545,6 +546,7 @@ void CMapChunkLiquidBuf::Update(float elapsed) {
     }
 }
 
+HOOK_KEPT // draws the world
 void CChunkLiquid::RenderPrep() {
     if (!this->m_instance) {
         this->Batch();

@@ -9,6 +9,7 @@
 #include "game/world/weather/Sand.h"
 #include "game/world/weather/Rain.h"
 #include <cmath>
+#include "engine/base/HookPoint.h"
 #include "engine/base/Types.h"
 #include "engine/math/C3Vector.h"
 #include "engine/math/CImVector.h"
@@ -560,6 +561,7 @@ bool Weather::GetActiveEffectBounds(CAaBox* bounds) {
     return false;
 }
 
+HOOK_KEPT // draws the world
 void Weather::Render() {
     if (!this->m_hasUpdated) {
         return;
@@ -953,6 +955,7 @@ void Rain::SetStormIntensity(float percent) {
     this->m_mists.m_spawnRate = mistRate * scale;
 }
 
+HOOK_KEPT // draws the world
 void __stdcall Rain::GetMotionBlurMatrix(C33Matrix* matrix) {
     C3Vector wind(World::s_weather->m_playerVelocityX, World::s_weather->m_playerVelocityY, World::s_weather->m_playerVelocityZ);
     float lengthSq = wind.y * wind.y + wind.x * wind.x;
@@ -988,6 +991,7 @@ void __stdcall Rain::GetMotionBlurMatrix(C33Matrix* matrix) {
     matrix->Rotate(angle * DEG_TO_RAD, axis, true);
 }
 
+HOOK_KEPT // draws the world
 float Rain::GetWindTiltFactor() {
     if (fabs(World::s_weather->m_playerVelocityZ * World::s_weather->m_playerVelocityZ + World::s_weather->m_playerVelocityY * World::s_weather->m_playerVelocityY + World::s_weather->m_playerVelocityX * World::s_weather->m_playerVelocityX) >= 0.001f) {
         return 0.0f;
@@ -996,6 +1000,7 @@ float Rain::GetWindTiltFactor() {
     return 2.0f;
 }
 
+HOOK_KEPT // makes the drops while they are drawn
 void __stdcall Rain::RealizePacket(Packet<RainParticleBuffer>* packet) {
     RainDropVertex* vertices = reinterpret_cast<RainDropVertex*>(g_theGxDevicePtr->BufLock(packet->m_vertexBufHandle));
 
@@ -1031,6 +1036,7 @@ void __stdcall Rain::RealizePacket(Packet<RainParticleBuffer>* packet) {
     GxBufUnlock(packet->m_vertexBufHandle, 0);
 }
 
+HOOK_KEPT // makes the drops while they are drawn
 void __stdcall Rain::RealizePacket(Packet<RainPatterParticleBuffer>* packet) {
     CGxVertexPCT0* vertices = reinterpret_cast<CGxVertexPCT0*>(g_theGxDevicePtr->BufLock(packet->m_vertexBufHandle));
 
@@ -1065,6 +1071,7 @@ void __stdcall Rain::RealizePacket(Packet<RainPatterParticleBuffer>* packet) {
     GxBufUnlock(packet->m_vertexBufHandle, 0);
 }
 
+HOOK_KEPT // makes the drops while they are drawn
 void Rain::InitDrop(RainDropParticle* drop, float time) {
     C3Vector size(this->m_bbox.t.x - this->m_bbox.b.x, this->m_bbox.t.y - this->m_bbox.b.y, this->m_bbox.t.z - this->m_bbox.b.z);
     float randomY = CRandom::ufloat_(g_rndSeed);
@@ -1144,6 +1151,7 @@ void Rain::InitDrop(RainDropParticle* drop, float time) {
     drop->m_impactTime = 0.0f;
 }
 
+HOOK_KEPT // makes the drops while they are drawn
 void Rain::UpdatePacket(Packet<RainParticleBuffer>* packet, Packet<RainPatterParticleBuffer>* patter, float count) {
     float tickSec = FrameTime::s_tickTimeSec;
     float available = static_cast<float>(6144 - packet->m_currParticle);
@@ -1207,6 +1215,7 @@ int32_t Rain::CountActivePackets() {
     return mists + packets;
 }
 
+HOOK_KEPT // makes the drops while they are drawn
 void Rain::UpdatePackets() {
     if (this->m_fadeOut && this->m_rainDropPacketPtr) {
         this->m_rainDropPacketList.m_activePacketsCount--;
@@ -1293,6 +1302,7 @@ void Rain::UpdatePackets() {
     }
 }
 
+HOOK_KEPT // draws the world
 void Rain::RenderPatterPacketsSW() {
     if (!this->m_rainPatterPacketList.m_activePackets.Head()) {
         return;
@@ -1388,6 +1398,7 @@ void Rain::RenderPatterPacketsSW() {
     g_theGxDevicePtr->RsPop();
 }
 
+HOOK_KEPT // draws the world
 void Rain::RenderDropPacketsSW() {
     if (!this->m_rainDropPacketList.m_activePackets.Head()) {
         return;
@@ -1491,6 +1502,7 @@ void Rain::RenderDropPacketsSW() {
     g_theGxDevicePtr->RsPop();
 }
 
+HOOK_KEPT // draws the world
 void Rain::RenderPatterPackets() {
     if (!this->m_rainPatterPacketList.m_activePackets.Head()) {
         return;
@@ -1562,6 +1574,7 @@ void Rain::RenderPatterPackets() {
     g_theGxDevicePtr->RsPop();
 }
 
+HOOK_KEPT // draws the world
 void Rain::RenderDropPackets() {
     if (!this->m_rainDropPacketList.m_activePackets.Head()) {
         return;
@@ -1646,6 +1659,7 @@ void Rain::RenderDropPackets() {
     g_theGxDevicePtr->RsPop();
 }
 
+HOOK_KEPT // draws the world
 void Rain::Render() {
     this->UpdatePackets();
 
@@ -1742,6 +1756,7 @@ SnowFlakeParticleBuffer::SnowFlakeParticleBuffer()
     : m_particleCount(6144) {
 }
 
+HOOK_KEPT // makes the drops while they are drawn
 void Snow::InitFlake(SnowFlakeParticle* flake, float time, const C3Vector* origin, const C3Vector* wind) {
     C3Vector size(this->m_bbox.t.x - this->m_bbox.b.x, this->m_bbox.t.y - this->m_bbox.b.y, this->m_bbox.t.z - this->m_bbox.b.z);
     float randomY = CRandom::ufloat_(g_rndSeed);
@@ -1820,6 +1835,7 @@ void Snow::InitFlake(SnowFlakeParticle* flake, float time, const C3Vector* origi
     flake->m_endTime = -0.25f;
 }
 
+HOOK_KEPT // makes the drops while they are drawn
 void Snow::UpdatePacket(Packet<SnowFlakeParticleBuffer>* packet, float count, const C3Vector* origin, const C3Vector* wind) {
     float tickSec = FrameTime::s_tickTimeSec;
     float available = static_cast<float>(6144 - packet->m_currParticle);
@@ -1874,6 +1890,7 @@ int32_t Snow::CountActivePackets() {
     return mists + packets;
 }
 
+HOOK_KEPT // makes the drops while they are drawn
 void Snow::UpdatePackets() {
     if (this->m_fadeOut && this->m_snowFlakePacketPtr) {
         this->m_snowFlakePacketList.m_activePacketsCount--;
@@ -2014,6 +2031,7 @@ Snow::~Snow() {
     }
 }
 
+HOOK_KEPT // draws the world
 void Snow::RenderPackets() {
     if (!this->m_snowFlakePacketList.m_activePackets.Head()) {
         return;
@@ -2076,6 +2094,7 @@ void Snow::RenderPackets() {
     g_theGxDevicePtr->RsPop();
 }
 
+HOOK_KEPT // draws the world
 void Snow::RenderPacketsSW() {
     if (!this->m_snowFlakePacketList.m_activePackets.Head()) {
         return;
@@ -2191,6 +2210,7 @@ void Snow::RenderPacketsSW() {
     g_theGxDevicePtr->RsPop();
 }
 
+HOOK_KEPT // draws the world
 void Snow::Render() {
     this->UpdatePackets();
 
@@ -2245,6 +2265,7 @@ CAaBox Sand::GetBoundingBox() const {
     return this->m_bbox;
 }
 
+HOOK_KEPT // draws the world
 void Sand::Render() {
     this->UpdatePackets();
 
@@ -2274,6 +2295,7 @@ SandGrainParticleBuffer::SandGrainParticleBuffer()
     : m_particleCount(6144) {
 }
 
+HOOK_KEPT // makes the drops while they are drawn
 void Sand::InitGrain(SandGrainParticle* grain, float time) {
     C3Vector size(this->m_bbox.t.x - this->m_bbox.b.x, this->m_bbox.t.y - this->m_bbox.b.y, this->m_bbox.t.z - this->m_bbox.b.z);
     float randomZ = CRandom::ufloat_(g_rndSeed);
@@ -2318,6 +2340,7 @@ void Sand::InitGrain(SandGrainParticle* grain, float time) {
     grain->m_endTime = time + CMath::sqrt_(dx * dx + dy * dy + dz * dz) / CMath::sqrt_(grain->m_velocity.z * grain->m_velocity.z + grain->m_velocity.y * grain->m_velocity.y + grain->m_velocity.x * grain->m_velocity.x);
 }
 
+HOOK_KEPT // makes the drops while they are drawn
 void Sand::UpdatePacket(Packet<SandGrainParticleBuffer>* packet, float count) {
     float tickSec = FrameTime::s_tickTimeSec;
     float available = static_cast<float>(6144 - packet->m_currParticle);
@@ -2365,6 +2388,7 @@ int32_t Sand::CountActivePackets() {
     return mists + packets;
 }
 
+HOOK_KEPT // makes the drops while they are drawn
 void Sand::UpdatePackets() {
     if (this->m_fadeOut && this->m_sandGrainPacketPtr) {
         this->m_sandGrainPacketList.m_activePacketsCount--;
@@ -2436,6 +2460,7 @@ Sand::~Sand() {
     }
 }
 
+HOOK_KEPT // draws the world
 void Sand::RenderPackets() {
     if (!this->m_sandGrainPacketList.m_activePackets.Head()) {
         return;
@@ -2532,6 +2557,7 @@ void Sand::RenderPackets() {
     g_theGxDevicePtr->RsPop();
 }
 
+HOOK_KEPT // draws the world
 void Sand::RenderPacketsShader() {
     if (!this->m_sandGrainPacketList.m_activePackets.Head()) {
         return;
@@ -2632,6 +2658,7 @@ Mists::Mist::Mist() {
     this->m_startTick = 0;
 }
 
+HOOK_KEPT // makes the drops while they are drawn
 void Mists::CreateMist(Mist* mist, uint32_t startTick) {
     this->InitMist(mist, startTick);
     int32_t ticks = mist->m_endTick - mist->m_startTick;
@@ -2683,6 +2710,7 @@ void Mists::CreateMist(Mist* mist, uint32_t startTick) {
     }
 }
 
+HOOK_KEPT // makes the drops while they are drawn
 void Mists::InitMist(Mist* mist, uint32_t startTick) {
     mist->m_startTick = startTick;
     float angle = (CRandom::ufloat_(g_rndSeed) - 0.5f) * this->m_angleVariance + this->m_angle;
@@ -2719,6 +2747,7 @@ void Mists::InitMist(Mist* mist, uint32_t startTick) {
     mist->m_endTick = CMath::fint_(life - 0.5f) + mist->m_startTick;
 }
 
+HOOK_KEPT // draws the world
 void Mists::Render() {
     CGxTex* texture = TextureGetGxTex(this->m_texture, 0, nullptr);
 

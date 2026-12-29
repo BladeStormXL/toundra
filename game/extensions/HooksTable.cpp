@@ -2,6 +2,9 @@
 #include <algorithm>
 #include <bit>
 #include <cstring>
+#include <memory>
+#include <ranges>
+#include <span>
 #include <windows.h>
 #include <tlhelp32.h>
 #include "engine/storm/MachineState.h"
@@ -56,19 +59,19 @@ namespace ExtensionTables {
 
         // An address of the program is code, or bytes of code: the one place where one becomes the other.
         Code AsCode(const uint8_t* address) {
-            return reinterpret_cast<Code>(const_cast<uint8_t*>(address));
+            return std::bit_cast<Code>(address);
         }
 
         uint8_t* AsBytes(Code code) {
-            return reinterpret_cast<uint8_t*>(code);
+            return std::bit_cast<uint8_t*>(code);
         }
 
         uint8_t* Program() {
-            return static_cast<uint8_t*>(static_cast<void*>(GetModuleHandleW(nullptr)));
+            return std::bit_cast<uint8_t*>(GetModuleHandleW(nullptr));
         }
 
         template <class T> const T* Seen(const void* base, size_t offset) {
-            return static_cast<const T*>(static_cast<const void*>(static_cast<const uint8_t*>(base) + offset));
+            return std::bit_cast<const T*>(static_cast<const uint8_t*>(base) + offset);
         }
 
         // What the linker wrote in the program about its debug information: the identity of this very build.
@@ -99,6 +102,14 @@ namespace ExtensionTables {
             Ecs::ExtensionHostLog(level, ("hooks: " + text).c_str());
         }
 
+        // The sections of the program.
+        std::span<const IMAGE_SECTION_HEADER> Sections() {
+            const uint8_t* const base = Program();
+            const size_t headers = Seen<IMAGE_DOS_HEADER>(base, 0)->e_lfanew;
+            const auto* const pe = Seen<IMAGE_NT_HEADERS>(base, headers);
+            return { Seen<IMAGE_SECTION_HEADER>(base, headers + offsetof(IMAGE_NT_HEADERS, OptionalHeader) + pe->FileHeader.SizeOfOptionalHeader), pe->FileHeader.NumberOfSections };
+        }
+
         bool ListOpen() {
             if (s_list.wasSought) {
                 return s_list.head != nullptr;
@@ -106,13 +117,10 @@ namespace ExtensionTables {
 
             s_list.wasSought = true;
             const uint8_t* const base = Program();
-            const size_t headers = Seen<IMAGE_DOS_HEADER>(base, 0)->e_lfanew;
-            const auto* const pe = Seen<IMAGE_NT_HEADERS>(base, headers);
-            const auto* const sections = Seen<IMAGE_SECTION_HEADER>(base, headers + offsetof(IMAGE_NT_HEADERS, OptionalHeader) + pe->FileHeader.SizeOfOptionalHeader);
-            const auto* const end = sections + pe->FileHeader.NumberOfSections;
-            const auto* const section = std::find_if(sections, end, [](const IMAGE_SECTION_HEADER& one) { return !memcmp(one.Name, HookList::SECTION, sizeof(one.Name)); });
+            const auto sections = Sections();
+            const auto section = std::ranges::find_if(sections, [](const IMAGE_SECTION_HEADER& one) { return !memcmp(one.Name, HookList::SECTION, sizeof(one.Name)); });
 
-            if (section == end) {
+            if (section == sections.end()) {
                 Say(EXT_LOG_ERROR, "there is no list of the functions in the program: no hook by name");
                 return false;
             }
@@ -182,26 +190,51 @@ namespace ExtensionTables {
             return first == last ? EXT_HOOK_NO_NAME : !found ? EXT_HOOK_CHANGED : several > 1 ? EXT_HOOK_SEVERAL : StateOf(*found);
         }
 
-        // Writes what a thread may be running over: whole, or not at all.
-        template <class T> void WriteCode(uint8_t* at, T value) {
+        // Writes what a thread may be running over: whole, or not at all. False when Windows does not let it be written.
+        template <class T> bool WriteCode(uint8_t* at, T value) {
             DWORD before = 0;
-            VirtualProtect(at, sizeof(T), PAGE_EXECUTE_READWRITE, &before);
-            static_cast<std::atomic<T>*>(static_cast<void*>(at))->store(value);
+
+            if (!VirtualProtect(at, sizeof(T), PAGE_EXECUTE_READWRITE, &before)) {
+                return false;
+            }
+
+            std::atomic_ref<T>(*std::bit_cast<T*>(at)).store(value);
             VirtualProtect(at, sizeof(T), before, &before);
             FlushInstructionCache(GetCurrentProcess(), at, sizeof(T));
+            return true;
         }
 
+        constexpr uint64_t UNTOUCHED = 0x9090909090909090ull; // the free bytes, as the compiler left them
         constexpr uint16_t NOTHING = 0x9066;   // 66 90
         constexpr uint16_t JUMP_BACK = 0xF6EB; // EB F6, to entry - 8
         constexpr uint64_t JUMP = 0x9066FFFFFFF225FFull; // FF 25 F2 FF FF FF, by the address at entry - 16
 
-        void Aim(const Place& place, Code first) {
-            WriteCode(place.entry - 16, std::bit_cast<uint64_t>(first));
+        template <class T> bool Holds(const uint8_t* at, T value) {
+            return !memcmp(at, &value, sizeof(value));
+        }
+
+        // Whether the place at this entry holds what the build put there, or what our hooks did: another program may hook functions too, and
+        // two that write over each other end in a crash.
+        bool IsAsWeLeft(const uint8_t* entry, const Place* place) {
+            const uint64_t address = entry - Program();
+            const auto holds = [address](const IMAGE_SECTION_HEADER& one) {
+                return one.Characteristics & IMAGE_SCN_MEM_EXECUTE && address >= one.VirtualAddress + 16ull && address + 2 <= uint64_t{ one.VirtualAddress } + one.Misc.VirtualSize;
+            };
+
+            if (address % 16 || std::ranges::none_of(Sections(), holds)) {
+                return false;
+            }
+
+            return Holds(entry, place && !place->hooks.empty() ? JUMP_BACK : NOTHING) && Holds(entry - 8, place ? JUMP : UNTOUCHED) && (place || Holds(entry - 16, UNTOUCHED));
+        }
+
+        bool Aim(const Place& place, Code first) {
+            return WriteCode(place.entry - 16, std::bit_cast<uint64_t>(first));
         }
 
         // Each hook goes on to the one after it, the last to the function. From the last to the first, so that a call that comes in the
         // meantime finds its way.
-        void Chain(Place& place) {
+        bool Chain(Place& place) {
             Code next = AsCode(place.entry + 2);
 
             for (auto hook = place.hooks.rbegin(); hook != place.hooks.rend(); ++hook) {
@@ -209,7 +242,24 @@ namespace ExtensionTables {
                 next = hook->mine;
             }
 
-            Aim(place, next);
+            return Aim(place, next);
+        }
+
+        // Gives a place these hooks for those it has. False when its code cannot be written: then nothing has changed.
+        bool SetHooks(Place& place, std::vector<Hook> hooks) {
+            place.hooks.swap(hooks);
+            const uint16_t before = hooks.empty() ? NOTHING : JUMP_BACK;
+            const uint16_t after = place.hooks.empty() ? NOTHING : JUMP_BACK;
+
+            // A thread between the entry and the jump still finds the function at the address. What another program wrote at the entry in the
+            // meantime stays there.
+            if (Chain(place) && (before == after || !Holds(place.entry, before) || WriteCode(place.entry, after))) {
+                return true;
+            }
+
+            place.hooks.swap(hooks);
+            Chain(place);
+            return false;
         }
 
         HMODULE ModuleOf(const void* address) {
@@ -233,12 +283,13 @@ namespace ExtensionTables {
                 case EXT_HOOK_NO_NAME: return "the client has no function of this name";
                 case EXT_HOOK_CHANGED: return "its signature is another one in this client";
                 case EXT_HOOK_NO_PLACE: return "it is in a part of the client without places for hooks";
-                case EXT_HOOK_KEPT: return "it decides what the script of an addon may do";
+                case EXT_HOOK_KEPT: return "it decides what the script of an addon may do, or draws the world";
                 case EXT_HOOK_COPIED: return "it is written inline, and some of its callers may hold a copy of it";
                 case EXT_HOOK_SEVERAL: return "functions of several files have this name, write File.cpp!name";
                 case EXT_HOOK_VARIADIC: return "it takes a varying number of arguments";
                 case EXT_HOOK_NO_LIST: return "there is no list of the functions";
                 case EXT_HOOK_NOT_NOW: return "not on this thread, or not at this moment";
+                case EXT_HOOK_ALTERED: return "its code is not as this client was built, or cannot be written: another program may have hooked it";
                 default: return "an argument is missing, or there are too many hooks";
             }
         }
@@ -280,57 +331,56 @@ namespace ExtensionTables {
                 most += place->hooks.size();
             }
 
-            uint32_t answer = !mine || !next || most >= EXT_HOOKS_MOST ? EXT_HOOK_ARGUMENT : Find(name, signature, found);
             const std::string by = who && *who ? who : "an extension without a name";
-
-            if (answer != EXT_HOOK_CAN) {
+            const auto refuse = [&](uint32_t why) {
                 if (OnMainThread()) {
-                    Say(EXT_LOG_WARNING, by + " is not put on " + (name ? name : "?") + ": " + Reason(answer));
+                    Say(EXT_LOG_WARNING, by + " is not put on " + (name ? name : "?") + ": " + Reason(why));
                 }
 
-                return answer;
+                return why;
+            };
+
+            if (const uint32_t why = !mine || !next || most >= EXT_HOOKS_MOST ? EXT_HOOK_ARGUMENT : Find(name, signature, found); why != EXT_HOOK_CAN) {
+                return refuse(why);
             }
 
             uint8_t* const entry = Program() + found->address;
             Place* place = PlaceAt(entry);
 
-            if (!place) {
-                SetCallNotes({ HookAt, HookOn });
-                place = s_places.emplace_back(new Place{ entry, NameOf(*found), FileOf(*found), found->line, {} }).get();
-                // Nobody jumps here yet.
-                Aim(*place, AsCode(entry + 2));
-                WriteCode(entry - 8, JUMP);
+            if (!IsAsWeLeft(entry, place)) {
+                return refuse(EXT_HOOK_ALTERED);
             }
 
-            const auto at = std::find_if(place->hooks.begin(), place->hooks.end(), [order](const Hook& one) { return one.order >= order; });
-            const Hook& made = *place->hooks.insert(at, { ++s_lastNumber, order, by, mine, next });
-            const uint32_t number = made.number;
+            if (!place) {
+                SetCallNotes({ HookAt, HookOn });
+                auto made = std::make_unique<Place>(entry, NameOf(*found), FileOf(*found), found->line);
+
+                // Nobody jumps here yet.
+                if (!Aim(*made, AsCode(entry + 2)) || !WriteCode(entry - 8, JUMP)) {
+                    return refuse(EXT_HOOK_ALTERED);
+                }
+
+                place = s_places.emplace_back(std::move(made)).get();
+            }
+
+            std::vector<Hook> hooks = place->hooks;
+            const auto at = std::find_if(hooks.begin(), hooks.end(), [order](const Hook& one) { return one.order >= order; });
+            hooks.insert(at, { ++s_lastNumber, order, by, mine, next });
+
+            if (!SetHooks(*place, std::move(hooks))) {
+                return refuse(EXT_HOOK_ALTERED);
+            }
 
             if (const HMODULE module = ModuleOf(AsBytes(mine)); module && std::find(s_modules.begin(), s_modules.end(), module) == s_modules.end()) {
                 s_modules.push_back(module);
             }
 
-            Chain(*place);
-
-            if (place->hooks.size() == 1) {
-                WriteCode(entry, JUMP_BACK);
-            }
-
             if (hook) {
-                *hook = number;
+                *hook = s_lastNumber;
             }
 
             SayHooks(*place);
             return EXT_HOOK_CAN;
-        }
-
-        void Leave(Place& place) {
-            Chain(place);
-
-            // A thread between the entry and the jump still finds the function at the address.
-            if (place.hooks.empty()) {
-                WriteCode(place.entry, NOTHING);
-            }
         }
 
         int ApiDetach(uint32_t number) {
@@ -339,13 +389,12 @@ namespace ExtensionTables {
             }
 
             for (const std::unique_ptr<Place>& place : s_places) {
-                const auto found = std::find_if(place->hooks.begin(), place->hooks.end(), [number](const Hook& hook) { return hook.number == number; });
+                std::vector<Hook> hooks = place->hooks;
 
-                if (found != place->hooks.end()) {
-                    place->hooks.erase(found);
-                    Leave(*place);
+                if (std::erase_if(hooks, [number](const Hook& hook) { return hook.number == number; })) {
+                    const bool isOff = SetHooks(*place, std::move(hooks));
                     SayHooks(*place);
-                    return 1;
+                    return isOff;
                 }
             }
 
@@ -355,31 +404,39 @@ namespace ExtensionTables {
         // ---- When the DLL goes
 
         // Whether another thread is in the code of one of these modules, or will come back to it: any address of it on its stack counts, so
-        // that the answer errs on the side of keeping the code.
+        // that the answer errs on the side of keeping the code. So does a thread that cannot be looked at.
         bool IsInUse(const std::vector<HMODULE>& modules) {
             std::vector<std::pair<uint64_t, uint64_t>> ranges;
 
             for (const HMODULE module : modules) {
-                const auto* const base = static_cast<const uint8_t*>(static_cast<const void*>(module));
+                const auto* const base = std::bit_cast<const uint8_t*>(module);
                 const auto* const pe = Seen<IMAGE_NT_HEADERS>(base, Seen<IMAGE_DOS_HEADER>(base, 0)->e_lfanew);
                 const uint64_t start = std::bit_cast<uint64_t>(module);
                 ranges.push_back({ start, start + pe->OptionalHeader.SizeOfImage });
             }
 
             const HANDLE threads = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
+
+            if (threads == INVALID_HANDLE_VALUE) {
+                return true;
+            }
+
             THREADENTRY32 one{};
             one.dwSize = sizeof(one);
-            bool inUse = false;
+            BOOL more = Thread32First(threads, &one);
+            bool inUse = !more;
 
-            for (BOOL more = Thread32First(threads, &one); more && !inUse; more = Thread32Next(threads, &one)) {
+            for (; more && !inUse; more = Thread32Next(threads, &one)) {
                 if (one.th32OwnerProcessID != GetCurrentProcessId() || one.th32ThreadID == GetCurrentThreadId()) {
                     continue;
                 }
 
                 const HANDLE thread = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT, FALSE, one.th32ThreadID);
 
+                inUse = true;
+
                 if (!thread) {
-                    continue;
+                    break;
                 }
 
                 // Nothing between the two calls may take a lock the thread could hold: no allocation.
@@ -420,22 +477,28 @@ namespace ExtensionTables {
 
     void HooksForget() {
         StopServing();
+        bool areOff = true;
 
         for (const std::unique_ptr<Place>& place : s_places) {
-            if (!place->hooks.empty()) {
-                place->hooks.clear();
-                Leave(*place);
-            }
+            areOff &= place->hooks.empty() || SetHooks(*place, {});
+        }
+
+        if (!areOff) {
+            Ecs::ExtensionHostKeepLoaded("a hook of the extension host cannot be taken away: left loaded");
+            return;
         }
 
         // A call that began before ends in a moment; one that waits for something does not.
-        for (int i = 0; !s_modules.empty() && IsInUse(s_modules); i++) {
-            if (i == 100) {
+        for (int i = 0; !s_modules.empty(); i++) {
+            if (!IsInUse(s_modules)) {
+                // Their code may go, and with it what the next look would read.
+                s_modules.clear();
+            } else if (i == 100) {
                 Ecs::ExtensionHostKeepLoaded("a hook of the extension host still runs on another thread: left loaded");
                 break;
+            } else {
+                Sleep(10);
             }
-
-            Sleep(10);
         }
     }
 

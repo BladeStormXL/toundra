@@ -9,6 +9,7 @@
 #include <malloc.h>
 #include <cstring>
 #include <cmath>
+#include "engine/base/HookPoint.h"
 #include "engine/base/Handle.h"
 #include "engine/base/ObjectAlloc.h"
 #include "engine/base/RCString.h"
@@ -288,6 +289,7 @@ CMapArea* CMap::GetLoadedArea(int32_t areaX, int32_t areaY) {
     return area;
 }
 
+HOOK_KEPT // draws the world
 CGxShader* CMapRenderChunk::GetVertexShader(int32_t pointLights, int32_t layers, int32_t specular, int32_t vertexColor, int32_t chunkSpecular, int32_t shadow) {
     constexpr uint32_t TERRAIN_VS_POINT_LIGHTS = 2;
     constexpr uint32_t TERRAIN_VS_NUM_LAYERS = 4;
@@ -1383,6 +1385,7 @@ int32_t CMap::QueryFlightBounds(const C3Vector& pos, float* height) {
     return CMap::GetFlightBounds(pos, height, 0);
 }
 
+HOOK_KEPT // draws the world
 void CMap::RenderFootprints() {
     if (!(CWorld::enables & Enables::Enable_Footprints)) {
         return;

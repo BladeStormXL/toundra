@@ -2,6 +2,7 @@
 #include "game/world/liquid/Particulate.h"
 #include "engine/math/Color.h"
 #include <cmath>
+#include "engine/base/HookPoint.h"
 #include "engine/base/Handle.h"
 #include "engine/base/Status.h"
 #include "engine/graphics/device/gpu-resources/CGxTexFlags.h"
@@ -842,6 +843,7 @@ void Particulate::Update() {
     }
 }
 
+HOOK_KEPT // draws the world
 void Particulate::Render() {
     if (!this->enabled) {
         return;
@@ -956,6 +958,7 @@ Water0Ripple::Water0Ripple() = default;
 
 Water0Ripple::~Water0Ripple() = default;
 
+HOOK_KEPT // draws the world
 void CMap::RenderWaterRipples() {
     Water0Ripple* ripple = water0RippleList.Head();
 

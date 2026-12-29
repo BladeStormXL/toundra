@@ -27,7 +27,7 @@ void Check(const char* trap, bool isSeen) {
 
 template <class F> static F Put(const char* name, F mine) {
     alignas(SYMBOL_INFO) char buffer[sizeof(SYMBOL_INFO) + 256] = {};
-    SYMBOL_INFO* const symbol = static_cast<SYMBOL_INFO*>(static_cast<void*>(buffer));
+    SYMBOL_INFO* const symbol = std::bit_cast<SYMBOL_INFO*>(&buffer[0]);
     symbol->SizeOfStruct = sizeof(SYMBOL_INFO);
     symbol->MaxNameLen = 255;
     uint8_t* const entry = SymFromName(GetCurrentProcess(), name, symbol) ? std::bit_cast<uint8_t*>(symbol->Address) : nullptr;

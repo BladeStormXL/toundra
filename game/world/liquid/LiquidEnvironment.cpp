@@ -1,4 +1,5 @@
 #include "game/world/liquid/LiquidEnvironment.h"
+#include "engine/base/HookPoint.h"
 #include "engine/models/M2Light.h"
 #include "engine/models/M2Scene.h"
 #include "engine/storm/storm.h"
@@ -23,6 +24,7 @@ void Liquid::CClientEnvironment::Release() {
     Liquid::s_clientEnvironmentAllocator.PutData(this, nullptr, 0);
 }
 
+HOOK_KEPT // the lights of a draw
 void Liquid::CClientEnvironment::SelectLights(CM2Lighting* lighting) {
     DayNight::DNInfo* dayNight = DayNight::GetInfo();
 

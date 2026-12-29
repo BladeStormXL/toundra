@@ -9,6 +9,7 @@
 #include <thread>
 #include <vector>
 #include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/base/HookPoint.h"
 #include "engine/blizzard-core/mpq/IOMopaqUnit.h"
 #include "engine/blizzard-core/mpq/MPQGlobals.h"
 #include "engine/blizzard-core/mpq/SFile.h"
@@ -620,6 +621,7 @@ bool System_SFile2::OldFindFile(const char* name, char* path, uint32_t size, uin
     return false;
 }
 
+HOOK_KEPT // whether an archive is signed by its author
 int32_t STORMAPI SFileAuthenticateArchiveEx(SArchive* archive, uint32_t* result, const uint8_t* modulus, uint32_t modulusSize, const uint8_t* exponent, uint32_t exponentSize) {
     Blizzard::Mopaq::AuthResult authResult;
     bool success = Blizzard::Mopaq::SFileAuthenticateArchiveEx(reinterpret_cast<System_SFile::ARCHIVEREC*>(archive), &authResult, modulus, modulusSize, exponent, exponentSize, "ARCHIVE");
