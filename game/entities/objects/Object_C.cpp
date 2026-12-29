@@ -43,6 +43,7 @@
 #include "game/entities/units/Types.h"
 #include "game/entities/units/Unit.h"
 #include "game/entities/units/UnitFrame.h"
+#include "game/entities/units/UnitLook.h"
 #include "game/entities/units/UnitMotion.h"
 #include "game/entities/units/UnitMoves.h"
 #include "game/entities/units/UnitReactions.h"
@@ -854,7 +855,7 @@ BOOL CGObject_C::IsReadyToDraw() {
 
 void CGObject_C::ModelChanged() {
     uint32_t loaded = this->GetObjectModel()->IsLoaded(0, 1);
-    CAaBox box = this->GetObjectModel()->GetBoundingBox();
+    CAaBox box = (this->m_obj->m_type & TYPE_UNIT) ? Units::GetBodyBox(Unit::From(this)) : this->GetObjectModel()->GetBoundingBox();
 
     if (box.IsValid()) {
         this->m_height = box.t.z - box.b.z;

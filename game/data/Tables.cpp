@@ -1,5 +1,6 @@
 #include "game/data/Tables.h"
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cstdint>
 #include <cstring>
@@ -16,9 +17,9 @@
 #include "engine/core/files/SFile2-Core.h"
 #include "engine/console/ConsoleVar.h"
 #include "engine/console/IConsole.h"
-#include "engine/formats/tables/StockPlaces.h"
 #include "engine/storm/storm.h"
 #include "game/app/Client.h"
+#include "game/data/TableReading.h"
 #include "game/data/TableRows.h"
 #include "game/data/db2/AnimationReplacements.h"
 #include "game/data/db2/Animations.h"
@@ -29,116 +30,14 @@
 #include "game/data/dbc/tables.h"
 #include "game/world/lighting/LightFromData.h"
 
+using TableReaders::Reader;
+using TableReaders::TableReading;
+
 namespace {
-
-/// What came of reading the files of a table on any thread, for the main one to tell.
-struct TableReading {
-    // Of its 3.3.5 file.
-    std::string file;
-    Formats::ReadReport fault;
-    uint32_t strayTexts = 0;
-    bool isRequired = true;          ///< the client does not start without it
-    std::optional<StockTable> table; ///< for who asks the 3.3.5 tables by name
-
-    // Of its newer files.
-    const char* with = nullptr;               ///< the file they need (TableFiles::with): nothing is told of them without it
-    std::vector<Formats::ReadReport> refused; ///< damaged, or of another layout
-    std::vector<std::string> readInPart;      ///< what is told of those with rows there is no key for
-};
-
-using Reader = void (*)(TableReading& reading);
 
 /// What StockTables::Held gives, and whether it does.
 std::vector<StockTable> s_stockTables;
 std::atomic<bool> s_areStockTablesHeld;
-
-/// A table for who does not know the type of its rows.
-template <class Row>
-StockTable DescribeStock(std::span<const Row> rows, const Formats::IdIndex& index) {
-    StockTable table;
-    table.name = Row::FILES.stock;
-    table.records = std::as_bytes(rows);
-    table.recordSize = sizeof(Row);
-    table.rows = static_cast<uint32_t>(rows.size());
-    table.idOffset = Formats::StockIdOffset<Row>();
-    table.index = &index;
-    table.columns = Formats::StockPlaces<Row>();
-
-    if (!rows.empty()) {
-        const auto [least, most] = std::ranges::minmax(rows | std::views::transform(Formats::StockIdOf<Row>));
-        table.leastId = least;
-        table.mostId = most;
-    }
-
-    return table;
-}
-
-/// The stray texts of a table read before there was a console to say them in. Tables::Load says them.
-template <class Row>
-uint32_t s_untoldStrayTexts = 0;
-
-template <class Row>
-void ReadStock(TableReading& reading) {
-    Formats::Table<Row>& table = g_table<Row>;
-    reading.file = Formats::StockFileOf<Row>();
-    reading.isRequired = !Row::FILES.isOptional;
-
-    // Rows somebody may point to are not read again.
-    if (table.StockRows().empty()) {
-        std::vector<std::byte> bytes;
-        Formats::StockRows<Row> read;
-
-        if (!Tables::ReadFile(reading.file.c_str(), bytes, reading.fault) || !Formats::ReadStockRows(bytes, Tables::StockLanguage(), read, reading.fault)) {
-            return;
-        }
-
-        reading.strayTexts = read.strayTexts;
-        table.TakeStock(std::move(read));
-    } else {
-        reading.strayTexts = std::exchange(s_untoldStrayTexts<Row>, 0);
-    }
-
-    if (!Row::FILES.isWithheld) {
-        reading.table = DescribeStock(table.StockRows(), table.StockIndex());
-    }
-}
-
-template <class Row>
-void ReadNewer(TableReading& reading) {
-    Formats::Table<Row>& table = g_table<Row>;
-    reading.with = Row::FILES.with;
-
-    if (!table.NewerRows().empty()) {
-        return;
-    }
-
-    Formats::NewerRows<Row> rows;
-
-    for (Tables::NewerFile& file : Tables::ReadNewerFiles(Row::FILES.newer)) {
-        uint32_t keptBack = 0;
-        Formats::ReadReport fault;
-        fault.file = file.name;
-
-        if (!Formats::AddNewerRows(std::move(file.bytes), rows, keptBack, fault)) {
-            reading.refused.push_back(std::move(fault));
-        } else if (keptBack) {
-            reading.readInPart.push_back(file.name + ": " + std::to_string(keptBack) + " rows are in parts of the file the client has no key for");
-        }
-    }
-
-    table.TakeNewer(std::move(rows));
-}
-
-template <class Row>
-void Read(TableReading& reading) {
-    if constexpr (Formats::StockRow<Row>) {
-        ReadStock<Row>(reading);
-    }
-
-    if constexpr (Formats::NewerRow<Row>) {
-        ReadNewer<Row>(reading);
-    }
-}
 
 constexpr const char* NEWER_FOLDERS[] = { "DB2FilesClient\\", "DBFilesClient\\" };
 
@@ -163,13 +62,23 @@ std::vector<std::string> FindNewerFiles(const char* name) {
     return found;
 }
 
-/// The readers of the tables. One whose rows are of no use without a file the archives do not hold has none: its own files are not
+/// The readers of all the tables, in the order of HeldRows.
+template <class... Rows>
+std::array<Reader, sizeof...(Rows)> AllReaders(Formats::RowTypes<Rows...>) {
+    std::array<Reader, sizeof...(Rows)> all{};
+    [&]<size_t... PARTS>(std::index_sequence<PARTS...>) { (TableReaders::Give<PARTS>(all), ...); }(std::make_index_sequence<TableReaders::PARTS>());
+    return all;
+}
+
+/// The readers to call. One whose rows are of no use without a file the archives do not hold has none: its own files are not
 /// looked for, which is what costs time on the data of the 3.3.5 client.
 template <class... Rows>
-std::vector<Reader> ReadersOf(Formats::RowTypes<Rows...>) {
+std::vector<Reader> ReadersOf(Formats::RowTypes<Rows...> rows) {
+    const std::array<Reader, sizeof...(Rows)> all = AllReaders(rows);
+    size_t place = 0;
     std::vector<Reader> readers;
     std::unordered_map<std::string_view, bool> leads;
-    const auto add = [&]<class Row>() {
+    const auto add = [&]<class Row>(Reader reader) {
         if constexpr (Row::FILES.with != nullptr) {
             static_assert(!Formats::StockRow<Row>, "the 3.3.5 file of a table is read whatever its newer file needs");
             const auto [lead, isNew] = leads.try_emplace(Row::FILES.with, false);
@@ -183,9 +92,9 @@ std::vector<Reader> ReadersOf(Formats::RowTypes<Rows...>) {
             }
         }
 
-        readers.push_back(&Read<Row>);
+        readers.push_back(reader);
     };
-    (add.template operator()<Rows>(), ...);
+    (add.template operator()<Rows>(all[place++]), ...);
     return readers;
 }
 
@@ -371,8 +280,8 @@ std::span<const StockTable> StockTables::Held() {
 template <class Row>
 void Tables::ReadEarly() {
     TableReading reading;
-    ReadStock<Row>(reading);
-    s_untoldStrayTexts<Row> = std::exchange(reading.strayTexts, 0);
+    TableReaders::ReadStock<Row>(reading);
+    TableReaders::s_untoldStrayTexts<Row> = std::exchange(reading.strayTexts, 0);
     reading.isRequired = true;
     TellStock(reading);
 }
