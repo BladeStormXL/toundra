@@ -14,6 +14,7 @@
 #include "engine/models/M2Shared.h"
 #include "engine/graphics/particles/ParticleSystem2.h"
 #include "game/entities/objects/Object_C.h"
+#include "game/spells/MaterialEffects.h"
 #include "game/world/World.h"
 #include <cstdint>
 #include <optional>
@@ -930,6 +931,8 @@ void CEffect::MoveToDestroyList() {
 }
 
 CEffect::~CEffect() {
+    MaterialEffects::Gone(*this);
+
     if (this->m_model) {
         if (this->m_model->m_attachParent) {
             this->m_model->DetachFromParent();

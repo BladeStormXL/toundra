@@ -1,0 +1,428 @@
+#include "game/spells/UnitAnimKits.h"
+
+#include <algorithm>
+#include <cmath>
+#include "engine/models/M2Model.h"
+#include "engine/platform/TimeManager.h"
+#include "game/data/Tables.h"
+#include "game/data/db2/AnimationRows.h"
+#include "game/data/db2/Animations.h"
+#include "game/entities/movement/Movement_C.h"
+#include "game/entities/units/Types.h"
+#include "game/entities/units/Unit.h"
+#include "game/entities/units/UnitAnimationKinds.h"
+#include "game/entities/units/UnitAuras.h"
+#include "game/entities/units/UnitFrame.h"
+#include "game/entities/units/UnitMotion.h"
+#include "game/entities/units/UnitMount.h"
+
+namespace {
+
+using namespace UnitAnimKits;
+using Segment = AnimKitSegmentRow;
+
+/// The rows of a configuration of bones.
+std::span<const AnimKitBonesRow* const> BonesOf(uint32_t configId) {
+    static std::vector<const AnimKitBonesRow*> s_bones;
+    static const AnimKitBonesRow* s_madeFor = nullptr;
+    const std::span<const AnimKitBonesRow> rows = g_table<AnimKitBonesRow>.Rows();
+
+    if (s_madeFor != rows.data()) {
+        s_madeFor = rows.data();
+        s_bones.clear();
+        s_bones.reserve(rows.size());
+
+        for (const AnimKitBonesRow& row : rows) {
+            s_bones.push_back(&row);
+        }
+
+        std::stable_sort(s_bones.begin(), s_bones.end(), [](const AnimKitBonesRow* left, const AnimKitBonesRow* right) { return left->configId < right->configId; });
+    }
+
+    const auto first = std::lower_bound(s_bones.begin(), s_bones.end(), configId, [](const AnimKitBonesRow* row, uint32_t id) { return row->configId < id; });
+    const auto last = std::find_if(first, s_bones.end(), [&](const AnimKitBonesRow* row) { return row->configId != configId; });
+    return { s_bones.data() + (first - s_bones.begin()), static_cast<size_t>(last - first) };
+}
+
+bool IsPose(const Segment& segment) {
+    return std::fabs(segment.speed) < AskedAnim::POSE;
+}
+
+bool IsReady(Unit unit) {
+    return unit->m_worldModel && unit->m_worldModel->IsLoaded(0, 0) && (unit->m_modelFlags & OBJECT_MODEL_FLAGS::OBJECT_MODEL_FLAG_POST_INITED);
+}
+
+/// How long the unit takes for the animation of a segment; 0 when its model does not have it.
+uint32_t LengthOf(Unit unit, const Segment& segment) {
+    if (!unit->m_worldModel || !Units::ModelHasAnim(unit, static_cast<uint32_t>(segment.animId))) {
+        return 0;
+    }
+
+    M2SequenceInfo info;
+    info.Clear();
+    unit->m_worldModel->GetSequenceInfo(unit->m_worldModel->ResolveSequenceFallback(Units::FormOf(unit, static_cast<uint32_t>(segment.animId))), 0, info);
+    return info.m_duration;
+}
+
+/// Whether the cast, the channel or the aura of the chain is still there.
+bool IsAsked(Unit unit, const Chain& chain) {
+    switch (chain.of) {
+        case Chain::CAST:
+            return static_cast<uint32_t>(unit.State().m_spells.m_castSpellId) == chain.spellId;
+        case Chain::CHANNEL:
+            return static_cast<uint32_t>(unit.Fields().unitChannelSpell) == chain.spellId;
+        case Chain::AURA:
+            break;
+    }
+
+    for (uint32_t index = 0; index < Units::GetAuraCount(unit); index++) {
+        if (unit.State().m_auras->m_handItemSpellIds[index] == chain.spellId) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+void Start(Chain& chain, uint32_t at) {
+    const Segment& segment = *chain.segment;
+    chain.waits = false;
+    chain.changed = true;
+    chain.seen = false;
+    chain.started = at;
+    chain.plays = segment.endCondition == Segment::END_WITH_ANIMATION ? std::max(segment.endConditionParam, 1u) : 1;
+    chain.over = AnimKits::Rests(segment, AnimKits::Of(chain.kitId));
+    std::erase_if(chain.starts, [&](const auto& start) { return start.first == segment.orderIndex; });
+    chain.starts.emplace_back(segment.orderIndex, at);
+}
+
+void Enter(Chain& chain, const Segment& segment, uint32_t at, uint32_t delay) {
+    chain.segment = &segment;
+
+    if (delay) {
+        chain.waits = true;
+        chain.changed = true;
+        chain.started = at + delay;
+    } else {
+        Start(chain, at);
+    }
+}
+
+/// The segment is over: on to the next one. False when the chain stays: it would go round without anything seen, and without
+/// any time.
+bool Advance(Chain& chain, uint32_t at) {
+    const AnimKits::Segments segments = AnimKits::Of(chain.kitId);
+
+    if (const Segment* const next = AnimKits::After(*chain.segment, segments)) {
+        Enter(chain, *next, at, next->startConditionDelay);
+    } else if (const Segment* const loop = AnimKits::LoopOf(*chain.segment, segments)) {
+        if (!chain.moved) {
+            return false;
+        }
+
+        chain.moved = false;
+        Enter(chain, *loop, at, 0);
+    } else {
+        chain.segment = nullptr;
+        chain.over = true;
+        chain.changed = true;
+    }
+
+    return true;
+}
+
+/// Whether the segment ends at a time, and when.
+bool EndsAt(Unit unit, const Chain& chain, uint32_t* time) {
+    const Segment& segment = *chain.segment;
+
+    switch (segment.endCondition) {
+        case Segment::END_AFTER_KIT_START:
+            *time = chain.kitStart + segment.endConditionDelay;
+            break;
+
+        case Segment::END_AFTER_ITS_START:
+            *time = chain.started + segment.endConditionDelay;
+            break;
+
+        case Segment::END_AFTER_START_OF: {
+            const auto named = std::find_if(chain.starts.begin(), chain.starts.end(), [&](const auto& start) { return start.first == segment.endConditionParam; });
+
+            if (named == chain.starts.end()) {
+                return false;
+            }
+
+            *time = named->second + segment.endConditionDelay;
+            break;
+        }
+
+        default:
+            if (!IsPose(segment) || !IsReady(unit)) {
+                return false;
+            }
+
+            *time = chain.started + LengthOf(unit, segment);
+            break;
+    }
+
+    // Not before it started.
+    if (static_cast<int32_t>(*time - chain.started) < 0) {
+        *time = chain.started;
+    }
+
+    return true;
+}
+
+/// Whether the unit has left the animation of a segment that ends with it, or cannot come to it.
+bool IsPassed(Unit unit, Chain& chain) {
+    if (chain.segment->endCondition != Segment::END_WITH_ANIMATION || IsPose(*chain.segment) || !IsReady(unit)) {
+        return false;
+    }
+
+    if (Units::IsHeldIn(unit, static_cast<uint32_t>(chain.segment->animId))) {
+        chain.seen = true;
+        return false;
+    }
+
+    chain.moved = chain.moved || chain.seen;
+
+    if (chain.seen || chain.of == Chain::AURA) {
+        return true;
+    }
+
+    return Units::Mount(unit).m_model || !Units::ModelHasAnim(unit, static_cast<uint32_t>(chain.segment->animId));
+}
+
+void Run(Unit unit, Chain& chain, uint32_t now) {
+    const size_t most = AnimKits::Of(chain.kitId).size();
+
+    for (size_t passed = 0; !chain.over && !chain.stays; passed++) {
+        const bool late = passed > most;
+
+        if (chain.waits) {
+            if (static_cast<int32_t>(now - chain.started) < 0) {
+                return;
+            }
+
+            Start(chain, chain.started);
+            continue;
+        }
+
+        if (uint32_t end; EndsAt(unit, chain, &end)) {
+            if (static_cast<int32_t>(now - end) < 0) {
+                return;
+            }
+
+            // Rounds nobody saw, while the client stood still, are not all gone through.
+            if (late) {
+                chain.started = now;
+                return;
+            }
+
+            chain.moved = chain.moved || end != chain.started;
+            chain.stays = !Advance(chain, end);
+            continue;
+        }
+
+        if (chain.changed || late || !IsPassed(unit, chain) || !Advance(chain, now)) {
+            return;
+        }
+    }
+}
+
+/// The unit shows what the chain asks now. One that is over is dropped first: the rows say what is held from here.
+void Tell(Unit unit, Chains& chains, size_t index) {
+    Chain& chain = chains[index];
+    const AskedAnim now = Now(chain);
+    const uint32_t before = chain.shownId;
+    const bool ofAura = chain.of == Chain::AURA;
+    chain.changed = false;
+    chain.shownId = now.id;
+
+    if (chain.over) {
+        chains.erase(chains.begin() + static_cast<ptrdiff_t>(index));
+    }
+
+    if (before && now.id && Units::IsHeldIn(unit, before) && Units::FormOf(unit, now.id) == Units::FormOf(unit, before)) {
+        Units::PlayAgain(unit, before, now);
+        return;
+    }
+
+    if (before) {
+        Units::EndHeldAnimation(unit, before);
+    }
+
+    if (ofAura) {
+        Units::UpdateAuraAnimation(unit);
+    } else {
+        Units::UpdateBaseAnimation(unit, ANIM_PLAY_FLAGS::PLAY_NONE, ANIM_SELECTION_FLAGS::ALL);
+    }
+}
+
+} // namespace
+
+AskedAnim UnitAnimKits::AskedOf(const AnimKitSegmentRow& segment) {
+    AskedAnim anim;
+
+    if (segment.animId <= 0 || !Animations::Find(static_cast<uint32_t>(segment.animId))) {
+        return anim;
+    }
+
+    // It takes the whole body when it moves the full body alone, and leaves the legs when it moves other bones alone. One that
+    // has the full body and a part of it moves each with a rank of its own: there, and where the bones are not known, the
+    // animation says it, as for one a row names itself.
+    anim.id = static_cast<uint32_t>(segment.animId);
+    anim.whole = !IsUpperBodyAnim(anim.id);
+    anim.time = segment.startTime;
+    anim.speed = IsPose(segment) ? AskedAnim::POSE : segment.speed;
+    const std::span<const AnimKitBonesRow* const> bones = BonesOf(segment.configId);
+    const auto full = std::count_if(bones.begin(), bones.end(), [](const AnimKitBonesRow* row) { return row->boneSet == AnimKitBonesRow::FULL_BODY; });
+
+    if (!bones.empty() && (!full || full == static_cast<ptrdiff_t>(bones.size()))) {
+        anim.whole = full != 0;
+    }
+
+    return anim;
+}
+
+bool UnitAnimKits::HasBones(const AnimKitSegmentRow& segment) {
+    return !BonesOf(segment.configId).empty();
+}
+
+UnitAnimKits::Chain* UnitAnimKits::Find(Chains& chains, Chain::Of of, uint32_t spellId) {
+    const auto found = std::find_if(chains.begin(), chains.end(), [&](const Chain& chain) { return !chain.gone && chain.of == of && chain.spellId == spellId; });
+    return found != chains.end() ? &*found : nullptr;
+}
+
+AskedAnim UnitAnimKits::Now(const Chain& chain) {
+    AskedAnim anim;
+
+    if (chain.segment && !chain.waits) {
+        anim = AskedOf(*chain.segment);
+        anim.lasts = true;
+    }
+
+    return anim;
+}
+
+void UnitAnimKits::Begin(Unit unit, Chains& chains, Chain::Of of, uint32_t spellId, uint32_t kitId, bool opens) {
+    const AnimKits::Segments segments = AnimKits::Of(kitId);
+    const AnimKits::Path path = AnimKits::PathOf(segments);
+    const uint32_t now = OsGetAsyncTimeMs();
+    Chain chain;
+    chain.of = of;
+    chain.spellId = spellId;
+    chain.kitId = kitId;
+    chain.kitStart = now;
+
+    if (const Chain* const before = Find(chains, of, spellId)) {
+        // Another row of the same moment asks for the kit too.
+        if (before->kitId == kitId && before->kitStart == now) {
+            return;
+        }
+
+        chain.shownId = before->shownId;
+        std::erase_if(chains, [before](const Chain& other) { return &other == before; });
+    }
+
+    // What the channel before this one left goes over into it.
+    for (Chain& left : chains) {
+        if (left.gone && left.of == of) {
+            chain.shownId = left.shownId;
+            left.shownId = 0;
+        }
+    }
+
+    const Segment* const first = opens ? path.last ? segments[0] : nullptr : path.last && !path.rests ? AnimKits::LoopOf(*path.last, segments) : nullptr;
+
+    if (first) {
+        Enter(chain, *first, now, opens ? first->startConditionDelay : 0);
+    } else {
+        chain.over = true;
+    }
+
+    chains.push_back(std::move(chain));
+    Tell(unit, chains, chains.size() - 1);
+}
+
+void UnitAnimKits::Ended(Unit unit, Chains& chains, uint32_t sequenceId) {
+    const uint32_t now = OsGetAsyncTimeMs();
+
+    for (Chain& chain : chains) {
+        if (chain.gone || chain.over || chain.waits || chain.changed || chain.started == now || !chain.segment || chain.segment->endCondition != Segment::END_WITH_ANIMATION || IsPose(*chain.segment)) {
+            continue;
+        }
+
+        const uint32_t anim = static_cast<uint32_t>(chain.segment->animId);
+
+        if (!Units::IsHeldIn(unit, anim) || !Units::IsPlayOf(unit, sequenceId, anim)) {
+            continue;
+        }
+
+        chain.moved = true;
+
+        if (chain.plays > 1) {
+            chain.plays--;
+            chain.changed = true;
+        } else {
+            Advance(chain, now);
+        }
+    }
+}
+
+void UnitAnimKits::Update(Unit unit, Chains& chains) {
+    const uint32_t now = OsGetAsyncTimeMs();
+
+    for (size_t index = 0; index < chains.size();) {
+        if (chains[index].gone || !IsAsked(unit, chains[index])) {
+            const uint32_t shown = chains[index].shownId;
+            chains.erase(chains.begin() + static_cast<ptrdiff_t>(index));
+
+            if (shown) {
+                Units::EndHeldAnimation(unit, shown);
+            }
+
+            continue;
+        }
+
+        Run(unit, chains[index], now);
+        const size_t before = chains.size();
+
+        if (chains[index].changed) {
+            Tell(unit, chains, index);
+        }
+
+        index += chains.size() == before;
+    }
+}
+
+bool UnitAnimKits::Close(Unit unit, const AskedAnim& held, const AskedAnim& closing) {
+    // A pose has no end.
+    if (!held.id || !closing.id || closing.speed == AskedAnim::POSE || !IsReady(unit) || !Units::IsHeldIn(unit, held.id) || !Units::ModelHasAnim(unit, closing.id)) {
+        return false;
+    }
+
+    if (Units::Mount(unit).m_model || Units::IsDeadOrAttachmentDying(unit) || unit.State().m_animation.m_specialIdleAnim != INVALID_ANIMATION) {
+        return false;
+    }
+
+    // Who goes already goes on with the legs.
+    if (closing.whole && (unit.State().m_movement->m_flags & MOVEMENTFLAG_HORIZONTAL_MOVE_MASK)) {
+        return false;
+    }
+
+    if (Units::FormOf(unit, held.id) == Units::FormOf(unit, closing.id)) {
+        Units::PlayAgain(unit, held.id, closing);
+    } else {
+        Units::PlayBaseAnimation(unit, closing.id, ANIM_PLAY_FLAGS::PLAY_NONE, &closing);
+    }
+
+    const auto& started = unit.State().m_animation.m_started;
+
+    if (std::none_of(std::begin(started), std::end(started), [&](const StartedAnim& anim) { return anim.asked == closing.id && !anim.lasts; })) {
+        return false;
+    }
+
+    // Kept to its end, as the animation of a cast that went is.
+    unit.State().m_animation.m_specialIdleAnim = static_cast<int32_t>(closing.id);
+    return true;
+}

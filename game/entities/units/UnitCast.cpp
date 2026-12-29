@@ -486,18 +486,9 @@ void Units::SetUIChannelSpell(Unit unit, int32_t spellId, int32_t duration) {
 /// The unit chooses again when it still plays what the channel had it hold: an animation that does not loop would stay.
 static void EndChannelAnimation(Unit unit, int32_t spellId) {
     const SpellRec* spell = g_table<SpellRec>.Find(spellId);
-    AskedAnim asked;
 
-    if (!spell || GetSpellVisual(spell)) {
-        return;
-    }
-
-    if (NewerVisuals::OpeningAnim(spell, false, &asked)) {
-        Units::EndHeldAnimation(unit, asked.id);
-    }
-
-    if (NewerVisuals::CastingAnim(spell, false, &asked)) {
-        Units::EndHeldAnimation(unit, asked.id);
+    if (spell && !GetSpellVisual(spell)) {
+        NewerVisuals::EndHeld(unit, spell, false);
     }
 }
 

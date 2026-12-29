@@ -83,11 +83,15 @@ struct PositionerEntryRow {
     /// How a place is found, in style: the source, or paramA of the way from the source to the destination.
     static constexpr int32_t PLACE_ON = 0;
     static constexpr int32_t PLACE_BETWEEN = 1;
+    /// The ground at the source.
+    static constexpr int32_t PLACE_ON_GROUND = 11;
     /// How a turn is found, in style: as the place is, or as the source is turned.
     static constexpr int32_t TURN_AS_PLACE = 0;
     static constexpr int32_t TURN_ON = 1;
     /// What a source or a destination is of: the unit the kit plays on. There are others, which nothing here reads.
     static constexpr int32_t FROM_UNIT = 0;
+    /// The way the client turns what is cast. In the data at hand it names no attachment where it is the source of a place.
+    static constexpr int32_t FROM_ORIENTATION = 2;
     /// What its value is: an attachment of a model, or a PositionerRow. Where a row of a model on a kit names both an
     /// attachment and a positioner, the two say the same attachment in nearly every row.
     static constexpr int32_t VALUE_ATTACHMENT = 1;

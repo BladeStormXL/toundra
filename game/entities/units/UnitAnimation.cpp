@@ -1,4 +1,5 @@
 #include "game/entities/units/UnitAnimation.h"
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -264,7 +265,7 @@ int32_t Units::GetSpellVisualKitAnim(Unit unit, uint32_t* anim, SpellVisualKitRe
         AskedAnim newer;
         const bool opens = (unit.State().m_animation.m_animFlags & UNIT_ANIM_FLAGS::UNIT_ANIM_FLAG_PRECAST_START) && NewerVisuals::OpeningAnim(spellRec, casting, &newer);
 
-        if ((!opens && !NewerVisuals::CastingAnim(spellRec, casting, &newer)) || !Units::ModelHasAnim(unit, newer.id)) {
+        if ((!opens && !NewerVisuals::CastingAnim(unit, spellRec, casting, &newer)) || !Units::ModelHasAnim(unit, newer.id)) {
             return 0;
         }
 
@@ -445,6 +446,26 @@ void Units::EndHeldAnimation(Unit unit, uint32_t anim) {
         }
 
         EndOnBone(unit, torso, bone, started.played, Units::IsPlayOf(unit, model->GetBoneSequenceId(bone), started));
+    }
+}
+
+bool Units::IsHeldIn(Unit unit, uint32_t anim) {
+    const auto& started = unit.State().m_animation.m_started;
+    return anim && std::any_of(std::begin(started), std::end(started), [&](const StartedAnim& one) { return one.lasts && one.asked == anim; });
+}
+
+void Units::PlayAgain(Unit unit, uint32_t held, const AskedAnim& asked) {
+    for (const bool torso : { true, false }) {
+        const StartedAnim started = unit.State().m_animation.m_started[torso];
+
+        if (!started.lasts || started.asked != held || (torso && unit.State().m_animation.m_splitBone == -1)) {
+            continue;
+        }
+
+        CM2Model* model = unit->m_worldModel;
+        const uint32_t bone = torso ? static_cast<uint32_t>(unit.State().m_animation.m_splitBone) : M2_KEY_BONE_NONE;
+        Units::SetKeyBoneSequence(unit, model, bone, started.played, M2_RANDOM_VARIATION, Units::StartOf(model, started.played, asked), asked.speed, 1, 1, 0);
+        unit.State().m_animation.m_started[torso] = { asked.id, started.played, asked.lasts };
     }
 }
 

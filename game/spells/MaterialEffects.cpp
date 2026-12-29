@@ -15,6 +15,7 @@
 #include "game/data/db2/Curves.h"
 #include "game/data/db2/MaterialEffectRows.h"
 #include "game/data/db2/SpellVisualRows.h"
+#include "game/entities/effects/Effect_C.h"
 #include "game/entities/manager/ObjectMgrClient.h"
 #include "game/entities/objects/Object_C.h"
 #include "game/spells/SpellTextures.h"
@@ -75,6 +76,14 @@ struct Body {
 };
 
 std::unordered_map<uint64_t, Body> s_bodies;
+/// The covers of the models of effects.
+struct Covered {
+    Effect cover;
+    /// As that of a body.
+    std::unique_ptr<SurfaceEffects> shown = std::make_unique<SurfaceEffects>();
+};
+
+std::unordered_map<const CEffect*, Covered> s_models;
 /// The records of those that left since the last Update.
 std::vector<std::unique_ptr<SurfaceEffects>> s_leaving;
 uint32_t s_started = 0;
@@ -229,7 +238,8 @@ bool Before(const Effect& first, const Effect& second) {
 
 /// Writes the values of an effect that shows into the record.
 void ValuesOf(const Effect& effect, uint32_t now, SurfaceEffects& shown) {
-    const float plain = ShareAt(effect, now);
+    // Below 0 it is over, which only the model of an effect still shows.
+    const float plain = std::max(ShareAt(effect, now), 0.0f);
     // Before its delay is over it does not show, whatever the curve starts with.
     const bool waits = Since(effect.started, now) < effect.times.delay;
     const float share = waits ? 0.0f : effect.times.curve ? Number(Curves::At(effect.times.curve, plain)) : plain;
@@ -300,6 +310,15 @@ void GiveToModel(uint64_t guid, const SurfaceEffects& shown) {
 
     if (object && object->GetModel()) {
         object->GetModel()->SetSurfaceEffects(shown, g_theGxDevicePtr->m_frameCount);
+    }
+}
+
+void GiveToModel(const CEffect& on, Covered& covered, uint32_t now) {
+    *covered.shown = SurfaceEffects();
+    ValuesOf(covered.cover, now, *covered.shown);
+
+    if (on.m_model && !covered.shown->values.IsNone()) {
+        on.m_model->SetSurfaceEffects(*covered.shown, g_theGxDevicePtr->m_frameCount);
     }
 }
 
@@ -392,9 +411,42 @@ uint32_t MaterialEffects::End(const CGObject_C* object, const std::function<bool
     return count;
 }
 
+Answer MaterialEffects::StartOnModel(const CEffect& effect, uint32_t dissolveId) {
+    Covered covered;
+    const Answer answer = ReadRow(SpellVisualKitEffectRow::TYPE_DISSOLVE, dissolveId, covered.cover);
+
+    if (answer == Answer::Started) {
+        covered.cover.type = SpellVisualKitEffectRow::TYPE_DISSOLVE;
+        covered.cover.rowId = dissolveId;
+        covered.cover.started = OsGetAsyncTimeMs();
+        Gone(effect);
+        // The frame that shows the model first may have had its Update already.
+        GiveToModel(effect, s_models.emplace(&effect, std::move(covered)).first->second, OsGetAsyncTimeMs());
+    }
+
+    return answer;
+}
+
+void MaterialEffects::EndOnModel(const CEffect& effect) {
+    if (const auto cover = s_models.find(&effect); cover != s_models.end()) {
+        BeginEnd(cover->second.cover, OsGetAsyncTimeMs());
+    }
+}
+
+void MaterialEffects::Gone(const CEffect& effect) {
+    if (const auto cover = s_models.find(&effect); cover != s_models.end()) {
+        s_leaving.push_back(std::move(cover->second.shown));
+        s_models.erase(cover);
+    }
+}
+
 void MaterialEffects::Update() {
     s_leaving.clear();
     const uint32_t now = OsGetAsyncTimeMs();
+
+    for (auto& [effect, covered] : s_models) {
+        GiveToModel(*effect, covered, now);
+    }
 
     for (auto body = s_bodies.begin(); body != s_bodies.end();) {
         UpdateBody(body->second, now);
@@ -414,6 +466,7 @@ void MaterialEffects::Gone(const CGObject_C* object) {
 
 void MaterialEffects::Clear() {
     s_bodies.clear();
+    s_models.clear();
     s_leaving.clear();
 }
 

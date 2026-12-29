@@ -144,8 +144,9 @@ struct AnimKitSegmentRow {
     /// What starts it, with a parameter and a delay, and what ends it. In the data at hand a start of 2 names in its
     /// parameter a segment of the same kit that comes before, in every row that has it, and an end of 0 is the one of a
     /// death before the dead body, of the start of a loop before the loop. Those of 2, 3 and 4 come with a delay: where the
-    /// next segment goes on with the same animation, it starts at the place the first one reached after that delay. A unit
-    /// reads the start of 2 and the end of 0 alone, the model of an effect all of them.
+    /// next segment goes on with the same animation, it starts at the place the first one reached after that delay.
+    /// A start of 1 names a segment too, and is not read: in the data at hand it is the one of a part of the body, the fingers
+    /// of a hand, beside the segment it names. An end of 5 has no meaning known.
     uint32_t startCondition = 0;
     uint32_t startConditionParam = 0;
     uint32_t startConditionDelay = 0;
