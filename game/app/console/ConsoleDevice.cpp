@@ -142,8 +142,43 @@ void ConsoleDeviceDestroy() {
     GxLogClose();
 }
 
+/// The smallest size of a window or a screen.
+static constexpr C2iVector LEAST_RESOLUTION = { 640, 480 };
+
+/// The sizes a full screen may have: those of the screen, or some common ones where it names none.
+static std::vector<C2iVector> FindResolutions() {
+    std::vector<C2iVector> resolutions;
+    TSGrowableArray<CGxMonitorMode> modes;
+    GxAdapterMonitorModes(modes);
+
+    for (uint32_t i = 0; i < modes.Count(); i++) {
+        const C2iVector& size = modes[i].size;
+
+        if (static_cast<float>(size.x) / size.y >= 1.248f && size.x >= LEAST_RESOLUTION.x && size.y >= LEAST_RESOLUTION.y && (resolutions.empty() || size.x != resolutions.back().x || size.y != resolutions.back().y)) {
+            resolutions.push_back(size);
+        }
+    }
+
+    if (resolutions.empty()) {
+        resolutions = { { 640, 480 }, { 800, 600 }, { 1024, 768 }, { 1152, 864 }, { 1280, 960 }, { 1280, 1024 }, { 1600, 1200 } };
+    }
+
+    return resolutions;
+}
+
+/// The largest size of a window, which may go over several screens.
+static C2iVector FindMostWindowSize() {
+    C2iVector most = GxAdapterScreensSize();
+
+    for (const C2iVector& resolution : FindResolutions()) {
+        most = { std::max(most.x, resolution.x), std::max(most.y, resolution.y) };
+    }
+
+    return most;
+}
+
 /**
- * Brings a format to what the screen can show. Full screen, or in a window larger than the desktop, a size the screen
+ * Brings a format to what the screen can show. Full screen, or in a window larger than all the screens together, a size the screen
  * does not have gives way to the desktop's own size and rate, and where the desktop is not known, to the largest of the
  * usual sizes below it that the screen has. A refresh rate the screen does not have at that size gives way to the
  * nearest one it has.
@@ -177,7 +212,9 @@ void ValidateFormatMonitor(CGxFormat& fmt) {
     desktop.size.y = 0;
     const bool desktopKnown = GxAdapterDesktopMode(desktop);
 
-    if (!fmt.window || !desktopKnown || desktop.size.x < fmt.size.x || desktop.size.y < fmt.size.y) {
+    const C2iVector mostWindow = FindMostWindowSize();
+
+    if (!fmt.window || !desktopKnown || mostWindow.x < fmt.size.x || mostWindow.y < fmt.size.y) {
         C2iVector size = fmt.size;
         auto usual = s_usualSizes.begin();
 
@@ -596,33 +633,9 @@ void SetGxCVars(const CGxFormat& format) {
     UpdateGxCVars();
 }
 
-/// The smallest size of a window or a screen.
-static constexpr C2iVector LEAST_RESOLUTION = { 640, 480 };
-
-/// The sizes a full screen may have: those of the screen, or some common ones where it names none.
-static std::vector<C2iVector> FindResolutions() {
-    std::vector<C2iVector> resolutions;
-    TSGrowableArray<CGxMonitorMode> modes;
-    GxAdapterMonitorModes(modes);
-
-    for (uint32_t i = 0; i < modes.Count(); i++) {
-        const C2iVector& size = modes[i].size;
-
-        if (static_cast<float>(size.x) / size.y >= 1.248f && size.x >= LEAST_RESOLUTION.x && size.y >= LEAST_RESOLUTION.y && (resolutions.empty() || size.x != resolutions.back().x || size.y != resolutions.back().y)) {
-            resolutions.push_back(size);
-        }
-    }
-
-    if (resolutions.empty()) {
-        resolutions = { { 640, 480 }, { 800, 600 }, { 1024, 768 }, { 1152, 864 }, { 1280, 960 }, { 1280, 1024 }, { 1600, 1200 } };
-    }
-
-    return resolutions;
-}
-
-/// "1920x1080", and nothing after it.
+/// "1920x1080" or "1920X1080", and nothing after it.
 static bool ReadResolution(std::string_view text, C2iVector& size) {
-    const size_t separator = text.find('x');
+    const size_t separator = text.find_first_of("xX");
 
     if (separator == std::string_view::npos) {
         return false;
@@ -642,15 +655,8 @@ static bool CVGxResolutionCallback(CVar* var, const char* oldValue, const char* 
         return false;
     }
 
-    const std::vector<C2iVector> resolutions = FindResolutions();
-
     if (s_requestedFormat.window) {
-        // A window may go over several screens.
-        C2iVector most = GxAdapterScreensSize();
-
-        for (const C2iVector& resolution : resolutions) {
-            most = { std::max(most.x, resolution.x), std::max(most.y, resolution.y) };
-        }
+        const C2iVector most = FindMostWindowSize();
 
         if (size.x < LEAST_RESOLUTION.x || size.y < LEAST_RESOLUTION.y || size.x > most.x || size.y > most.y) {
             char message[128];
@@ -658,7 +664,7 @@ static bool CVGxResolutionCallback(CVar* var, const char* oldValue, const char* 
             ConsoleWrite(message, DEFAULT_COLOR);
             return false;
         }
-    } else if (std::ranges::none_of(resolutions, [&](const C2iVector& resolution) { return resolution.x == size.x && resolution.y == size.y; })) {
+    } else if (const std::vector<C2iVector> resolutions = FindResolutions(); std::ranges::none_of(resolutions, [&](const C2iVector& resolution) { return resolution.x == size.x && resolution.y == size.y; })) {
         std::string message = "invalid resolution, must be one of ";
 
         for (const C2iVector& resolution : resolutions) {

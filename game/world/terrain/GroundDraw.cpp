@@ -50,8 +50,6 @@ namespace {
 constexpr size_t MOST_LIGHTS = 32;
 /// And for one chunk.
 constexpr uint32_t LAMPS_OF_CHUNK = 3;
-/// Of the pictures of the shadows and the lamps, to the screen.
-constexpr float LEAST_LIGHTING_SCALE = 0.25f;
 /// In yards. Nothing that moves goes that far from one frame to the next: the camera was put elsewhere.
 constexpr float CAMERA_JUMP = 100.0f;
 /// In yards past where the ground is whole: some seconds of the fastest flight.
