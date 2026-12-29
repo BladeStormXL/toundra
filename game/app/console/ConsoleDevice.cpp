@@ -798,7 +798,7 @@ void RegisterGxCVars() {
 
     CVar::Register("Brightness", "Brightness of the whole picture (0-100), at once: 50 leaves it as it is", CVAR_FLAGS::CVAR_ARCHIVE, "50", CVBrightnessCallback, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Between(0.0f, PictureColours::MOST_LEVEL));
     CVar::Register("Contrast", "Contrast of the whole picture (0-100), at once: 50 leaves it as it is", CVAR_FLAGS::CVAR_ARCHIVE, "50", CVContrastCallback, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Between(0.0f, PictureColours::MOST_LEVEL));
-    CVar::Register("colorblindSimulator", "Help for the colour blind: 0 none, 1 protanopia, 2 deuteranopia, 3 tritanopia. No effect yet: the colours it needs are not known", CVAR_FLAGS::CVAR_ARCHIVE, "0", CVColorblindSimulatorCallback, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Whole(0, 3));
+    CVar::Register("colorblindSimulator", "Help for the colour blind: 0 none, 1 protanopia, 2 deuteranopia, 3 tritanopia, at once", CVAR_FLAGS::CVAR_ARCHIVE, "0", CVColorblindSimulatorCallback, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Whole(0, 3));
     CVar::Register("colorblindWeaknessFactor", "Strength of colorblindSimulator (0-1)", CVAR_FLAGS::CVAR_ARCHIVE, "0.5", CVColorblindWeaknessFactorCallback, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Between(0.0f, 1.0f));
 
     // The rate of the first format, the desktop's: a rate no screen is asked about would fall on any nearby one.
