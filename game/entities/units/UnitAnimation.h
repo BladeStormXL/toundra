@@ -64,6 +64,8 @@ namespace Units {
     BOOL ChooseLootAnim(Unit unit, uint32_t selectionMask, uint32_t* animId);
     void SetAnimType(Unit unit, uint8_t animTier);
     void RequestTalkEmote(Unit unit, TALKANIMATION index);
+    /** The emote RequestTalkEmote plays for it; null when no row is one. */
+    const EmoteRow* TalkEmote(TALKANIMATION index);
     void UpdateClientStandState(Unit unit, UNITSTANDSTATE standState);
     BOOL CanPlayTurnAnim(Unit unit);
     BOOL CanPlayEmoteAnim(Unit unit);
@@ -106,6 +108,10 @@ namespace Units {
      * unit chooses again. What was started since is left alone, even when it is the same animation.
      */
     void EndHeldAnimation(Unit unit, uint32_t anim);
+    /** Whether an animation that was started with an AskedAnim, and that the model has under this id, still waits for its file. */
+    bool IsAnimWaiting(Unit unit, uint32_t played);
+    /** Where the model plays this animation, or it waits for its file, the unit chooses again what it does. Whatever started it. */
+    void EndPlayedAnimation(Unit unit, uint32_t played);
     BOOL ChooseCombatAnim(Unit unit, uint32_t selectionMask, uint32_t* anim, uint32_t* playbackFlags);
     BOOL ChooseShuffleAnim(Unit unit, uint32_t selectionMask, uint32_t* anim);
     BOOL ChooseStandStateAnim(Unit unit, uint32_t selectionMask, uint32_t* anim);

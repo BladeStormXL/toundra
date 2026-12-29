@@ -50,6 +50,7 @@
 #include "game/entities/units/UnitTracking.h"
 #include "game/entities/units/UnitWeapons.h"
 #include "game/entities/units/Units.h"
+#include "game/extensions/Tables.h"
 #include "game/sound/SoundInterface2.h"
 #include "game/spells/NewerVisuals.h"
 #include "game/spells/SpellEnums.h"
@@ -610,6 +611,9 @@ void UnitBase::PlaySpellVisualKit_HandleWeapons(CGObject_C& object, const SpellR
         spellId = spell->m_ID;
     }
 
+    // A kit an extension shows on the character of the player leaves the weapons where the server knows them to be.
+    const bool isShown = ExtensionTables::IsSpeakerCall(unit) && Units::IsActivePlayer(unit);
+    const bool sheathes = !isShown && (!spell || !(spell->m_attributes & SPELL_ATTR0::SPELL_ATTR0_DO_NOT_SHEATH));
     const SpellVisualEffectNameRec* effectName = g_table<SpellVisualEffectNameRec>.Find(kit->m_leftWeaponEffect);
 
 #if defined(TOUNDRA_ASSERTIONS)
@@ -619,7 +623,7 @@ void UnitBase::PlaySpellVisualKit_HandleWeapons(CGObject_C& object, const SpellR
 #endif
 
     if (effectName && !(Units::GetModelData(unit)->flags & CreatureModelRow::MODEL_FLAGS::NO_ATTACHED_WEAPONS)) {
-        if (!spell || !(spell->m_attributes & SPELL_ATTR0::SPELL_ATTR0_DO_NOT_SHEATH)) {
+        if (sheathes) {
             Units::SetSheatheState(unit, WEAPONMODE_SHEATHEDMODE, TRUE, FALSE);
         }
 
@@ -636,7 +640,7 @@ void UnitBase::PlaySpellVisualKit_HandleWeapons(CGObject_C& object, const SpellR
 #endif
 
     if (effectName && !(Units::GetModelData(unit)->flags & CreatureModelRow::MODEL_FLAGS::NO_ATTACHED_WEAPONS)) {
-        if (!spell || !(spell->m_attributes & SPELL_ATTR0::SPELL_ATTR0_DO_NOT_SHEATH)) {
+        if (sheathes) {
             Units::SetSheatheState(unit, WEAPONMODE_SHEATHEDMODE, TRUE, FALSE);
         }
 

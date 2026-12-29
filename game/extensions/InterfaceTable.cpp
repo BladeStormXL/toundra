@@ -415,6 +415,7 @@ namespace ExtensionTables {
 
     void GameClosing() {
         s_gameOpen = false;
+        SpeakerGiveBack();
     }
 
     void LoginOpened() {
