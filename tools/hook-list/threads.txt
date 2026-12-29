@@ -54,6 +54,7 @@ ModelBoneSetFile::Parse
 ModelFileLoad::ReadModelFile
 ModelFileLoad::ReadSkinFile
 ModelGeometryStore::Make*
+ModelGeometryStore::Take
 ModelKeysLoad::Read
 ModelLevelLoad::Read
 SoundEngine.cpp!`anonymous namespace'::ArchiveFile::read
