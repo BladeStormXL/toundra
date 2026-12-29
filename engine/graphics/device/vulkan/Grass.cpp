@@ -1258,7 +1258,11 @@ bool Grass::Prepare(const GrassPass& pass, const TargetFormats& targets) {
         return false;
     }
 
-    this->m_lampsKept = plan.kept;
+    // The mirrored plants have no lamps, and those of the screen are still in the pictures.
+    if (!pass.view.isMirrored) {
+        this->m_lampsKept = plan.kept;
+    }
+
     this->m_counts.draws = static_cast<uint32_t>(this->Now().modelsDrawn.size());
     this->m_counts.plants = this->Now().plantsGiven;
     this->Now().isReady = true;
