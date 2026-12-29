@@ -137,6 +137,15 @@ class PlayerPrograms final : public GroundPrograms {
         Modern::FillGroundProjection(modern, bytes.subspan(PROJECTION, Modern::GROUND_PROJECTION_BYTES));
     }
 
+    DrawFields FieldsOf(std::span<const uint8_t> view) const override {
+        const std::span<const std::byte> bytes = std::as_bytes(view);
+        DrawFields fields;
+        fields.Take(FieldBlock::Scene, bytes.subspan(SCENE, Modern::GROUND_SCENE_BYTES));
+        fields.Take(FieldBlock::ExtraLight, bytes.subspan(EXTRA_LIGHT, Modern::GROUND_EXTRA_LIGHT_BYTES));
+        fields.Take(FieldBlock::Light, bytes.subspan(LIGHT, Modern::GROUND_LIGHT_BYTES));
+        return fields;
+    }
+
     /**
      * The block holds the size of the target, by which a pixel finds its place in the pictures of the screen. A second view of
      * another size in the same submission has the size of the first. A smaller one reads its pictures where GroundLighting drew them; a

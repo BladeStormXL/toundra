@@ -3,6 +3,7 @@
 #include <cstdlib>
 #include "engine/graphics/device/CGxDevice.h"
 #include "engine/graphics/device/GxPerf.h"
+#include "engine/graphics/device/vulkan/FoldCheck.h"
 #include "engine/platform/PreciseSleep.h"
 
 namespace GxVk {
@@ -310,6 +311,9 @@ Slice Frames::Upload(VkDeviceSize size, VkDeviceSize alignment) {
     if (size > BLOCK_BYTES) {
         Buffer buffer = this->m_context->CreateBuffer(size, BLOCK_USAGE, BufferMemory::Upload, "Upload (large)");
         slice = { buffer.mapped, buffer.handle, 0, buffer.address };
+#ifdef TOUNDRA_DEBUG_FEATURES
+        FoldCheck::Get().NoteUpload(slice, size);
+#endif
         this->Retire(buffer);
         return slice;
     }
@@ -342,6 +346,9 @@ Slice Frames::Upload(VkDeviceSize size, VkDeviceSize alignment) {
     slice.buffer = block.handle;
     slice.offset = offset;
     slice.address = block.address + offset;
+#ifdef TOUNDRA_DEBUG_FEATURES
+    FoldCheck::Get().NoteUpload(slice, size);
+#endif
     return slice;
 }
 
@@ -539,6 +546,10 @@ void Frames::SubmitBeside(Slot& slot, std::span<const VkCommandBufferSubmitInfo>
 }
 
 uint64_t Frames::Submit(VkSemaphore wait, VkSemaphore signal) {
+#ifdef TOUNDRA_DEBUG_FEATURES
+    FoldCheck::Get().Look();
+#endif
+
     Slot& slot = this->m_slots[this->m_slot];
     VkCommandBufferSubmitInfo commands[1 + DRAW_PARTS] = {};
     uint32_t commandCount = 0;

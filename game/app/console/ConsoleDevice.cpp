@@ -577,6 +577,11 @@ static bool CVLowLatencyModeCallback(CVar* var, const char* oldValue, const char
     return true;
 }
 
+static bool CVFoldedPipelinesCallback(CVar* var, const char* oldValue, const char* value, void* arg) {
+    CGxDevice::s_wantsFoldedPipelines = SStrToInt(value) != 0;
+    return true;
+}
+
 static const char GX_API_NAME[] = "Vulkan";
 
 // (port) There is one API: any other value is refused, also the one an older Config.wtf holds when the setting is registered.
@@ -782,6 +787,7 @@ void RegisterGxCVars() {
     s_cvGxMultisample = CVar::Register("gxMultisample", "multisample", CVAR_FLAGS::CVAR_ARCHIVE_LATCH, value, CVGxMultisampleCallback, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Whole(1, 16));
 
     CVar::Register("LowLatencyMode", "Less time between a key or the mouse and the picture: 0 off, 1 the client waits before it reads the input rather than after. At once", CVAR_FLAGS::CVAR_ARCHIVE, "1", CVLowLatencyModeCallback, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Switch());
+    CVar::Register("foldedPipelines", "Leaves out of the shaders what the settings switch off, once they have been the same for some seconds: the same picture, less work for the card. 1 on, 0 off. At once", CVAR_FLAGS::CVAR_ARCHIVE, "1", CVFoldedPipelinesCallback, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Switch());
     s_cvMaxFPS = CVar::Register("maxFPS", "Set FPS limit", CVAR_FLAGS::CVAR_ARCHIVE, "200", CVGxMaxFPSCallback, CATEGORY_GRAPHICS, false, nullptr, false, FRAMES_A_SECOND);
     s_cvMaxFPSBk = CVar::Register("maxFPSBk", "Set background FPS limit", CVAR_FLAGS::CVAR_ARCHIVE, "30", CVGxMaxFPSBkCallback, CATEGORY_GRAPHICS, false, nullptr, false, FRAMES_BEHIND);
     s_cvVideoOptionsVersion = CVar::Register("videoOptionsVersion", "Video options version", CVAR_FLAGS::CVAR_ARCHIVE_LATCH, "0", CVVideoOptionsVersionCallback, CATEGORY_GRAPHICS, false, nullptr, false);

@@ -7,6 +7,7 @@
 #include <iterator>
 #include "engine/graphics/device/BuildingFormulas.h"
 #include "engine/graphics/device/modern-programs/ScreenFog.h"
+#include "engine/graphics/device/vulkan/FoldCheck.h"
 #include "engine/graphics/device/world-programs/GroundRecords.h"
 
 namespace GxVk {
@@ -182,6 +183,7 @@ void Buildings::Create(Context& context, Frames& frames, Bindless& bindless, Pip
     this->m_pipelines = &pipelines;
     this->m_programs = std::move(programs);
     this->m_maker.Create(pipelines);
+    this->m_folded.Create(pipelines, this->m_maker, "buildings");
     this->m_sunMaps.Create(context, frames, bindless, pipelines, this->m_maker);
     this->m_numbers.Create(1, MOST_ITEMS - 1);
     this->m_placeNumbers.Create(1, MOST_PLACES - 1);
@@ -192,6 +194,7 @@ void Buildings::Destroy() {
         return;
     }
 
+    this->m_folded.Destroy();
     this->m_maker.Destroy();
     this->m_sunMaps.Destroy();
     const VkDevice device = this->m_context->m_device;
@@ -226,6 +229,7 @@ void Buildings::Destroy() {
     this->m_kept.clear();
     this->m_placeOf.clear();
     this->m_drawn.clear();
+    this->m_folds.clear();
     this->m_submission = this->m_sweptIn = this->m_sharedIn = 0;
     this->m_refusedIn = {};
     this->m_isUsed = false;
@@ -562,7 +566,9 @@ Buildings::Choice Buildings::FindChoice(const Modern::BuildingMaterial& material
     bool isRefused = pair->found.state == FoundPrograms::State::Never;
 
     if (pair->found.state == FoundPrograms::State::Ready) {
-        choice.pipeline = this->m_maker.Get(this->Describe(pair->found, material.blend), &isRefused);
+        const PipelineDesc desc = this->Describe(pair->found, material.blend);
+        choice.pipeline = this->m_maker.Get(desc, &isRefused);
+        choice.folds = this->m_folded.Find(desc, choice.pipeline);
     }
 
     choice.state = choice.pipeline ? Choice::State::Ready : isRefused ? Choice::State::Refused : Choice::State::Loading;
@@ -637,6 +643,7 @@ void Buildings::SetFrame(const BuildingPicture& picture) {
 
 uint32_t Buildings::Prepare(const BuildingPicture& picture, const TargetFormats& targets, std::span<const BuildingItem> items) {
     this->m_drawn.assign(items.size(), {});
+    this->m_folds.assign(items.size(), {});
     this->m_leftOut = {};
 
     this->m_scene.submission = 0;
@@ -660,6 +667,7 @@ uint32_t Buildings::Prepare(const BuildingPicture& picture, const TargetFormats&
         this->m_lastMirrored = std::chrono::steady_clock::now();
     }
 
+    this->m_folded.Step(std::chrono::steady_clock::now());
     this->m_targets = targets;
     this->m_passes = picture.passes;
     this->m_prepassTargets = picture.prepass;
@@ -713,13 +721,15 @@ uint32_t Buildings::Prepare(const BuildingPicture& picture, const TargetFormats&
         }
 
         const uint32_t place = item.vertices.buffer && item.indices ? this->FindPlace(item) : NONE;
-        const uint32_t number = place != NONE ? this->FindRecords(item, place) : 0;
+        Fold& fold = this->m_folds[i];
+        const uint32_t number = place != NONE ? this->FindRecords(item, place, fold.own) : 0;
 
         if (!number) {
             this->m_leftOut.noRoom++;
             continue;
         }
 
+        fold.folds = choice.folds;
         Drawn& to = this->m_drawn[i];
         to.pipeline = choice.pipeline;
         to.prepass = choice.prepass;
@@ -741,10 +751,21 @@ uint32_t Buildings::Prepare(const BuildingPicture& picture, const TargetFormats&
         this->m_leftOut.noRoom += drawn;
         drawn = 0;
     } else {
+        // Not before: a pipeline is chosen by what is in the blocks of this picture.
+        for (size_t i = 0; i < items.size(); i++) {
+            if (const Fold& fold = this->m_folds[i]; fold.folds) {
+                DrawFields fields = this->m_fields;
+                fields.Put(fold.own);
+                this->m_drawn[i].pipeline = this->m_folded.Choose(fold.folds, this->m_drawn[i].pipeline, fields);
+            }
+        }
+
         const Buffer& view = this->m_pictures[this->m_picture].view;
         this->m_scene = { this->m_frame, this->m_quality, this->m_ways, view.address + UNREAD, view.address + EXTRA_LIGHT, view.address + LIGHT, view.address + PROJECTION, view.address + SCREEN, view.address + CELLS,
             view.address + SHADOWS, this->m_pictures[this->m_picture].lamps.handle, this->m_pictures[this->m_picture].cellsView, this->m_submission, this->m_picture, this->m_memoryVersion };
         this->m_scene.bearerCells = this->m_hasBearerCells ? view.address + BEARER_CELLS : 0;
+        this->m_scene.fields = this->m_fields;
+        this->m_scene.bearerFields = this->m_bearerFields;
         this->m_scene.frame.frame.fogs = {};
         this->m_scene.frame.groupFogs = {};
     }
@@ -785,7 +806,7 @@ uint32_t Buildings::FindPlace(const BuildingItem& item) {
     return place.number;
 }
 
-uint32_t Buildings::FindRecords(const BuildingItem& item, uint32_t place) {
+uint32_t Buildings::FindRecords(const BuildingItem& item, uint32_t place, DrawFields& own) {
     const Modern::BuildingMaterial& material = *item.material;
     const Modern::BuildingLight& light = *item.light;
     const bool hasOwnLight = Modern::BuildingLightIsOwn(light, material);
@@ -810,7 +831,7 @@ uint32_t Buildings::FindRecords(const BuildingItem& item, uint32_t place) {
             kept.number = this->m_numbers.Take(1, *this->m_frames);
         }
 
-        const bool isWritten = kept.number && this->ReserveRecords(kept.number + 1) && this->WriteItem(item, kept.number, place);
+        const bool isWritten = kept.number && this->ReserveRecords(kept.number + 1) && this->WriteItem(item, kept.number, place, kept.surface);
 
         if (!isWritten) {
             if (kept.number) {
@@ -824,8 +845,10 @@ uint32_t Buildings::FindRecords(const BuildingItem& item, uint32_t place) {
         kept.words = words;
     }
 
+    own = kept.surface;
+
     // It holds directions as the camera sees them.
-    if (hasOwnLight && !this->WriteLight(item, kept.number)) {
+    if (hasOwnLight && !this->WriteLight(item, kept.number, own)) {
         return 0;
     }
 
@@ -833,7 +856,7 @@ uint32_t Buildings::FindRecords(const BuildingItem& item, uint32_t place) {
     return kept.number;
 }
 
-bool Buildings::WriteItem(const BuildingItem& item, uint32_t number, uint32_t place) {
+bool Buildings::WriteItem(const BuildingItem& item, uint32_t number, uint32_t place, DrawFields& surface) {
     const PictureMemory& memory = this->m_pictures[this->m_picture];
     const Modern::BuildingMaterial& material = *item.material;
     const VkDeviceAddress blocks = this->BlockAddress(number);
@@ -845,7 +868,14 @@ bool Buildings::WriteItem(const BuildingItem& item, uint32_t number, uint32_t pl
         return false;
     }
 
-    Modern::FillBuildingSurface(this->m_frame, *item.light, material, this->m_quality, Bytes(toBlocks, SURFACE, Modern::BUILDING_SURFACE_BYTES), item.drawnShare, item.paneShare);
+    std::array<std::byte, Modern::BUILDING_SURFACE_BYTES> surfaceBlock;
+    surface = {};
+
+    if (Modern::FillBuildingSurface(this->m_frame, *item.light, material, this->m_quality, surfaceBlock, item.drawnShare, item.paneShare)) {
+        surface.Take(FieldBlock::Surface, surfaceBlock);
+        std::ranges::copy(surfaceBlock, Bytes(toBlocks, SURFACE, Modern::BUILDING_SURFACE_BYTES).begin());
+    }
+
     Modern::FillBuildingMaterial(material, this->m_quality, Bytes(toBlocks, MATERIAL, Modern::BUILDING_MATERIAL_BYTES));
     Modern::FillBuildingCoordinates(material, this->m_quality, Bytes(toBlocks, COORDINATES, Modern::BUILDING_COORDINATES_BYTES));
 
@@ -868,19 +898,28 @@ bool Buildings::WriteItem(const BuildingItem& item, uint32_t number, uint32_t pl
     return Modern::FillBuildingPixelRecord(this->m_frame, material, this->m_quality, pixel, std::as_writable_bytes(toPixel)) && Modern::FillBuildingVertexRecord(this->m_frame, vertex, std::as_writable_bytes(toVertex));
 }
 
-bool Buildings::WriteLight(const BuildingItem& item, uint32_t number) {
+bool Buildings::WriteLight(const BuildingItem& item, uint32_t number, DrawFields& own) {
     const std::span<uint8_t> to = this->Write(this->m_pages[number / PAGE_ITEMS], static_cast<VkDeviceSize>(number % PAGE_ITEMS) * ITEM_BYTES + OWN_LIGHT, Modern::BUILDING_LIGHT_BYTES);
-    return !to.empty() && Modern::FillBuildingLight(this->m_frame, *item.light, *item.material, std::as_writable_bytes(to));
-}
+    std::array<std::byte, Modern::BUILDING_LIGHT_BYTES> block;
 
-bool Buildings::WriteView() {
-    const std::span<uint8_t> to = this->Write(this->m_pictures[this->m_picture].view, 0, VIEW_BYTES);
-
-    if (to.empty()) {
+    if (to.empty() || !Modern::FillBuildingLight(this->m_frame, *item.light, *item.material, block)) {
         return false;
     }
 
-    std::ranges::fill(to.subspan(UNREAD, UNREAD_BYTES), uint8_t(0));
+    own.Take(FieldBlock::Light, block);
+    std::ranges::copy(block, std::as_writable_bytes(to).begin());
+    return true;
+}
+
+bool Buildings::WriteView() {
+    const std::span<uint8_t> view = this->Write(this->m_pictures[this->m_picture].view, 0, VIEW_BYTES);
+
+    if (view.empty()) {
+        return false;
+    }
+
+    // Filled apart, for the values in it to be read back.
+    std::array<uint8_t, VIEW_BYTES> to = {};
     const bool isCarried = this->m_quality.localLights && std::ranges::any_of(this->m_lamps, [](const Modern::BuildingLamp& lamp) { return lamp.bearerReach > 0.0f; });
     const bool hasBearers = isCarried && this->MakeBearerCells(this->m_pictures[this->m_picture]);
 
@@ -890,10 +929,25 @@ bool Buildings::WriteView() {
 
     const bool hasLamps = this->WriteLamps();
     this->m_hasBearerCells = hasLamps && hasBearers && this->WriteBearerLamps(Bytes(to, BEARER_CELLS, Modern::BUILDING_CELLS_BYTES));
-    return Modern::FillBuildingScene(this->m_frame, Bytes(to, SCENE, Modern::BUILDING_SCENE_BYTES)) && Modern::FillBuildingExtraLight(this->m_frame, Bytes(to, EXTRA_LIGHT, Modern::BUILDING_EXTRA_LIGHT_BYTES))
+    const bool isFilled = Modern::FillBuildingScene(this->m_frame, Bytes(to, SCENE, Modern::BUILDING_SCENE_BYTES)) && Modern::FillBuildingExtraLight(this->m_frame, Bytes(to, EXTRA_LIGHT, Modern::BUILDING_EXTRA_LIGHT_BYTES))
         && Modern::FillBuildingLight(this->m_frame, {}, {}, Bytes(to, LIGHT, Modern::BUILDING_LIGHT_BYTES)) && Modern::FillBuildingProjection(this->m_frame, Bytes(to, PROJECTION, Modern::BUILDING_PROJECTION_BYTES))
         && Modern::FillBuildingScreen(this->m_frame, Bytes(to, SCREEN, Modern::BUILDING_SCREEN_BYTES)) && Modern::FillBuildingCells(this->m_cellsOfView, hasLamps, Bytes(to, CELLS, Modern::BUILDING_CELLS_BYTES))
         && Modern::FillBuildingShadows(this->m_frame, this->m_sunMaps.Shadows(this->m_frame.frame), Bytes(to, SHADOWS, Modern::BUILDING_SHADOWS_BYTES));
+
+    if (!isFilled) {
+        return false;
+    }
+
+    this->m_fields = {};
+    this->m_fields.Take(FieldBlock::Cells, Bytes(to, CELLS, Modern::BUILDING_CELLS_BYTES));
+    this->m_fields.Take(FieldBlock::Scene, Bytes(to, SCENE, Modern::BUILDING_SCENE_BYTES));
+    this->m_fields.Take(FieldBlock::ExtraLight, Bytes(to, EXTRA_LIGHT, Modern::BUILDING_EXTRA_LIGHT_BYTES));
+    this->m_fields.Take(FieldBlock::Light, Bytes(to, LIGHT, Modern::BUILDING_LIGHT_BYTES));
+    this->m_fields.Take(FieldBlock::Shadows, Bytes(to, SHADOWS, Modern::BUILDING_SHADOWS_BYTES));
+    this->m_bearerFields = {};
+    this->m_bearerFields.Take(FieldBlock::Cells, Bytes(to, BEARER_CELLS, Modern::BUILDING_CELLS_BYTES));
+    std::ranges::copy(to, view.begin());
+    return true;
 }
 
 bool Buildings::WriteLamps() {
@@ -1130,10 +1184,15 @@ void Buildings::Draw(VkCommandBuffer commands, uint32_t item) {
     }
 
     const Drawn& drawn = this->m_drawn[item];
+    const bool isOther = this->m_bound.pipeline != drawn.pipeline;
 
-    if (this->m_bound.pipeline != drawn.pipeline) {
+    if (isOther) {
         vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, drawn.pipeline);
     }
+
+#ifdef TOUNDRA_DEBUG_FEATURES
+    FoldCheck::Get().NoteDraw(drawn.pipeline, this->m_pixelRecords.Memory().address + static_cast<VkDeviceAddress>(drawn.number) * Modern::RECORD_BYTES, isOther);
+#endif
 
     for (uint32_t i = 0; i < STREAMS; i++) {
         const BuildingStream& stream = drawn.streams[i];

@@ -408,6 +408,9 @@ class CGxDevice {
     static bool s_wantsLastCopyNoise;
     /// LowLatencyMode: a frame waits before it reads its input, not after. The device follows from the next frame on.
     static bool s_wantsLowLatency;
+    /// foldedPipelines: once values that switch parts of a program off have been drawn for some seconds, the program is made without these parts.
+    /// The picture is the same. The device follows from the next draw on.
+    static bool s_wantsFoldedPipelines;
 #ifdef TOUNDRA_DEBUG_FEATURES
     /// When the input was last read, as a measure tells it.
     static int64_t s_inputReadNs;

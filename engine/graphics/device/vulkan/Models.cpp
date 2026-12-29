@@ -7,6 +7,7 @@
 #include "engine/graphics/device/CGxDevice.h"
 #include "engine/graphics/device/modern-programs/Decal.h"
 #include "engine/graphics/device/modern-programs/ModelEffect.h"
+#include "engine/graphics/device/vulkan/FoldCheck.h"
 #include "engine/graphics/device/world-programs/GroundRecords.h"
 #include "engine/math/C44Matrix.h"
 
@@ -138,6 +139,7 @@ void Models::Create(Context& context, Frames& frames, Bindless& bindless, Pipeli
     this->m_pipelines = &pipelines;
     this->m_programs = std::move(programs);
     this->m_maker.Create(pipelines);
+    this->m_folded.Create(pipelines, this->m_maker, "models");
     // What the buildings are given today, until the first pass says it.
     this->m_quality = QualityOf({});
     this->m_quality.occlusion = false;
@@ -150,6 +152,7 @@ void Models::Destroy() {
         return;
     }
 
+    this->m_folded.Destroy();
     this->m_maker.Destroy();
     vkDestroyDescriptorPool(this->m_context->m_device, this->m_pool, nullptr);
 
@@ -463,21 +466,30 @@ PipelineDesc Models::Describe(const FoundPrograms& programs, const Modern::Model
     return desc;
 }
 
-Models::Choice::State Models::FindPipeline(const Modern::ModelKind& kind, bool namesBones, ModelCover cover, const TargetFormats& targets, bool ahead, bool asksRefused, VkPipeline& pipeline) {
+Models::Choice Models::FindPipeline(const Modern::ModelKind& kind, bool namesBones, ModelCover cover, const TargetFormats& targets, bool ahead, bool asksRefused) {
     Modern::ProgramPair names;
+    Choice choice;
 
     if (!ChoosePrograms(kind, names)) {
-        return Choice::State::OtherShader;
+        choice.state = Choice::State::OtherShader;
+        return choice;
     }
 
     const FoundPrograms& found = this->FindPrograms(names, asksRefused);
     bool isRefused = found.state == FoundPrograms::State::Never;
 
     if (found.state == FoundPrograms::State::Ready) {
-        pipeline = this->m_maker.Get(this->Describe(found, kind, namesBones, cover, targets), &isRefused, ahead);
+        const PipelineDesc desc = this->Describe(found, kind, namesBones, cover, targets);
+        choice.pipeline = this->m_maker.Get(desc, &isRefused, ahead);
+
+        // An effect fills some blocks its own way, and a depth has no light to leave out.
+        if (!kind.effect && !kind.prepass && cover != ModelCover::DepthOnly) {
+            choice.folds = this->m_folded.Find(desc, choice.pipeline);
+        }
     }
 
-    return pipeline ? Choice::State::Ready : isRefused ? Choice::State::Refused : Choice::State::Loading;
+    choice.state = choice.pipeline ? Choice::State::Ready : isRefused ? Choice::State::Refused : Choice::State::Loading;
+    return choice;
 }
 
 const FoundPrograms& Models::FindPrograms(const Modern::ProgramPair& names, bool asksRefused) {
@@ -580,22 +592,24 @@ Models::Choice Models::FindChoice(const Modern::ModelMaterial& material, Modern:
     Modern::ModelKind kind = Modern::MakeModelKind(material, vertices, this->Quality(), this->m_ways);
     // The program of a cut is chosen for that pass by its part, and no other part is in it.
     kind.prepass = prepass && material.effect != Modern::ModelEffectPart::CutDepth;
-    choice.pipeline = VK_NULL_HANDLE;
-    choice.state = this->FindPipeline(kind, namesBones, cover, targets, ahead, wasRefused, choice.pipeline);
+    const Choice found = this->FindPipeline(kind, namesBones, cover, targets, ahead, wasRefused);
+    choice.state = found.state;
+    choice.pipeline = found.pipeline;
+    choice.folds = found.folds;
     choice.isComplete = true;
 
     if (!prepass && kind.softEdge && kind.blend >= Modern::ModelBlend::Blended) {
         const bool standsIn = kind.quality.softEdges && choice.state != State::Ready;
         Modern::ModelKind other = kind;
         other.quality.softEdges = !kind.quality.softEdges;
-        VkPipeline pipeline = VK_NULL_HANDLE;
-        const State state = this->FindPipeline(other, namesBones, cover, targets, ahead || !standsIn, wasRefused, pipeline);
-        choice.isComplete = choice.state != State::Loading && state != State::Loading;
+        const Choice second = this->FindPipeline(other, namesBones, cover, targets, ahead || !standsIn, wasRefused);
+        choice.isComplete = choice.state != State::Loading && second.state != State::Loading;
 
         // Without the depth the soft one has nothing to read, so it never stands in for the hard one.
-        if (standsIn && (state == State::Ready || state == State::Loading)) {
-            choice.state = state;
-            choice.pipeline = pipeline;
+        if (standsIn && (second.state == State::Ready || second.state == State::Loading)) {
+            choice.state = second.state;
+            choice.pipeline = second.pipeline;
+            choice.folds = second.folds;
         }
     }
 
@@ -777,7 +791,7 @@ VkDeviceAddress Models::WritePlaces(const ModelPass& pass, const ModelItem& item
     return address;
 }
 
-bool Models::WriteItem(const ModelPass& pass, const ModelItem& item, const Choice& choice, std::span<std::byte> pixelRecord, std::span<std::byte> vertexRecord) {
+bool Models::WriteItem(const ModelPass& pass, const ModelItem& item, const Choice& choice, std::span<std::byte> pixelRecord, std::span<std::byte> vertexRecord, DrawFields& fields) {
     const SceneOfPicture& scene = *this->m_scene;
     const Modern::ModelMaterial& material = pass.materials[item.material];
     const Modern::ModelState& state = pass.states[item.state];
@@ -808,25 +822,34 @@ bool Models::WriteItem(const ModelPass& pass, const ModelItem& item, const Choic
         }
     }
 
-    const std::span<std::byte> surface = this->Allocate(Modern::ModelSurfaceBytes(copies.size()), pixel.surface);
+    const size_t surfaceBytes = Modern::ModelSurfaceBytes(copies.size());
+    const std::span<std::byte> toSurface = this->Allocate(surfaceBytes, pixel.surface);
+    this->m_surface.resize(std::max(this->m_surface.size(), surfaceBytes));
+    const std::span<std::byte> surface = std::span(this->m_surface).first(surfaceBytes);
     // What fades is drawn once the fog lies over the screen, and has to read the grid by itself as what writes no depth does.
     Modern::ModelState ofSurface = state;
     ofSurface.afterScreenFog = state.afterScreenFog || item.cover == ModelCover::Faded || state.drawnShare < 1.0f;
 
-    if (surface.empty()
+    if (toSurface.empty()
         || !(effect ? Modern::FillModelEffectSurface(this->m_frame, material, ofSurface, this->Quality(), copies, *state.effects, *effect, surface) : Modern::FillModelSurface(this->m_frame, material, ofSurface, this->Quality(), copies, surface))) {
         return false;
     }
 
+    fields.Take(FieldBlock::Surface, surface);
+    std::ranges::copy(surface, toSurface.begin());
     pixel.light = scene.light;
 
     // These programs take the light of the first copy for all of them, from a block of its own.
     if (choice.lightIsOfDraw && (copies[0].light || copies[0].highlight.x != 0.0f || copies[0].highlight.y != 0.0f || copies[0].highlight.z != 0.0f)) {
-        const std::span<std::byte> light = this->Allocate(Modern::MODEL_LIGHT_BYTES, pixel.light);
+        const std::span<std::byte> toLight = this->Allocate(Modern::MODEL_LIGHT_BYTES, pixel.light);
+        std::array<std::byte, Modern::MODEL_LIGHT_BYTES> light;
 
-        if (light.empty() || !Modern::FillModelLight(this->m_frame, copies[0], light)) {
+        if (toLight.empty() || !Modern::FillModelLight(this->m_frame, copies[0], light)) {
             return false;
         }
+
+        fields.Take(FieldBlock::Light, light);
+        std::ranges::copy(light, toLight.begin());
     }
 
     pixel.material = materialBlocks;
@@ -840,7 +863,13 @@ bool Models::WriteItem(const ModelPass& pass, const ModelItem& item, const Choic
         }
     }
 
-    pixel.cells = item.bearsLamp && scene.bearerCells ? scene.bearerCells : scene.cells;
+    pixel.cells = scene.cells;
+
+    if (item.bearsLamp && scene.bearerCells) {
+        pixel.cells = scene.bearerCells;
+        fields.Put(scene.bearerFields);
+    }
+
     pixel.scene = this->m_sceneBlock;
     pixel.screen = scene.screen;
     pixel.extraLight = scene.extraLight;
@@ -929,6 +958,7 @@ uint32_t Models::Prepare(const ModelPass& pass, const TargetFormats& targets, st
     }
 
     this->m_isUsed = true;
+    this->m_folded.Step(std::chrono::steady_clock::now());
     this->m_placesOf.clear();
     this->m_materialOf.assign(pass.materials.size(), 0);
 
@@ -1021,23 +1051,26 @@ uint32_t Models::Prepare(const ModelPass& pass, const TargetFormats& targets, st
         this->m_set = !pixelRecords.empty() && !vertexRecords.empty() ? this->FindSet(scene) : VK_NULL_HANDLE;
     }
 
-    const std::span<std::byte> sceneBlock = this->m_set ? this->Allocate(Modern::MODEL_SCENE_BYTES, this->m_sceneBlock) : std::span<std::byte>();
-
+    const std::span<std::byte> toScene = this->m_set ? this->Allocate(Modern::MODEL_SCENE_BYTES, this->m_sceneBlock) : std::span<std::byte>();
+    std::array<std::byte, Modern::MODEL_SCENE_BYTES> sceneBlock;
     std::span<std::byte> projection;
     this->m_projection = scene.projection;
 
     // Its depth is another than that of the world.
-    if (pass.sky && !sceneBlock.empty()) {
+    if (pass.sky && !toScene.empty()) {
         projection = this->Allocate(Modern::PROJECTION_BYTES, this->m_projection);
     }
 
-    if (sceneBlock.empty() || !Modern::FillModelScene(this->m_frame, sceneBlock) || (pass.sky && (projection.empty() || !Modern::FillProjection(this->m_frame, projection)))) {
+    if (toScene.empty() || !Modern::FillModelScene(this->m_frame, sceneBlock) || (pass.sky && (projection.empty() || !Modern::FillProjection(this->m_frame, projection)))) {
         this->m_leftOut.noRoom += wanted;
         this->m_frame.frame.fogs = {};
         this->m_frame.groupFogs = {};
         return 0;
     }
 
+    std::ranges::copy(sceneBlock, toScene.begin());
+    this->m_fields = scene.fields;
+    this->m_fields.Take(FieldBlock::Scene, sceneBlock);
     this->m_scene = &scene;
     this->m_nextRecord += wanted;
     this->m_written += 2 * static_cast<VkDeviceSize>(wanted) * Modern::RECORD_BYTES;
@@ -1054,7 +1087,8 @@ uint32_t Models::Prepare(const ModelPass& pass, const TargetFormats& targets, st
         const uint32_t number = first + record++;
         const std::span<std::byte> pixelRecord = std::as_writable_bytes(pixelRecords.subspan(at, Modern::RECORD_BYTES));
         const std::span<std::byte> vertexRecord = std::as_writable_bytes(vertexRecords.subspan(at, Modern::RECORD_BYTES));
-        const bool isWritten = item.decal ? this->WriteDecal(pass, item, pixelRecord, vertexRecord) : this->WriteItem(pass, item, choices[i], pixelRecord, vertexRecord);
+        DrawFields fields = this->m_fields;
+        const bool isWritten = item.decal ? this->WriteDecal(pass, item, pixelRecord, vertexRecord) : this->WriteItem(pass, item, choices[i], pixelRecord, vertexRecord, fields);
 
         if (!isWritten) {
             // The record stays as it is: nothing is drawn with it.
@@ -1070,7 +1104,8 @@ uint32_t Models::Prepare(const ModelPass& pass, const TargetFormats& targets, st
             const VkBuffer box = this->m_constants.handle;
             this->m_drawn[i] = { choices[i].pipeline, number, 1, box, offsetof(ConstantsGpu, box), box, FIRST_BOX_INDEX, Modern::DECAL_BOX_INDICES, sizeof(Modern::DecalBoxVertex), shown };
         } else {
-            this->m_drawn[i] = { choices[i].pipeline, number, pass.runs[item.run].copyCount, item.vertexBuffer, item.vertexOffset, item.indices, item.firstIndex, item.indexCount, sizeof(ModelVertexGpu), shown };
+            const VkPipeline pipeline = this->m_folded.Choose(choices[i].folds, choices[i].pipeline, fields);
+            this->m_drawn[i] = { pipeline, number, pass.runs[item.run].copyCount, item.vertexBuffer, item.vertexOffset, item.indices, item.firstIndex, item.indexCount, sizeof(ModelVertexGpu), shown };
         }
 
         drawn++;
@@ -1100,10 +1135,15 @@ void Models::Draw(VkCommandBuffer commands, uint32_t item) {
     }
 
     const Drawn& drawn = this->m_drawn[item];
+    const bool isOther = this->m_bound.pipeline != drawn.pipeline;
 
-    if (this->m_bound.pipeline != drawn.pipeline) {
+    if (isOther) {
         vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, drawn.pipeline);
     }
+
+#ifdef TOUNDRA_DEBUG_FEATURES
+    FoldCheck::Get().NoteDraw(drawn.pipeline, this->m_pixelRecords.Memory().address + static_cast<VkDeviceAddress>(drawn.number) * Modern::RECORD_BYTES, isOther);
+#endif
 
     if (this->m_bound.vertexBuffer != drawn.vertexBuffer || this->m_bound.vertexOffset != drawn.vertexOffset) {
         const VkDeviceSize stride = drawn.stride;
