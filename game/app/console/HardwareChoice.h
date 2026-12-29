@@ -61,6 +61,32 @@ namespace HardwareChoice {
     }
 
     /**
+     * Those of the sizes offered that the player chooses from: without the smallest, too small for the windows of the game, but all of them
+     * for a screen that has nothing else.
+     */
+    inline std::vector<C2iVector> ShownSizes(const std::vector<C2iVector>& offered) {
+        std::vector<C2iVector> shown;
+
+        for (const C2iVector& size : offered) {
+            if (size.x > 640 && size.y > 480) {
+                shown.push_back(size);
+            }
+        }
+
+        return shown.empty() ? offered : shown;
+    }
+
+    /**
+     * Whether the size goes with the game to another screen as that of its desktop: it was the whole desktop of the screen the game leaves,
+     * and the player asked for no size with the screen.
+     *
+     * @param desktop  that of the screen the game leaves
+     */
+    inline bool SizeFollowsScreen(const C2iVector& size, const C2iVector& desktop, bool isSizeAsked) {
+        return !isSizeAsked && size.x == desktop.x && size.y == desktop.y;
+    }
+
+    /**
      * Whether the first settings are the low ones of the two the processor chooses between. The name of a processor
      * gives the speed it is sold at, which says little: a recent laptop sold at 1.1 GHz runs at three times that. Only a
      * computer with fewer than four processors, none sold at more than 1.5 GHz, is slow; an unknown speed is not.

@@ -1,6 +1,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include "game/app/console/ConsoleDetect.h"
+#include "game/app/console/ConsoleDevice.h"
 #include "game/app/console/HardwareChoice.h"
 #include "engine/base/Processor.h"
 #include "engine/graphics/device/CGxFormat.h"
@@ -51,7 +52,7 @@ static CGxFormat s_formats[] = {
 };
 
 /**
- * The format of a first start: the size and the refresh rate of the desktop, which the screen is known to show well.
+ * The format of a first start: the size and the refresh rate of the desktop of the screen that is asked for, which the screen is known to show well.
  * The size the table of video cards gives, 1600x1200 at 60 Hz at most, is left for a desktop that cannot be read.
  */
 static const CGxFormat& DefaultFormat(const Hardware& hardware) {
@@ -59,11 +60,12 @@ static const CGxFormat& DefaultFormat(const Hardware& hardware) {
 
     CGxMonitorMode desktop;
 
-    if (!GxAdapterDesktopMode(desktop) || desktop.size.x <= 0 || desktop.size.y <= 0 || !desktop.refreshRate) {
+    if (!GxAdapterDesktopMode(desktop, s_requestedFormat.monitor) || desktop.size.x <= 0 || desktop.size.y <= 0 || !desktop.refreshRate) {
         return s_formats[hardware.videoHw->m_resolutionIdx];
     }
 
     s_desktopFormat = CGxFormat(false, desktop.size, CGxFormat::Fmt_ArgbX888, CGxFormat::Fmt_Ds24X, desktop.refreshRate, 1, false, true, true, 0);
+    s_desktopFormat.monitor = s_requestedFormat.monitor;
     return s_desktopFormat;
 }
 

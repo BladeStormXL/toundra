@@ -4,6 +4,7 @@
 #include <cstdarg>
 #include <cstddef>
 #include <cstdint>
+#include <vector>
 #include <windows.h>
 #include "engine/graphics/device/gpu-resources/CGxBuf.h"
 #include "engine/graphics/device/gpu-resources/CGxShader.h"
@@ -427,11 +428,15 @@ class CGxDevice {
     /// Any thread may write to the log.
     static std::atomic<uint32_t> m_logBytes;
 
-    static int32_t AdapterDesktopMode(CGxMonitorMode& mode);
+    static std::vector<GxAdapterInfo> AdapterList();
+    /// The card of the next device, by its name; empty for the best one. A change of the format makes the device on it.
+    static void SetWantedAdapter(const char* name);
+    /// Of a screen, as Screens numbers them.
+    static int32_t AdapterDesktopMode(CGxMonitorMode& mode, uint32_t monitor);
     static int32_t AdapterFormats(TSGrowableArray<CGxFormat>& formats);
-    static int32_t AdapterMonitorModes(TSGrowableArray<CGxMonitorMode>& modes);
+    static int32_t AdapterMonitorModes(TSGrowableArray<CGxMonitorMode>& modes, uint32_t monitor);
     static C2iVector AdapterScreensSize();
-    static int32_t AdjustWindowRectToWorkArea(float aspectRatio, C2iVector* adjust, tagRECT* rect);
+    static int32_t AdjustWindowRectToWorkArea(float aspectRatio, C2iVector* adjust, tagRECT* rect, const tagRECT& workArea);
     static int32_t DeviceAdapterID(uint16_t& vendorID, uint16_t& deviceID, uint32_t& driverVersionHi, uint32_t& driverVersionLo);
     static int32_t DeviceAdapterInfer(uint16_t& deviceID);
     static void ClampRectBottom(CiRect& windowRect);

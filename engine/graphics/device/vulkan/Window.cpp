@@ -1,6 +1,8 @@
 #include <cstdint>
 #include <cstring>
+#include <string>
 #include <windows.h>
+#include "engine/graphics/device/Screens.h"
 #include "engine/graphics/device/vulkan/CGxDeviceVulkan.h"
 #include "engine/platform/Error.h"
 #include "engine/platform/Gui.h"
@@ -15,14 +17,16 @@ struct CGxDeviceVulkan::WindowState {
     uint32_t cursorHotspotX = 0;
     uint32_t cursorHotspotY = 0;
     bool cursorDirty = true;
-    /// The monitor is in the format's display mode, not in the desktop's.
-    bool displayChanged = false;
+    /// The screen that is in the format's display mode, not in the desktop's; empty when none is.
+    std::string changedScreen;
     bool gammaChanged = false;
     /// The device is moving the window or changing the display itself: the messages this sends start nothing more.
     bool changing = false;
     /// The format the window was last placed for, as it was asked and as it was placed.
     CGxFormat requested;
     CGxFormat placed;
+    /// The screen it was placed on.
+    std::string placedScreen;
 };
 
 namespace {
@@ -50,26 +54,16 @@ struct Placement {
     int32_t height;
 };
 
-/// The primary monitor, the one the display modes are listed for.
-RECT MonitorRect() {
-    MONITORINFO info;
-    info.cbSize = sizeof(info);
-
-    if (GetMonitorInfoA(MonitorFromPoint({ 0, 0 }, MONITOR_DEFAULTTOPRIMARY), &info)) {
-        return info.rcMonitor;
-    }
-
-    return { 0, 0, GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN) };
-}
-
 /**
  * Chooses the style and the place of a window for a format, and writes the size and the position it gets to the format.
+ *
+ * @param screen  the one the format names
  */
-Placement PlaceWindow(CGxFormat& format) {
+Placement PlaceWindow(CGxFormat& format, const Screens::Screen& screen) {
     Placement placement;
 
     if (!format.window) {
-        RECT monitor = MonitorRect();
+        const RECT& monitor = screen.area;
         CGxDevice::s_clientAdjust.x = 0;
         CGxDevice::s_clientAdjust.y = 0;
         placement.style = WS_POPUP | WS_CLIPSIBLINGS | WS_CLIPCHILDREN | WS_SYSMENU;
@@ -96,26 +90,26 @@ Placement PlaceWindow(CGxFormat& format) {
     }
 
     RECT clientRect = { 0, 0, format.size.x, format.size.y };
-    OsGuiAdjustWindowRect(clientRect, placement.style, nullptr);
+    OsGuiAdjustWindowRect(clientRect, placement.style, screen.dpi);
     CGxDevice::s_clientAdjust.x = clientRect.right - format.size.x - clientRect.left;
     CGxDevice::s_clientAdjust.y = clientRect.bottom - format.size.y - clientRect.top;
 
     if (format.maximize == CGxFormat::Maximize_Screen) {
-        format.pos.x = 0;
-        format.pos.y = 0;
-        format.size.x = GetSystemMetrics(SM_CXSCREEN);
-        format.size.y = GetSystemMetrics(SM_CYSCREEN);
+        format.pos.x = screen.area.left;
+        format.pos.y = screen.area.top;
+        format.size.x = screen.area.right - screen.area.left;
+        format.size.y = screen.area.bottom - screen.area.top;
     } else {
         RECT windowRect = { 0, 0, format.size.x, format.size.y };
 
-        if (CGxDevice::AdjustWindowRectToWorkArea(aspectRatio, &CGxDevice::s_clientAdjust, &windowRect)) {
+        if (CGxDevice::AdjustWindowRectToWorkArea(aspectRatio, &CGxDevice::s_clientAdjust, &windowRect, screen.workArea)) {
             format.pos.x = windowRect.left;
             format.pos.y = windowRect.top;
             format.size.x = windowRect.right - windowRect.left;
             format.size.y = windowRect.bottom - windowRect.top;
         } else {
-            format.pos.x = 0;
-            format.pos.y = 0;
+            format.pos.x = screen.area.left;
+            format.pos.y = screen.area.top;
         }
     }
 
@@ -239,8 +233,10 @@ int32_t CGxDeviceVulkan::ICreateWindow(CGxFormat& format) {
 
     // Full screen starts at the desktop's display mode: IEnterFullScreen changes it once the Vulkan device is up, so that
     // nothing that fails before leaves the display changed.
-    Placement placement = PlaceWindow(format);
+    const Screens::Screen screen = Screens::Find(format.monitor);
+    Placement placement = PlaceWindow(format, screen);
     this->m_windowState->placed = format;
+    this->m_windowState->placedScreen = screen.device;
     this->m_hwnd = CreateWindowExA(WS_EX_APPWINDOW, s_windowClassName, CLIENT_NAME, placement.style, placement.x, placement.y, placement.width, placement.height, nullptr, nullptr, instance, this);
 
     if (this->m_hwnd && format.maximize != CGxFormat::Maximize_Unknown_2) {
@@ -256,20 +252,23 @@ void CGxDeviceVulkan::IUpdateWindow(CGxFormat& format) {
     }
 
     WindowState& state = *this->m_windowState;
+    Screens::Screen screen = Screens::Find(format.monitor);
 
-    if (SamePlace(format, state.requested)) {
+    if (SamePlace(format, state.requested) && screen.device == state.placedScreen) {
         format.pos = state.placed.pos;
         format.size = state.placed.size;
     } else {
         // A window is measured against the desktop, not against the display mode of the game.
-        if (format.window) {
+        if (format.window && !state.changedScreen.empty()) {
             this->ILeaveFullScreen(false);
+            screen = Screens::Find(format.monitor);
         }
 
         ScopedChange change(state.changing);
         state.requested = format;
-        Placement placement = PlaceWindow(format);
+        Placement placement = PlaceWindow(format, screen);
         state.placed = format;
+        state.placedScreen = screen.device;
 
         if (IsIconic(this->m_hwnd) || IsZoomed(this->m_hwnd)) {
             ShowWindow(this->m_hwnd, SW_SHOWNORMAL);
@@ -324,12 +323,21 @@ void CGxDeviceVulkan::IEnterFullScreen() {
     WindowState& state = *this->m_windowState;
     ScopedChange change(state.changing);
 
+    Screens::Screen screen = Screens::Find(this->m_format.monitor);
+
+    // The game went to another screen: the one it leaves gets the desktop's mode back.
+    if (!state.changedScreen.empty() && state.changedScreen != screen.device) {
+        ChangeDisplaySettingsExA(state.changedScreen.c_str(), nullptr, nullptr, 0, nullptr);
+        state.changedScreen.clear();
+    }
+
+    const char* const device = screen.device.c_str();
     DEVMODEA desktop = {};
     desktop.dmSize = sizeof(desktop);
     DEVMODEA current = {};
     current.dmSize = sizeof(current);
 
-    if (EnumDisplaySettingsA(nullptr, ENUM_REGISTRY_SETTINGS, &desktop) && EnumDisplaySettingsA(nullptr, ENUM_CURRENT_SETTINGS, &current)) {
+    if (!screen.device.empty() && EnumDisplaySettingsA(device, ENUM_REGISTRY_SETTINGS, &desktop) && EnumDisplaySettingsA(device, ENUM_CURRENT_SETTINGS, &current)) {
         DEVMODEA mode = {};
         mode.dmSize = sizeof(mode);
         mode.dmFields = DM_PELSWIDTH | DM_PELSHEIGHT | DM_DISPLAYFREQUENCY;
@@ -342,27 +350,29 @@ void CGxDeviceVulkan::IEnterFullScreen() {
         };
 
         if (same(desktop)) {
-            if (state.displayChanged) {
-                ChangeDisplaySettingsExA(nullptr, nullptr, nullptr, 0, nullptr);
-                state.displayChanged = false;
+            if (!state.changedScreen.empty()) {
+                ChangeDisplaySettingsExA(device, nullptr, nullptr, 0, nullptr);
+                state.changedScreen.clear();
             }
         } else if (!same(current)) {
-            LONG result = ChangeDisplaySettingsExA(nullptr, &mode, nullptr, CDS_FULLSCREEN, nullptr);
+            LONG result = ChangeDisplaySettingsExA(device, &mode, nullptr, CDS_FULLSCREEN, nullptr);
 
             if (result != DISP_CHANGE_SUCCESSFUL) {
                 mode.dmFields = DM_PELSWIDTH | DM_PELSHEIGHT;
-                result = ChangeDisplaySettingsExA(nullptr, &mode, nullptr, CDS_FULLSCREEN, nullptr);
+                result = ChangeDisplaySettingsExA(device, &mode, nullptr, CDS_FULLSCREEN, nullptr);
             }
 
             if (result == DISP_CHANGE_SUCCESSFUL) {
-                state.displayChanged = true;
+                state.changedScreen = screen.device;
             } else {
                 CGxDevice::Log("CGxDeviceVulkan::IEnterFullScreen(): display mode %d x %d @ %d refused (%d), the desktop's is kept", mode.dmPelsWidth, mode.dmPelsHeight, mode.dmDisplayFrequency, result);
             }
         }
     }
 
-    RECT monitor = MonitorRect();
+    // Its place too may have changed with its mode.
+    screen = Screens::Find(this->m_format.monitor);
+    const RECT& monitor = screen.area;
     RECT window;
 
     if (!GetWindowRect(this->m_hwnd, &window) || !EqualRect(&monitor, &window)) {
@@ -377,13 +387,13 @@ void CGxDeviceVulkan::ILeaveFullScreen(bool minimize) {
     // A game window never clips the pointer: only full screen did.
     ClipCursor(nullptr);
 
-    if (!state.displayChanged) {
+    if (state.changedScreen.empty()) {
         return;
     }
 
     ScopedChange change(state.changing);
-    state.displayChanged = false;
-    ChangeDisplaySettingsExA(nullptr, nullptr, nullptr, 0, nullptr);
+    ChangeDisplaySettingsExA(state.changedScreen.c_str(), nullptr, nullptr, 0, nullptr);
+    state.changedScreen.clear();
 
     if (minimize) {
         ShowWindow(this->m_hwnd, SW_SHOWMINNOACTIVE);
@@ -461,7 +471,7 @@ int32_t CGxDeviceVulkan::DeviceWM(EGxWM wm, uintptr_t param1, uintptr_t param2) 
         case GxWM_DisplayChange:
             // The desktop's mode changed under a full screen window: it covers the monitor again, and WM_SIZE does the rest.
             if (this->m_windowVisible && this->m_context && !this->m_windowState->changing && this->m_ownhwnd) {
-                RECT monitor = MonitorRect();
+                const RECT monitor = Screens::Find(this->m_format.monitor).area;
                 SetWindowPos(this->m_hwnd, nullptr, monitor.left, monitor.top, monitor.right - monitor.left, monitor.bottom - monitor.top, SWP_NOZORDER | SWP_NOACTIVATE);
             }
 

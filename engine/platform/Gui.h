@@ -251,4 +251,6 @@ void OsGuiSetWindowTitle(OsGuiHandle window, const char* title);
  * Grows a client rectangle into the rectangle of its window, frame and title included. The frame is larger on a screen
  * that is scaled: it is the one of the screen the window is on, or of the main screen while there is no window.
  */
+/// The frame around a window on a screen of a scale, 96 for 100 %.
+void OsGuiAdjustWindowRect(RECT& rect, uint32_t style, uint32_t dpi);
 void OsGuiAdjustWindowRect(RECT& rect, uint32_t style, OsGuiHandle window);

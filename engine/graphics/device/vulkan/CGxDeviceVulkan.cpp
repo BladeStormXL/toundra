@@ -2,6 +2,7 @@
 #include <cstdint>
 #include <iterator>
 #include <new>
+#include <string>
 #include <vector>
 #include <windows.h>
 #include "engine/graphics/device/vulkan/CGxDeviceVulkan.h"
@@ -129,6 +130,10 @@ bool CGxDeviceVulkan::IChangeFormat(CGxFormat& format) {
     // The size of the back buffer is the window's, known once the window has been changed. The callbacks for lost
     // textures and render targets are not called: none is lost, and what depends on the window's size reads it each frame.
     this->IUpdateWindow(format);
+
+    if (!this->m_vk.IsWantedGpu()) {
+        this->IChangeCard();
+    }
 
     if (!this->IUpdateBackBuffer()) {
         return false;
@@ -441,16 +446,50 @@ void CGxDeviceVulkan::IRestoreDevice() {
     this->m_losses = now - this->m_lastLoss < 60000 ? this->m_losses + 1 : 1;
     this->m_lastLoss = now;
     CGxDevice::Log("CGxDeviceVulkan::IRestoreDevice(): the device is lost (%u in a row)", this->m_losses);
+    this->IMakeDeviceAgain(this->m_losses <= MAX_LOSSES ? ATTEMPTS : 0, ATTEMPT_DELAY_MS, true);
+    CGxDevice::Log("CGxDeviceVulkan::IRestoreDevice(): done in %llu ms", static_cast<unsigned long long>(GetTickCount64() - now));
+}
 
+void CGxDeviceVulkan::IChangeCard() {
+    const uint64_t now = GetTickCount64();
+    const std::string before = this->m_vk.m_properties.deviceName;
+    this->IMakeDeviceAgain(2, 0, false);
+    CGxDevice::Log("CGxDeviceVulkan::IChangeCard(): from %s to %s in %llu ms", before.c_str(), this->m_vk.m_properties.deviceName, static_cast<unsigned long long>(GetTickCount64() - now));
+}
+
+/// What both have: the game holds textures made within the first, and the card may take less.
+static CGxCaps CommonCaps(CGxCaps game, const CGxCaps& card) {
+    for (uint32_t i = 0; i < GxTexTargets_Last; i++) {
+        game.m_texMaxSize[i] = std::min(game.m_texMaxSize[i], card.m_texMaxSize[i]);
+    }
+
+    for (uint32_t i = 0; i < GxTexFormats_Last; i++) {
+        game.m_texFmt[i] = game.m_texFmt[i] && card.m_texFmt[i];
+        game.m_rttFormat[i] = game.m_rttFormat[i] && card.m_rttFormat[i];
+    }
+
+    game.m_maxIndex = std::min(game.m_maxIndex, card.m_maxIndex);
+    game.m_maxTexAnisotropy = std::min(game.m_maxTexAnisotropy, card.m_maxTexAnisotropy);
+    game.m_numStreams = std::min(game.m_numStreams, card.m_numStreams);
+    game.m_maxClipPlanes = std::min(game.m_maxClipPlanes, card.m_maxClipPlanes);
+    game.m_pointScaleMax = std::min(game.m_pointScaleMax, card.m_pointScaleMax);
+    return game;
+}
+
+void CGxDeviceVulkan::IMakeDeviceAgain(uint32_t attempts, uint32_t delay, bool keepsCard) {
     // What the game chose its shaders and formats from does not change under it, the overrides of its options included.
     const CGxCaps caps = this->m_caps;
     CGxFormat format = this->m_format;
     std::copy(std::begin(this->m_backBufferFormat.fixedFunction), std::end(this->m_backBufferFormat.fixedFunction), format.fixedFunction);
     bool made = false;
 
-    for (uint32_t i = 0; i < ATTEMPTS && !made && this->m_losses <= MAX_LOSSES; i++) {
+    for (uint32_t i = 0; i < attempts && !made; i++) {
         if (i) {
-            Sleep(ATTEMPT_DELAY_MS);
+            Sleep(delay);
+
+            if (!keepsCard) {
+                CGxDevice::SetWantedAdapter("");
+            }
         }
 
         this->IDestroyDevice();
@@ -458,7 +497,7 @@ void CGxDeviceVulkan::IRestoreDevice() {
     }
 
     if (!made) {
-        CGxDevice::Log("CGxDeviceVulkan::IRestoreDevice(): the device cannot be made again");
+        CGxDevice::Log("CGxDeviceVulkan::IMakeDeviceAgain(): the device cannot be made again");
         this->ILeaveFullScreen(false);
         ShowWindow(this->m_hwnd, SW_HIDE);
         GxVk::ReportDeviceLost();
@@ -467,12 +506,11 @@ void CGxDeviceVulkan::IRestoreDevice() {
         ExitProcess(1);
     }
 
-    this->m_caps = caps;
+    this->m_caps = CommonCaps(caps, this->m_caps);
     // Portraits and shadows are drawn into their textures only when something changes: they are drawn again.
     this->NotifyOnTextureRecreation();
     // A reset of the driver can put the system's ramp back.
     this->IApplyGamma(this->m_windowFocus);
-    CGxDevice::Log("CGxDeviceVulkan::IRestoreDevice(): done in %llu ms", static_cast<unsigned long long>(GetTickCount64() - now));
 }
 
 void CGxDeviceVulkan::ISetCaps(const CGxFormat& format) {

@@ -15,6 +15,7 @@ target_include_directories(Gx
 target_link_libraries(Gx
     PRIVATE
         ModernPrograms
+        shcore
         volk
         vulkan-memory-allocator
         spirv-headers

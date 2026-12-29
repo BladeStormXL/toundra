@@ -1,3 +1,8 @@
+// The scale of each screen came with Windows 10.
+#ifndef _WIN32_WINNT
+#define _WIN32_WINNT 0x0A00
+#endif
+
 #include <cstdint>
 #include <malloc.h>
 #include <windows.h>
@@ -98,30 +103,15 @@ BOOL COsTreeView::IsCharacterAllowed(char inChar) {
     return 1;
 }
 
-void OsGuiAdjustWindowRect(RECT& rect, uint32_t style, OsGuiHandle window) {
-    // Windows 10 of 2016 and later; before it every screen has the frame of the main one.
-    using AdjustForDpiFunction = BOOL (WINAPI*)(RECT*, DWORD, BOOL, DWORD, UINT);
-    using DpiForWindowFunction = UINT (WINAPI*)(HWND);
-    using DpiForSystemFunction = UINT (WINAPI*)();
-
-    const HMODULE user = GetModuleHandleA("user32.dll");
-    const auto adjustForDpi = reinterpret_cast<AdjustForDpiFunction>(reinterpret_cast<void*>(GetProcAddress(user, "AdjustWindowRectExForDpi")));
-    const auto dpiForWindow = reinterpret_cast<DpiForWindowFunction>(reinterpret_cast<void*>(GetProcAddress(user, "GetDpiForWindow")));
-    const auto dpiForSystem = reinterpret_cast<DpiForSystemFunction>(reinterpret_cast<void*>(GetProcAddress(user, "GetDpiForSystem")));
-
-    if (adjustForDpi && dpiForWindow && dpiForSystem) {
-        UINT dpi = window ? dpiForWindow(static_cast<HWND>(window)) : 0;
-
-        if (!dpi) {
-            dpi = dpiForSystem();
-        }
-
-        if (adjustForDpi(&rect, style, FALSE, 0, dpi)) {
-            return;
-        }
+void OsGuiAdjustWindowRect(RECT& rect, uint32_t style, uint32_t dpi) {
+    if (!AdjustWindowRectExForDpi(&rect, style, FALSE, 0, dpi)) {
+        AdjustWindowRectEx(&rect, style, FALSE, 0);
     }
+}
 
-    AdjustWindowRectEx(&rect, style, FALSE, 0);
+void OsGuiAdjustWindowRect(RECT& rect, uint32_t style, OsGuiHandle window) {
+    const UINT dpi = window ? GetDpiForWindow(static_cast<HWND>(window)) : 0;
+    OsGuiAdjustWindowRect(rect, style, static_cast<uint32_t>(dpi ? dpi : GetDpiForSystem()));
 }
 
 void OsGuiSetWindowTitle(OsGuiHandle window, const char* title) {

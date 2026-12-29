@@ -135,7 +135,7 @@ class Context {
     float m_depthSteps = 0.0f;
 
     /**
-     * Creates everything for the best GPU: a discrete one first, then an integrated, a virtual and a software one, and the
+     * Creates everything for the GPU of SetWantedGpu, or the best one: a discrete one first, then an integrated, a virtual and a software one, and the
      * largest video memory among those of a kind.
      *
      * The validation layer is used when the environment variable WOW_VK_VALIDATION is 1; its messages go to
@@ -152,6 +152,13 @@ class Context {
      * it takes volk's pointers for an instance of its own.
      */
     static bool Supported();
+    /**
+     * Has the next device made on the GPU of a name, as EnumerateAdapters gives it; on the best one when the name is empty, or when that
+     * GPU is gone or cannot run the client. A device that exists stays as it is.
+     */
+    static void SetWantedGpu(const char* name);
+    /// Whether Create would take the GPU this one is made on.
+    bool IsWantedGpu() const;
 
     Buffer CreateBuffer(VkDeviceSize size, VkBufferUsageFlags usage, BufferMemory memory, const char* name);
     void DestroyBuffer(Buffer& buffer);
@@ -180,7 +187,7 @@ class Context {
     void Name(VkObjectType type, uint64_t handle, const char* name) const;
 
     /**
-     * Lists the GPUs without a device, for the adapter queries made before one exists.
+     * Lists the GPUs in the order they are chosen in, without a device, for the adapter queries made before one exists.
      */
     static bool EnumerateAdapters(std::vector<VkPhysicalDeviceProperties>& adapters);
 

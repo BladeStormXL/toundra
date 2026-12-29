@@ -3,36 +3,32 @@
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include <string>
 #include <vector>
 #include <windows.h>
 #include "engine/graphics/device/CGxDevice.h"
+#include "engine/graphics/device/Screens.h"
 #include "engine/graphics/device/vulkan/Context.h"
 #include "engine/storm/storm.h"
 
-int32_t CGxDevice::AdjustWindowRectToWorkArea(float aspectRatio, C2iVector* adjust, tagRECT* rect) {
-    POINT origin = { 0, 0 };
-    HMONITOR monitor = MonitorFromPoint(origin, MONITOR_DEFAULTTOPRIMARY);
-
-    MONITORINFO info;
-    info.cbSize = sizeof(info);
-
-    if (!GetMonitorInfoA(monitor, &info)) {
+int32_t CGxDevice::AdjustWindowRectToWorkArea(float aspectRatio, C2iVector* adjust, tagRECT* rect, const tagRECT& workArea) {
+    if (workArea.right <= workArea.left || workArea.bottom <= workArea.top) {
         return 0;
     }
 
     int32_t height = rect->bottom - rect->top;
     int32_t width = rect->right - rect->left;
 
-    rect->top = info.rcWork.top;
-    rect->left = info.rcWork.left;
-    rect->right = width + info.rcWork.left + adjust->x;
-    rect->bottom = height + info.rcWork.top + adjust->y;
+    rect->top = workArea.top;
+    rect->left = workArea.left;
+    rect->right = width + workArea.left + adjust->x;
+    rect->bottom = height + workArea.top + adjust->y;
 
-    if (rect->right > info.rcWork.right) {
-        rect->right = info.rcWork.right;
+    if (rect->right > workArea.right) {
+        rect->right = workArea.right;
 
         if (aspectRatio != 0.0f) {
-            int32_t workWidth = info.rcWork.right - info.rcWork.left;
+            int32_t workWidth = workArea.right - workArea.left;
             int32_t maxWidth = workWidth - adjust->x;
             int32_t newWidth = maxWidth;
             float invAspect = 1.0f / aspectRatio;
@@ -54,16 +50,16 @@ int32_t CGxDevice::AdjustWindowRectToWorkArea(float aspectRatio, C2iVector* adju
                 newHeight = newWidth * invAspect;
             }
 
-            rect->right = info.rcWork.left + workWidth;
-            rect->bottom = info.rcWork.top + static_cast<int32_t>(adjust->y + floor(newHeight));
+            rect->right = workArea.left + workWidth;
+            rect->bottom = workArea.top + static_cast<int32_t>(adjust->y + floor(newHeight));
         }
     }
 
-    if (rect->bottom > info.rcWork.bottom) {
-        rect->bottom = info.rcWork.bottom;
+    if (rect->bottom > workArea.bottom) {
+        rect->bottom = workArea.bottom;
 
         if (aspectRatio != 0.0f) {
-            int32_t workHeight = info.rcWork.bottom - info.rcWork.top;
+            int32_t workHeight = workArea.bottom - workArea.top;
             int32_t maxHeight = workHeight - adjust->y;
             int32_t newHeight = maxHeight;
 
@@ -84,18 +80,18 @@ int32_t CGxDevice::AdjustWindowRectToWorkArea(float aspectRatio, C2iVector* adju
                 newWidth = static_cast<int32_t>(floor(newHeight * aspectRatio));
             }
 
-            rect->right = info.rcWork.left + adjust->x + newWidth;
-            rect->bottom = info.rcWork.top + workHeight;
+            rect->right = workArea.left + adjust->x + newWidth;
+            rect->bottom = workArea.top + workHeight;
         }
     }
 
-    int32_t spaceY = info.rcWork.bottom - rect->bottom;
-    int32_t spaceX = info.rcWork.right - rect->right;
+    int32_t spaceY = workArea.bottom - rect->bottom;
+    int32_t spaceX = workArea.right - rect->right;
 
     rect->right += spaceX / 2;
-    rect->left = spaceX / 2 + info.rcWork.left;
+    rect->left = spaceX / 2 + workArea.left;
     rect->bottom += spaceY / 2;
-    rect->top = spaceY / 2 + info.rcWork.top;
+    rect->top = spaceY / 2 + workArea.top;
     rect->right -= adjust->x;
     rect->bottom -= adjust->y;
 
@@ -178,6 +174,22 @@ int32_t CGxDevice::DeviceAdapterInfer(uint16_t& deviceID) {
     return result;
 }
 
+std::vector<GxAdapterInfo> CGxDevice::AdapterList() {
+    std::vector<VkPhysicalDeviceProperties> adapters;
+    GxVk::Context::EnumerateAdapters(adapters);
+    std::vector<GxAdapterInfo> list;
+
+    for (const VkPhysicalDeviceProperties& adapter : adapters) {
+        list.push_back({ adapter.deviceName, adapter.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU });
+    }
+
+    return list;
+}
+
+void CGxDevice::SetWantedAdapter(const char* name) {
+    GxVk::Context::SetWantedGpu(name);
+}
+
 static int CGxMonitorModeSort(const void* a, const void* b) {
     const CGxMonitorMode* modeA = static_cast<const CGxMonitorMode*>(a);
     const CGxMonitorMode* modeB = static_cast<const CGxMonitorMode*>(b);
@@ -185,29 +197,10 @@ static int CGxMonitorModeSort(const void* a, const void* b) {
     return modeA->size.x * modeA->size.y - modeB->size.x * modeB->size.y;
 }
 
-static int32_t FindDisplayDevice(PDISPLAY_DEVICEA dd, uint32_t flag) {
-    STORM_ASSERT(dd);
+int32_t CGxDevice::AdapterDesktopMode(CGxMonitorMode& mode, uint32_t monitor) {
+    const std::string device = Screens::Find(monitor).device;
 
-    DWORD i = 0;
-    dd->cb = sizeof(DISPLAY_DEVICEA);
-
-    if (!EnumDisplayDevicesA(nullptr, 0, dd, 0)) {
-        return 0;
-    }
-
-    while ((flag & dd->StateFlags) != flag) {
-        if (!EnumDisplayDevicesA(nullptr, ++i, dd, 0)) {
-            return 0;
-        }
-    }
-
-    return 1;
-}
-
-int32_t CGxDevice::AdapterDesktopMode(CGxMonitorMode& mode) {
-    DISPLAY_DEVICEA device;
-
-    if (!FindDisplayDevice(&device, DISPLAY_DEVICE_ATTACHED_TO_DESKTOP | DISPLAY_DEVICE_PRIMARY_DEVICE)) {
+    if (device.empty()) {
         return 0;
     }
 
@@ -215,7 +208,7 @@ int32_t CGxDevice::AdapterDesktopMode(CGxMonitorMode& mode) {
     devMode.dmSize = sizeof(devMode);
     devMode.dmDriverExtra = 0;
 
-    if (!EnumDisplaySettingsA(device.DeviceName, ENUM_CURRENT_SETTINGS, &devMode)) {
+    if (!EnumDisplaySettingsA(device.c_str(), ENUM_CURRENT_SETTINGS, &devMode)) {
         return 0;
     }
 
@@ -231,12 +224,12 @@ C2iVector CGxDevice::AdapterScreensSize() {
     return { GetSystemMetrics(SM_CXVIRTUALSCREEN), GetSystemMetrics(SM_CYVIRTUALSCREEN) };
 }
 
-int32_t CGxDevice::AdapterMonitorModes(TSGrowableArray<CGxMonitorMode>& modes) {
+int32_t CGxDevice::AdapterMonitorModes(TSGrowableArray<CGxMonitorMode>& modes, uint32_t monitor) {
     modes.SetCount(0);
 
-    DISPLAY_DEVICEA device;
+    const std::string device = Screens::Find(monitor).device;
 
-    if (!FindDisplayDevice(&device, DISPLAY_DEVICE_PRIMARY_DEVICE)) {
+    if (device.empty()) {
         return 0;
     }
 
@@ -244,7 +237,7 @@ int32_t CGxDevice::AdapterMonitorModes(TSGrowableArray<CGxMonitorMode>& modes) {
     devMode.dmSize = sizeof(devMode);
     devMode.dmDriverExtra = 0;
 
-    for (DWORD i = 0; EnumDisplaySettingsA(device.DeviceName, i, &devMode); i++) {
+    for (DWORD i = 0; EnumDisplaySettingsA(device.c_str(), i, &devMode); i++) {
         if (devMode.dmPelsWidth >= 640 && devMode.dmPelsHeight >= 480 && devMode.dmBitsPerPel >= 16) {
             CGxMonitorMode* mode = modes.New();
             mode->size.x = devMode.dmPelsWidth;

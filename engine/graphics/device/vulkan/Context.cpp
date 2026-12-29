@@ -156,8 +156,11 @@ struct Candidate {
     }
 };
 
+/// The name of the GPU the player asked for; empty for the best one.
+static std::string s_wantedGpu;
+
 /**
- * The GPUs of an instance, the best one first. The functions are parameters: the adapter queries use an instance of
+ * The GPUs of an instance: the one that was asked for, if it is there, then the best one first. The functions are parameters: the adapter queries use an instance of
  * their own, and must leave volk's pointers to the device's one.
  */
 static std::vector<Candidate> Candidates(VkInstance instance, PFN_vkEnumeratePhysicalDevices enumerate, PFN_vkGetPhysicalDeviceProperties getProperties,
@@ -179,6 +182,14 @@ static std::vector<Candidate> Candidates(VkInstance instance, PFN_vkEnumeratePhy
     }
 
     std::stable_sort(candidates.begin(), candidates.end());
+
+    // The first of that name: the driver gives two of the same model the same one.
+    const auto wanted = std::ranges::find_if(candidates, [](const Candidate& candidate) { return candidate.properties.deviceName == s_wantedGpu; });
+
+    if (wanted != candidates.end()) {
+        std::rotate(candidates.begin(), wanted, wanted + 1);
+    }
+
     return candidates;
 }
 
@@ -608,10 +619,11 @@ bool Context::CreateInstance() {
     return true;
 }
 
-bool Context::ChooseGpu(Selection& selection) {
+/// The first of the GPUs, in the order of Candidates, that has what the client requires.
+static std::optional<Candidate> FindGpu(VkInstance instance, bool surfaceQueries, Selection& selection) {
     const std::string forced = Forced("WOW_VK_GPU");
 
-    for (const Candidate& candidate : Candidates(this->m_instance, vkEnumeratePhysicalDevices, vkGetPhysicalDeviceProperties, vkGetPhysicalDeviceMemoryProperties)) {
+    for (const Candidate& candidate : Candidates(instance, vkEnumeratePhysicalDevices, vkGetPhysicalDeviceProperties, vkGetPhysicalDeviceMemoryProperties)) {
         const char* missing = nullptr;
         selection = Selection();
 
@@ -619,29 +631,49 @@ bool Context::ChooseGpu(Selection& selection) {
             continue;
         }
 
-        if (Select(candidate, this->m_surfaceQueries, selection, missing)) {
-            this->m_physicalDevice = candidate.handle;
-            this->m_properties = candidate.properties;
-
-            // Debug feature: the largest side of an image of a smaller card.
-            if (const std::string side = Forced("WOW_VK_MAX_IMAGE"); !side.empty()) {
-                VkPhysicalDeviceLimits& limits = this->m_properties.limits;
-                limits.maxImageDimension2D = std::min(limits.maxImageDimension2D, static_cast<uint32_t>(strtoul(side.c_str(), nullptr, 10)));
-                limits.maxImageDimensionCube = std::min(limits.maxImageDimensionCube, limits.maxImageDimension2D);
-            }
-
-            break;
+        if (Select(candidate, surfaceQueries, selection, missing)) {
+            return candidate;
         }
 
         CGxDevice::Log("Vulkan: %s is left out: it has no %s", candidate.properties.deviceName, missing);
     }
 
-    if (!this->m_physicalDevice) {
+    return std::nullopt;
+}
+
+bool Context::ChooseGpu(Selection& selection) {
+    const std::optional<Candidate> found = FindGpu(this->m_instance, this->m_surfaceQueries, selection);
+
+    if (!found) {
         CGxDevice::Log("Vulkan: no GPU has what the client requires");
         return false;
     }
 
+    if (!s_wantedGpu.empty() && found->properties.deviceName != s_wantedGpu) {
+        CGxDevice::Log("Vulkan: the GPU asked for, %s, is not there or cannot be used: the best one is taken", s_wantedGpu.c_str());
+    }
+
+    this->m_physicalDevice = found->handle;
+    this->m_properties = found->properties;
+
+    // Debug feature: the largest side of an image of a smaller card.
+    if (const std::string side = Forced("WOW_VK_MAX_IMAGE"); !side.empty()) {
+        VkPhysicalDeviceLimits& limits = this->m_properties.limits;
+        limits.maxImageDimension2D = std::min(limits.maxImageDimension2D, static_cast<uint32_t>(strtoul(side.c_str(), nullptr, 10)));
+        limits.maxImageDimensionCube = std::min(limits.maxImageDimensionCube, limits.maxImageDimension2D);
+    }
+
     return true;
+}
+
+void Context::SetWantedGpu(const char* name) {
+    s_wantedGpu = name;
+}
+
+bool Context::IsWantedGpu() const {
+    Selection selection;
+    const std::optional<Candidate> found = FindGpu(this->m_instance, this->m_surfaceQueries, selection);
+    return !found || found->handle == this->m_physicalDevice;
 }
 
 bool Context::Supported() {
@@ -733,7 +765,14 @@ bool Context::Create() {
 
     if (!this->CreateDevice(selection)) {
         this->Destroy();
-        return false;
+
+        if (s_wantedGpu.empty()) {
+            return false;
+        }
+
+        CGxDevice::Log("Vulkan: the GPU asked for, %s, gives no device: the best one is taken", s_wantedGpu.c_str());
+        s_wantedGpu.clear();
+        return this->Create();
     }
 
     VmaVulkanFunctions functions = {};

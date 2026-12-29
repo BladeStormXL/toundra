@@ -57,7 +57,9 @@ static int32_t s_defaultsApplied;
 
 static int32_t s_consoleAccessEnabled;
 
-static TSGrowableArray<CGxMonitorMode> s_gxMonitorModes;
+static CVar* s_cvGxAdapter;
+
+static void RegisterScreenAndCard();
 
 CGxFormat s_requestedFormat;
 
@@ -147,9 +149,9 @@ void ConsoleDeviceDestroy() {
 /// The smallest size of a window or a screen.
 static constexpr C2iVector LEAST_RESOLUTION = { 640, 480 };
 
-std::vector<C2iVector> FindResolutions() {
+std::vector<C2iVector> FindResolutions(uint32_t monitor) {
     TSGrowableArray<CGxMonitorMode> modes;
-    GxAdapterMonitorModes(modes);
+    GxAdapterMonitorModes(modes, monitor);
     std::vector<C2iVector> sizes;
 
     for (uint32_t i = 0; i < modes.Count(); i++) {
@@ -157,7 +159,7 @@ std::vector<C2iVector> FindResolutions() {
     }
 
     CGxMonitorMode desktop;
-    const bool isDesktopKnown = GxAdapterDesktopMode(desktop);
+    const bool isDesktopKnown = GxAdapterDesktopMode(desktop, monitor);
     std::vector<C2iVector> resolutions = HardwareChoice::OfferedSizes(sizes, isDesktopKnown ? desktop.size : C2iVector{ 0, 0 });
 
     if (resolutions.empty()) {
@@ -168,10 +170,10 @@ std::vector<C2iVector> FindResolutions() {
 }
 
 /// The largest size of a window, which may go over several screens.
-static C2iVector FindMostWindowSize() {
+static C2iVector FindMostWindowSize(uint32_t monitor) {
     C2iVector most = GxAdapterScreensSize();
 
-    for (const C2iVector& resolution : FindResolutions()) {
+    for (const C2iVector& resolution : FindResolutions(monitor)) {
         most = { std::max(most.x, resolution.x), std::max(most.y, resolution.y) };
     }
 
@@ -179,7 +181,7 @@ static C2iVector FindMostWindowSize() {
 }
 
 /**
- * Brings a format to what the screen can show. Full screen, or in a window larger than all the screens together, a size the screen
+ * Brings a format to what its screen can show. Full screen, or in a window larger than all the screens together, a size the screen
  * does not have gives way to the desktop's own size and rate, and where the desktop is not known, to the largest of the
  * usual sizes below it that the screen has. A refresh rate the screen does not have at that size gives way to the
  * nearest one it has there, and where it has none to the desktop's.
@@ -198,9 +200,12 @@ void ValidateFormatMonitor(CGxFormat& fmt) {
     STORM_ASSERT(static_cast<uint32_t>(fmt.colorFormat) < ARRSIZE(s_formatToBpp));
     const uint32_t bpp = s_formatToBpp[fmt.colorFormat];
 
-    const auto screenHasSize = [](const C2iVector& size) {
-        for (uint32_t i = 0; i < s_gxMonitorModes.Count(); i++) {
-            if (size.x == s_gxMonitorModes[i].size.x && size.y == s_gxMonitorModes[i].size.y) {
+    TSGrowableArray<CGxMonitorMode> modes;
+    GxAdapterMonitorModes(modes, fmt.monitor);
+
+    const auto screenHasSize = [&modes](const C2iVector& size) {
+        for (uint32_t i = 0; i < modes.Count(); i++) {
+            if (size.x == modes[i].size.x && size.y == modes[i].size.y) {
                 return true;
             }
         }
@@ -211,9 +216,9 @@ void ValidateFormatMonitor(CGxFormat& fmt) {
     CGxMonitorMode desktop;
     desktop.size.x = 0;
     desktop.size.y = 0;
-    const bool desktopKnown = GxAdapterDesktopMode(desktop);
+    const bool desktopKnown = GxAdapterDesktopMode(desktop, fmt.monitor);
 
-    const C2iVector mostWindow = FindMostWindowSize();
+    const C2iVector mostWindow = FindMostWindowSize(fmt.monitor);
 
     if (!fmt.window || !desktopKnown || mostWindow.x < fmt.size.x || mostWindow.y < fmt.size.y) {
         C2iVector size = fmt.size;
@@ -242,8 +247,8 @@ void ValidateFormatMonitor(CGxFormat& fmt) {
 
     std::vector<uint32_t> rates;
 
-    for (uint32_t i = 0; i < s_gxMonitorModes.Count(); i++) {
-        const CGxMonitorMode& mode = s_gxMonitorModes[i];
+    for (uint32_t i = 0; i < modes.Count(); i++) {
+        const CGxMonitorMode& mode = modes[i];
 
         if (fmt.size.x == mode.size.x && fmt.size.y == mode.size.y && bpp == mode.bpp) {
             rates.push_back(mode.refreshRate);
@@ -305,6 +310,7 @@ void ConsoleDeviceInitialize(const char* title, bool unused2, bool unused3) {
     GxLogOpen();
 
     const char* locale = CVar::Lookup("locale")->m_stringValue.m_str;
+    RegisterScreenAndCard();
 
     // (port) Before the detection of the hardware, whose own message does not say what is missing, and before the search
     // for a format, which opens a window for each one it tries.
@@ -335,14 +341,13 @@ void ConsoleDeviceInitialize(const char* title, bool unused2, bool unused3) {
     RegisterGxCVars();
     ConsoleCommandRegister("gxRestart", CCGxRestart, CATEGORY_GRAPHICS, nullptr);
 
-    GxAdapterMonitorModes(s_gxMonitorModes);
     ValidateFormatMonitor(s_fallbackFormat);
 
     CGxMonitorMode desktop;
     desktop.size.x = 0;
     desktop.size.y = 0;
 
-    if (GxAdapterDesktopMode(desktop)) {
+    if (GxAdapterDesktopMode(desktop, s_desktopFormat.monitor)) {
         s_desktopFormat.size.x = desktop.size.x;
         s_desktopFormat.size.y = desktop.size.y;
         s_desktopFormat.colorFormat = desktop.bpp > 16 ? CGxFormat::Fmt_ArgbX888 : CGxFormat::Fmt_Rgb565;
@@ -406,12 +411,17 @@ void ConsoleDeviceInitialize(const char* title, bool unused2, bool unused3) {
 
     const bool hasStartWindow = !startWindow.CloseUnseen();
 
+    bool adapterTried = !s_cvGxAdapter->m_stringValue.m_str[0];
     bool desktopTried = false;
     CGxFormat format = s_requestedFormat;
     ValidateFormatMonitor(format);
 
     for (s_device = CreateGxDevice(OsWindowProc, format); !s_device; s_device = CreateGxDevice(OsWindowProc, format)) {
-        if (format.multisampleCount > 1) {
+        if (!adapterTried) {
+            GxLog("ConsoleDeviceInitialize(): no device with the card asked for, the best one is taken");
+            CGxDevice::SetWantedAdapter("");
+            adapterTried = true;
+        } else if (format.multisampleCount > 1) {
             if (format.multisampleCount >= 2 && format.multisampleCount <= 3) {
                 format.multisampleCount = 1;
             } else {
@@ -511,6 +521,12 @@ void ConsoleDeviceInitialize(const char* title, bool unused2, bool unused3) {
 }
 
 static CVar* s_cvGxRefresh;
+
+static CVar* s_cvGxMonitor;
+
+static CVar* s_cvUseMaxFPS;
+
+static CVar* s_cvUseMaxFPSBk;
 
 CVar* s_cvGxMaximize;
 
@@ -614,13 +630,42 @@ static bool CVGxMultisampleCallback(CVar* var, const char* oldValue, const char*
     return true;
 }
 
+static bool CVGxMonitorCallback(CVar* var, const char* oldValue, const char* value, void* arg) {
+    s_requestedFormat.monitor = SStrToUnsigned(value);
+    ConsoleWrite("set pending gxRestart", DEFAULT_COLOR);
+    return true;
+}
+
+static bool CVGxAdapterCallback(CVar* var, const char* oldValue, const char* value, void* arg) {
+    CGxDevice::SetWantedAdapter(value);
+    ConsoleWrite("set pending gxRestart", DEFAULT_COLOR);
+    return true;
+}
+
+static bool CVUseMaxFPSCallback(CVar* var, const char* oldValue, const char* value, void* arg) {
+    GxSetMaxFPS(SStrToInt(value) ? s_cvMaxFPS->m_intValue : 0);
+    return true;
+}
+
+static bool CVUseMaxFPSBkCallback(CVar* var, const char* oldValue, const char* value, void* arg) {
+    GxSetMaxFPSBk(SStrToInt(value) ? s_cvMaxFPSBk->m_intValue : 0);
+    return true;
+}
+
 static bool CVGxMaxFPSCallback(CVar* var, const char* oldValue, const char* value, void* arg) {
-    GxSetMaxFPS(SStrToInt(value));
+    // The switch comes after it.
+    if (!s_cvUseMaxFPS || s_cvUseMaxFPS->m_intValue) {
+        GxSetMaxFPS(SStrToInt(value));
+    }
+
     return true;
 }
 
 static bool CVGxMaxFPSBkCallback(CVar* var, const char* oldValue, const char* value, void* arg) {
-    GxSetMaxFPSBk(SStrToInt(value));
+    if (!s_cvUseMaxFPSBk || s_cvUseMaxFPSBk->m_intValue) {
+        GxSetMaxFPSBk(SStrToInt(value));
+    }
+
     return true;
 }
 
@@ -630,6 +675,8 @@ static bool CVGxWindowResizeLockCallback(CVar* var, const char* oldValue, const 
 }
 
 void UpdateGxCVars() {
+    s_cvGxMonitor->Update();
+    s_cvGxAdapter->Update();
     s_cvGxColorBits->Update();
     s_cvGxWindow->Update();
     s_cvGxResolution->Update();
@@ -688,7 +735,7 @@ static bool CVGxResolutionCallback(CVar* var, const char* oldValue, const char* 
     }
 
     if (s_requestedFormat.window) {
-        const C2iVector most = FindMostWindowSize();
+        const C2iVector most = FindMostWindowSize(s_requestedFormat.monitor);
 
         if (size.x < LEAST_RESOLUTION.x || size.y < LEAST_RESOLUTION.y || size.x > most.x || size.y > most.y) {
             char message[128];
@@ -696,7 +743,7 @@ static bool CVGxResolutionCallback(CVar* var, const char* oldValue, const char* 
             ConsoleWrite(message, DEFAULT_COLOR);
             return false;
         }
-    } else if (const std::vector<C2iVector> resolutions = FindResolutions(); std::ranges::none_of(resolutions, [&](const C2iVector& resolution) { return resolution.x == size.x && resolution.y == size.y; })) {
+    } else if (const std::vector<C2iVector> resolutions = FindResolutions(s_requestedFormat.monitor); std::ranges::none_of(resolutions, [&](const C2iVector& resolution) { return resolution.x == size.x && resolution.y == size.y; })) {
         std::string message = "invalid resolution, must be one of ";
 
         for (const C2iVector& resolution : resolutions) {
@@ -723,7 +770,7 @@ static bool CVGxRefreshCallback(CVar* var, const char* oldValue, const char* val
     uint32_t refreshRate = SStrToUnsigned(value);
 
     TSGrowableArray<CGxMonitorMode> modes;
-    GxAdapterMonitorModes(modes);
+    GxAdapterMonitorModes(modes, s_requestedFormat.monitor);
 
     uint32_t i;
 
@@ -751,6 +798,12 @@ static bool CVVideoOptionsVersionCallback(CVar* var, const char* oldValue, const
 /// 0 is no limit. The most only keeps a mistake out: no screen shows that many. Behind other windows it is that of retail.
 static constexpr CVarLimits FRAMES_A_SECOND = CVarLimits::Whole(8, 1000).OrZero();
 static constexpr CVarLimits FRAMES_BEHIND = CVarLimits::Whole(8, 200).OrZero();
+
+/// Before anything asks the screen or the card: the sizes and the first format are those of this screen.
+static void RegisterScreenAndCard() {
+    s_cvGxMonitor = CVar::Register("GxMonitor", "The screen the game is shown on: 0 the main one, then the others (0-15). One that is gone is the main one until it is back. With gxRestart", CVAR_FLAGS::CVAR_ARCHIVE_LATCH, "0", CVGxMonitorCallback, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Whole(0, 15));
+    s_cvGxAdapter = CVar::Register("GxAdapter", "The name of the card that draws, empty for the best one. One that is gone or cannot run the game is the best one. With gxRestart", CVAR_FLAGS::CVAR_ARCHIVE_LATCH, "", CVGxAdapterCallback, CATEGORY_GRAPHICS, false, nullptr, false);
+}
 
 void RegisterGxCVars() {
     const CGxFormat& format = *s_defaults.format;
@@ -790,12 +843,25 @@ void RegisterGxCVars() {
     CVar::Register("foldedPipelines", "Leaves out of the shaders what the settings switch off, once they have been the same for some seconds: the same picture, less work for the card. 1 on, 0 off. At once", CVAR_FLAGS::CVAR_ARCHIVE, "1", CVFoldedPipelinesCallback, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Switch());
     s_cvMaxFPS = CVar::Register("maxFPS", "Set FPS limit", CVAR_FLAGS::CVAR_ARCHIVE, "200", CVGxMaxFPSCallback, CATEGORY_GRAPHICS, false, nullptr, false, FRAMES_A_SECOND);
     s_cvMaxFPSBk = CVar::Register("maxFPSBk", "Set background FPS limit", CVAR_FLAGS::CVAR_ARCHIVE, "30", CVGxMaxFPSBkCallback, CATEGORY_GRAPHICS, false, nullptr, false, FRAMES_BEHIND);
+    s_cvUseMaxFPS = CVar::Register("useMaxFPS", "Whether maxFPS counts (0-1). At once", CVAR_FLAGS::CVAR_ARCHIVE, "1", CVUseMaxFPSCallback, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Switch());
+    s_cvUseMaxFPSBk = CVar::Register("useMaxFPSBk", "Whether maxFPSBk counts (0-1). At once", CVAR_FLAGS::CVAR_ARCHIVE, "1", CVUseMaxFPSBkCallback, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Switch());
     s_cvVideoOptionsVersion = CVar::Register("videoOptionsVersion", "Video options version", CVAR_FLAGS::CVAR_ARCHIVE_LATCH, "0", CVVideoOptionsVersionCallback, CATEGORY_GRAPHICS, false, nullptr, false);
     s_cvWindowResizeLock = CVar::Register("windowResizeLock", "prevent resizing in windowed mode", CVAR_FLAGS::CVAR_ARCHIVE, "0", CVGxWindowResizeLockCallback, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Switch());
 }
 
 int32_t CCGxRestart(const char* command, const char* arguments) {
     OnGxRestartClearWorld();
+
+    CGxMonitorMode before;
+    CGxMonitorMode desktop;
+
+    if (s_requestedFormat.monitor != s_lastGoodFormat.monitor && GxAdapterDesktopMode(before, s_lastGoodFormat.monitor) && GxAdapterDesktopMode(desktop, s_requestedFormat.monitor)
+        && HardwareChoice::SizeFollowsScreen(s_requestedFormat.size, before.size, s_cvGxResolution->m_latchedValue.m_str != nullptr)) {
+        s_requestedFormat.size = desktop.size;
+        s_requestedFormat.refreshRate = desktop.refreshRate;
+        SetGxCVars(s_requestedFormat);
+    }
+
     ValidateFormatMonitor(s_requestedFormat);
 
     if (g_theGxDevicePtr->DeviceSetFormat(s_requestedFormat)) {

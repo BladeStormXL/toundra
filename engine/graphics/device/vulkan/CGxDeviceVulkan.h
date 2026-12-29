@@ -254,6 +254,10 @@ class CGxDeviceVulkan : public CGxDevice {
      * When it cannot be done, tells the player and ends the client.
      */
     void IRestoreDevice();
+    /// Makes the device on the card that is asked for now, as IRestoreDevice does.
+    void IChangeCard();
+    /// @param keepsCard  not to take the best card when the one asked for fails
+    void IMakeDeviceAgain(uint32_t attempts, uint32_t delay, bool keepsCard);
     void ISetCaps(const CGxFormat& format);
     /** The formats of ISetCaps, as the GPU has them. */
     void ISetFormatCaps();

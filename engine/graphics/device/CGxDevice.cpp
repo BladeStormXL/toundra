@@ -1839,7 +1839,7 @@ void CGxDevice::GetSurveyModeInfo(uint32_t& desktopWidth, uint32_t& desktopHeigh
     mode.size.x = 0;
     mode.size.y = 0;
 
-    if (CGxDevice::AdapterDesktopMode(mode)) {
+    if (CGxDevice::AdapterDesktopMode(mode, this->m_format.monitor)) {
         desktopWidth = mode.size.x;
         desktopHeight = mode.size.y;
         desktopBpp = mode.bpp;

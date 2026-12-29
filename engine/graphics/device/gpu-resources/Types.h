@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <string>
 #include "engine/math/C2iVector.h"
 
 enum : uint32_t {
@@ -55,6 +56,13 @@ struct CGxMonitorMode {
     uint32_t refreshRate;
 
     CGxMonitorMode();
+};
+
+/// A card of the computer, for the player.
+struct GxAdapterInfo {
+    std::string name;
+    /// It is part of the processor and shares its memory.
+    bool isLowPower = false;
 };
 
 enum EGxMasterEnables {
