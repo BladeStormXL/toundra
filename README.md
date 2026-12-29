@@ -1,173 +1,82 @@
-# wowdecomp
+# Toundra
 
-A C++ decompilation of the World of Warcraft 3.3.5a client (`Wow.exe`, build 12340, June 2010).
+**A modern 64-bit client for World of Warcraft 3.3.5a, made to be modded.**
 
-Join the discord for other clients and to show off some cool stuff you build.
+Toundra plays the game you know from Wrath of the Lich King (build 12340) on an engine that belongs to today: 64 bits, Vulkan, every core of
+the processor, and doors made on purpose for those who want to change the game.
 
-https://discord.gg/DsZMGUD8aT
+**[Install it](INSTALL.md)** · [Work on it](DEVELOPMENT.md) · [Where it comes from](#where-it-comes-from) · [What is in place](#what-is-in-place)
 
-The functions were reconstructed from the original binary. The files keep their original names; the folders
-group them by what they are for, see Layout.
+> Toundra holds no game data. You need your own World of Warcraft 3.3.5a (12340) client.
 
-x64 is the only target: the 32-bit sources are gone. Voice chat, the keyboard screens, the special mouse and the
-knowledge base pages are gone too; their Lua functions answer as when the feature is off. The renderer is not the
-original's: Direct3D 9 and OpenGL are replaced by Vulkan (`engine/graphics/device/vulkan`).
+## Where it comes from
 
-## Progress
+In 2010, Wrath of the Lich King ran on a 32-bit program made for the computers of its time.
 
-The percentages below measure how much of the original binary has a counterpart in this source tree. They do
-**not** say how much of the game works, and the missing part is not missing gameplay: the client builds into a
-complete executable and the game is 100% playable. Bugs could still be hiding, though; a ported function can behave differently
-from the original.
+**[wowdecomp](https://github.com/T1ti/wowdecomp)**, by T1ti and its contributors, reconstructed the source code of that program, function by
+function, from the program itself. It is a decompilation, and it made a complete and playable client. Toundra starts from there and would not
+exist without that work.
 
-Measured against the 12340 binary on 2026-10-15. A function counted as ported when its address was
-tagged in the source; almost all the tags are gone from the files.
+From that base we took another road. wowdecomp shows how the client was; Toundra turns it into the client it could be today. Part after part,
+the old code gives way to code of our own, and what is replaced is deleted. Much of the original structure is still there, and many names in
+the sources are still those of 2010.
 
-| | Ported | Total | Share of the original |
-|---|---:|---:|---:|
-| Functions | 24,515 | 27,157 | 90.3% |
-| Code bytes | 5,270,186 | 5,656,573 | 93.2% |
+## What is in place
 
-The total leaves out 658 functions that IDA identifies as compiler library code and 132 import thunks.
-Most of the remainder is code the build gets elsewhere: compiler-generated code (static
-initializers, template instances) that our compiler emits on its own, C runtime helpers, and third-party
-libraries that are linked from their upstream sources instead of being decompiled (FreeType, zlib, PCRE2). The
-sound library of the original client is not here: the sound engine is our own, see Sound.
+### The engine
 
-## Requirements
+- **64 bits only.** The memory limit of the old client is gone.
+- **Vulkan** in place of Direct3D 9 and OpenGL.
+- **The work is shared between the cores**: animations, particles, and what units ask of the world when they move.
+- **An entity system** holds players, creatures and objects, and extensions can build on it.
+- **A sound engine of our own**, with 3D placement and reverb, from stereo to 7.1.
+- **Reports you can read** when something goes wrong: a crash says where it happened, and in which extension.
 
-- Windows 10 or 11
-- [llvm-mingw](https://github.com/mstorsjo/llvm-mingw/releases) (clang for mingw-w64, UCRT, x86_64), in
-  `%LOCALAPPDATA%\Programs\llvm-mingw`, or anywhere with `LLVM_MINGW_ROOT` naming its folder
-- [Ninja](https://ninja-build.org/) on `PATH` or in `%LOCALAPPDATA%\Programs\ninja`, and CMake 3.21 or newer
-- The [Vulkan SDK](https://vulkan.lunarg.com/), whose DXC (1.9.2602 or later) compiles the client's own shaders
-- Git for Windows, whose bash runs `build.sh`
-- A World of Warcraft **3.3.5a (12340)** client. No game data is included in this repository.
+### The picture
 
-## Building
+- **Newer files are read as they are.** Models, buildings, terrain and data tables of much later versions of the game work beside those of
+  3.3.5a. Nothing is converted.
+- **Modern lighting**, shadows, water, fog and smooth edges, with levels of detail that fade instead of jumping.
+- **It is up to you.** The effects have their settings, from a small card to a large one.
 
-From Git Bash:
+### Made to be modded
 
-```bash
-git clone <this repository> wowdecomp
-cd wowdecomp
-./build.sh
-```
+- **Extensions** plug into the client through [WarcraftXL](https://github.com/WarcraftXL): interface, network messages, items, spells, sounds,
+  characters, scenes, data of their own on any unit.
+- **Hooks by name.** An extension can stand in front of nearly any function of the client and never writes an address. What draws the world
+  and what protects the player from addons stay closed.
+- **Addons of 3.3.5a** keep working, with the same protections.
 
-`./build.sh --help` lists its options (configuration, clean build, extra CMake options, zip). The same by hand:
+## On the way
 
-```bash
-cmake -G Ninja -S . -B build/x64 -DCMAKE_BUILD_TYPE=Release --toolchain cmake/toolchain/llvm-mingw-x86_64.cmake
-cmake --build build/x64 --target Wow
-```
+- **A game that downloads while you play**, from a server that each community can host for itself. The client can already read such a storage
+  from a folder.
+- **Every graphics choice in the game's own settings window.**
+- **More old code replaced by new.**
 
-In-source builds are refused, so keep the build directory separate (`build/` above).
+## Is it for me?
 
-The client is written to `bin/Win/`:
-
-| Configuration | Executable | For |
-|---|---|---|
-| `Release` | `Wow.exe` | Players. No terminal, and no file in `Logs` while all goes well |
-| `Debug` | `Wow-debug.exe` | Development. A terminal, every log in `Logs`, the developer commands |
-
-When the client crashes, both write a report and a dump in `Errors`: the error, the calls that led to it with the module of
-each, the settings, the loaded modules. In the report of `Wow.exe` come then the first and the last lines of its logs, which it kept in
-memory; `Wow.map`, made with it, gives the functions at its addresses. `Wow-debug.exe` also writes `Logs/crash.log` and
-`Logs/crash.dmp`, with functions and lines.
-
-### Options
-
-| CMake option | Default | Effect |
-|---|---|---|
-| `WOWDECOMP_THIN_LTO` | `ON` | Optimize across files and libraries at the link of a Release build. `OFF`: the frame takes longer, but a changed file links in a second instead of five |
-| `WOWDECOMP_LTO_CACHE` | empty | Folder of the ThinLTO cache, which several build directories may share; also read from the environment variable of the same name. Empty: `lto-cache` in the build directory |
-| `WOWDECOMP_HOOKS` | `ON` | An extension can put a function of its own in front of nearly any function of the client, by its name. `cmake/Hooks.cmake` says which are left out |
-
-## Hooks for extensions
-
-An extension can put a function of its own in front of nearly any function of the client, by its name: to look, to change an argument or
-a result, or to do the work instead. Left out are the drawing of the world and what is under it, and what decides what the script of an addon
-may do; every reader of files is in. The program holds the list the client searches. The build writes the same for people, `Wow.hooks.txt`,
-and `tools/hook-list` makes a C header of the functions you name. The table "hooks" of `game/extensions/ext_tables.h` says how to use them and what to respect.
-
-## Sound
-
-The sound engine is in `engine/audio`: its own mixer for one to eight speakers, 3D placement, distance curve, limits,
-effects and reverb, with
-[miniaudio](https://github.com/mackron/miniaudio) 0.11.26 (public domain or MIT No Attribution, in
-`third-party/miniaudio`) for the output device, the list of devices and the WAV, MP3, FLAC and Ogg Vorbis decoders.
-`engine/audio/Audio.h` is the whole interface; `engine/audio/specification.md` says what the game asks of it and what
-was measured. `engine/sound` is the layer the game talks to (handles, volume groups, fades, the cache of decoded
-files). There is no voice chat capture or playback.
-
-The sound can be checked without a sound device, through the environment:
-
-| Variable | Effect |
+| You are | Start here |
 |---|---|
-| `WOW_SOUND_OUTPUT` | `null`: mix and drop; `wav:<path>`: mix into a WAV file; `devices:<path>`: the output devices are the names in that file, one a line, read again twice a second, and such a device drops the sound. No real device is opened |
-| `WOW_SOUND_CHANNELS` | 1 to 8: the output channels of `null` and `wav:`; two without it |
-| `WOW_SOUND_TRACE` | `<path>`: one line for each sound created, played, stopped and ended, with its time |
-| `WOW_SOUND_REPLAY` | `<path>`: a list of sound commands with their times (format in `engine/sound/SoundProbe.cpp`) |
-| `WOW_SOUND_AUDIT`, `WOW_SOUND_AUDIT_OUT` | a list of file names; each is decoded whole and described in the output file, then the client ends |
+| A player | [INSTALL.md](INSTALL.md). There is no ready-made package yet: the guide shows how to build the program, step by step |
+| A server owner | The same guide, then [Your own name](INSTALL.md#your-own-name) |
+| A modder | [Extensions and hooks](DEVELOPMENT.md#extensions) |
+| A developer | [DEVELOPMENT.md](DEVELOPMENT.md) |
 
-`AudioTest` (`cmake --build <build dir> --target AudioTest`) checks the engine alone: without arguments its own
-checks, `bench [channels]` the mixing time, `scene [channels]` one number for the output of a fixed scene,
-`decode <files>` the decoders, `compare <a.wav> <b.wav>` two recordings, `levels <a.wav>` each channel of one,
-`starve <queue ms> <0|1> <seconds>` the frames a stand-in device lacks on two busy processors.
+Toundra is young and changes every day. Expect rough edges, keep your old client beside it, and tell us what breaks.
 
-## Running
+## Thanks
 
-The client draws with Vulkan: it needs a GPU and a driver with Vulkan 1.3.
-
-1. Copy the `Data` folder of your 3.3.5a client into `bin/Win/`, so you have `bin/Win/Data/`.
-2. Point `Data/<locale>/realmlist.wtf` at the server you want to connect to.
-3. Start `bin/Win/Wow.exe`.
-
-The files of the game can also come from a CASC storage in a folder, laid out as a TACT web server gives it (`v2/products/...`
-and the data below it). No MPQ archive is opened then. In `WTF/Config.wtf`:
-
-| Setting | Meaning |
-|---|---|
-| `storageFolder` | The folder that holds `v2`, a full path or one from the folder of the client. Empty: the MPQ archives |
-| `storageProduct` | The product of the storage; empty when it has only one |
-| `storageLooseFolders` | Folders with files that go before those of the storage, separated by `;`, the first one first. Each holds the tree of the game (`Interface\...`, `World\...`) |
-
-## Layout
-
-| Path | Contents |
-|---|---|
-| `engine/` | The engine, one folder a part: `base`, `memory`, `math`, `platform`, `storm`, `blizzard-core` (files, MPQ archives, threads), `casc` (storages in Blizzard's network format), `event`, `console`, `services`, `models` (M2), `audio`, `sound` |
-| `engine/graphics/` | The Gx device and its Vulkan back end (`device/`), fonts, images, textures, particles, post effects, screen layers |
-| `engine/ui/` | Frames, regions, widgets, animations, FrameScript (`script`), FrameXML (`xml`) |
-| `game/app/` | Start-up, the client loop, hardware detection, the loading screen, the console, `WinMain` |
-| `game/data/` | The tables of the game, .dbc and .db2 (`Tables.h` says how to ask and how to add one), the caches of server queries, names |
-| `game/entities/` | Objects, units, players, items, game objects, movement, vehicles, their effects, the object manager |
-| `game/network/` | Connection, login, Battle.net, downloads, Warden |
-| `game/sound/`, `game/spells/` | Game sounds; spells, casts and their visuals |
-| `game/ui/` | One folder a topic: `chat`, `quests`, `group`, `trade`, `map`, `character`, `action-bars`, `login`, ... |
-| `game/world/` | The map, terrain, buildings, doodads, liquid, weather, lighting, shadows, visibility, queries, cameras, time |
-| `third-party/` | Libraries linked from their upstream sources |
-| `tools/` | `xvid-decoder` (x64 movie decoder that replaces the original 32-bit `DivxDecoder.dll`), `render-bench` and four test programs |
-| `resources/`, `cmake/` | The executables' icon; the toolchain file and the build's scripts |
-
-The CMake libraries keep the names of the original client's modules (`Storm`, `Gx`, `WorldClient`, ...) and do not
-follow the folders one to one: the `CMakeLists.txt` of each engine library and `game/CMakeLists.txt` say which
-folders and files a library takes.
-
-## Third-party software
-
-What is in `third-party/` keeps its own licence, in its folder. Among them, libexpat reads the XML of the interface, FreeType draws the
-letters, PCRE2 matches the names and the chat, and libjpeg-turbo writes the screenshots.
-
-This software is based in part on the work of the Independent JPEG Group.
-
-Portions of this software are copyright © 2026 The FreeType Project (https://freetype.org). All rights reserved.
-
-## Special thanks
-
-- [binana](https://github.com/thunderbrewhq/binana)
-- [thunderbrew](https://github.com/thunderbrewhq/thunderbrew)
-- [whoa](https://github.com/whoahq/whoa)
+- **T1ti** and everyone behind [wowdecomp](https://github.com/T1ti/wowdecomp), and its [Discord](https://discord.gg/DsZMGUD8aT)
+- [binana](https://github.com/thunderbrewhq/binana), [thunderbrew](https://github.com/thunderbrewhq/thunderbrew) and
+  [whoa](https://github.com/whoahq/whoa)
 - TOMRUS, for the initial IDB
-- Everyone who has reported bugs so far
-- The WoW modding community
+- The authors of the libraries in `third-party/`, each with its licence beside it ([more](DEVELOPMENT.md#third-party-software))
+- Everyone who has reported bugs, and the WoW modding community
+
+## Good to know
+
+Toundra is an independent project made by fans. It is not made, approved or supported by Blizzard Entertainment. World of Warcraft and
+Wrath of the Lich King are trademarks of Blizzard Entertainment, Inc.
+
+No licence has been chosen yet for the code of the project. The libraries keep their own.

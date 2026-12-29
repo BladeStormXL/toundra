@@ -237,8 +237,6 @@ end
 
 -- CMake: the lines that name a file or a pattern in a win32 folder go, then the branches.
 local cmakeKnown = {
-    ["TOUNDRA_ARCH_64"] = true,
-    ["TOUNDRA_ARCH_32"] = false,
     ["CMAKE_SIZEOF_VOID_P EQUAL 8"] = true,
     ["CMAKE_SIZEOF_VOID_P EQUAL 4"] = false,
 }
