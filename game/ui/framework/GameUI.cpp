@@ -54,6 +54,7 @@
 #include "game/ui/login/CGlueMgr.h"
 #include "game/ui/login/CWOWClientStatus.h"
 #include "game/app/ArrivalHold.h"
+#include "game/app/DownloadScript.h"
 #include "game/app/LoadingScreen.h"
 #include "game/spells/SpellEnums.h"
 #include "game/spells/Spell_C.h"
@@ -13371,6 +13372,7 @@ void LoadScriptFunctions() {
         FrameScript_RegisterFunction(s_ScriptFunctions[i].name, s_ScriptFunctions[i].method);
     }
 
+    DownloadScript::RegisterFunctions();
     UIBindingsRegisterScriptFunctions();
     UIMacrosRegisterScriptFunctions();
     InputControlRegisterScriptFunctions();
@@ -13451,6 +13453,7 @@ void UnloadScriptFunctions() {
         FrameScript_UnregisterFunction(s_ScriptFunctions[i].name);
     }
 
+    DownloadScript::UnregisterFunctions();
     UIBindingsUnegisterScriptFunctions();
     UIMacrosUnegisterScriptFunctions();
     InputControlUnregisterScriptFunctions();

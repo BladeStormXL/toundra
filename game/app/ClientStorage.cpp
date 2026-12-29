@@ -29,6 +29,7 @@
 #include "engine/platform/StartWindow.h"
 #include "engine/services/AsyncFile.h"
 #include "game/app/Client.h"
+#include "game/app/DownloadScript.h"
 #include "game/app/FirstFiles.h"
 #include "game/app/ServerFile.h"
 #include "game/app/StorageTexts.h"
@@ -888,11 +889,17 @@ void ClientStorage::Tick() {
     const std::shared_ptr<Casc::FileGroup> rest = GetRest();
     const Obstacle obstacle = ClientStorage::GetObstacle();
     TellObstacle(obstacle);
-    const char* const state = obstacle == Obstacle::Silent ? "3" : obstacle == Obstacle::DiskFull || s_state.restNeeds ? "4" : IsComing(rest) || status.bytesPerSecond ? "2" : "1";
-    SetAnswer(s_state.state, state);
-    SetAnswer(s_state.done, std::to_string((rest ? rest->GetBytesDone() : 0) >> 20));
-    SetAnswer(s_state.total, std::to_string((rest ? rest->GetBytes() : s_state.restNeeds.load()) >> 20));
-    SetAnswer(s_state.speed, std::to_string(status.bytesPerSecond >> 10));
+    DownloadScript::Progress progress;
+    progress.state = obstacle == Obstacle::Silent ? 3 : obstacle == Obstacle::DiskFull || s_state.restNeeds ? 4 : IsComing(rest) || status.bytesPerSecond ? 2 : 1;
+    progress.bytesDone = rest ? rest->GetBytesDone() : 0;
+    progress.bytesTotal = rest ? rest->GetBytes() : s_state.restNeeds.load();
+    progress.bytesPerSecond = status.bytesPerSecond;
+    progress.isAwaited = AsyncFileReadComingCount() > 0;
+    SetAnswer(s_state.state, std::to_string(progress.state));
+    SetAnswer(s_state.done, std::to_string(progress.bytesDone >> 20));
+    SetAnswer(s_state.total, std::to_string(progress.bytesTotal >> 20));
+    SetAnswer(s_state.speed, std::to_string(progress.bytesPerSecond >> 10));
+    DownloadScript::Tell(progress);
 }
 
 void ClientStorage::Stop() {

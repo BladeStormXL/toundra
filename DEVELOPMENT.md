@@ -86,6 +86,20 @@ The client sets these for a script to read, about once a second; they are not sa
 | `storageSpeed` | KB downloaded each second |
 | `storageLanguages` | The languages of the storage, with a space between them. Each is a value for `locale`, which counts at the next start |
 
+A script of the login screen or of the game has these too, about once a second at most:
+
+| Event | Arguments |
+|---|---|
+| `STREAMING_ICON` | When it changes, what `GetFileStreamingStatus()` returns |
+| `STORAGE_DOWNLOAD_UPDATE` | When something of it changed: `storageState`, `storageDone`, `storageTotal`, `storageSpeed` |
+
+| Function | Returns |
+|---|---|
+| `GetFileStreamingStatus()` | 0: nothing comes. 1: files are coming. 2: something around the player waits for its file. 3: it waits, and the server is silent or the disk is full |
+| `GetBackgroundLoadingStatus()` | 1 while the rest of the game comes, else 0 |
+| `GetDownloadedPercentage()` | From 0 to 1, the share of `storageTotal` that came; 1 when nothing is to come |
+| `GetAvailableBandwidth()` | What is downloaded now, in megabits a second |
+
 `storageDownload`, `storageSpeedLimit` and `storageSizeLimit` count at once; the others at the next start. The files that must
 be there before the login screen are chosen by the table of `game/app/FirstFiles.cpp`.
 

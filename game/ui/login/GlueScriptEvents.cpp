@@ -35,6 +35,7 @@
 #include "game/data/names/ValidateName.h"
 #include "game/ui/character-select/CharacterSelection.h"
 #include "game/network/login/BattlenetLogin.h"
+#include "game/app/DownloadScript.h"
 #include "game/network/client-services/AccountData.h"
 #include "GameVersion.h"
 #include "ClientVersion.h"
@@ -1495,10 +1496,14 @@ void GlueScriptEventsRegisterFunctions() {
     for (uint32_t i = 0; i < sizeof(s_scriptFunctions) / sizeof(s_scriptFunctions[0]); i++) {
         FrameScript_RegisterFunction(s_scriptFunctions[i].name, s_scriptFunctions[i].method);
     }
+
+    DownloadScript::RegisterFunctions();
 }
 
 void GlueScriptEventsUnregisterFunctions() {
     for (uint32_t i = 0; i < sizeof(s_scriptFunctions) / sizeof(s_scriptFunctions[0]); i++) {
         FrameScript_UnregisterFunction(s_scriptFunctions[i].name);
     }
+
+    DownloadScript::UnregisterFunctions();
 }

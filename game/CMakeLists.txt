@@ -561,6 +561,7 @@ add_library(WowClientMain OBJECT
     app/Client_Debug.cpp
     app/FirstFiles.cpp
     app/LoadingScreen.cpp
+    app/DownloadScript.cpp
     app/ServerFile.cpp
     app/StorageTexts.cpp
     app/WowSysMessageOutput.cpp

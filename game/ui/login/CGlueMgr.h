@@ -43,6 +43,8 @@ struct LoginErrorURL {
 class CGlueMgr {
     friend struct CharacterSelectionDisplay; // (inferred) uses m_characterInfo
     public:
+    /// Whether its interface is loaded: not in the game.
+    static bool IsShown() { return CGlueMgr::m_initialized && !CGlueMgr::m_suspended; }
     static void HandleScreenshot(int32_t success);
     static MipBits* m_cursorMipBits;
     static int32_t m_reload;
