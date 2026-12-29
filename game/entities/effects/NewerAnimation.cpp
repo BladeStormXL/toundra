@@ -176,6 +176,12 @@ void Over(CEffect& effect) {
 
     if (state.ends || state.segment->animId == static_cast<int32_t>(ANIM_EFFECT_DECAY)) {
         state.runs = false;
+
+        // Cut at a time too: what loops would start again before the last particles are gone.
+        if (!IsPose(*state.segment)) {
+            model->HoldSequenceEnd(M2_KEY_BONE_NONE);
+        }
+
         effect.MoveToDestroyList();
         return;
     }

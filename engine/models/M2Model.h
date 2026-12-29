@@ -466,6 +466,9 @@ class CM2Model {
     void SetBoneProceduralTransform(uint32_t boneId, const C44Matrix& matrix);
     void SetBoneSequenceSpeed(uint32_t boneId, float speed);
     void SetBoneSequenceTime(uint32_t boneId, uint32_t time);
+    /// Has a model whose animation is over stay at its last moment, for good: most animations of the newer files loop, the ones that end an
+    /// effect too, and would start again. Does nothing while another animation waits for its keys.
+    void HoldSequenceEnd(uint32_t boneId);
     void SetupBoneSequence(uint16_t sequenceIndex, M2SequenceFallback fallback, uint32_t time, float speed, M2ModelBoneSeq* boneSequence);
     void DetachFromScene();
     uint16_t FindSequenceIndex(uint32_t id, int32_t variation) const;

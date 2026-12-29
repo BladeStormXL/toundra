@@ -113,11 +113,6 @@ struct DissolveEffectRow {
         FLAG_EDGE = 0x2000,
     };
 
-    /// Where the pictures are laid from.
-    enum Projection : uint32_t {
-        PROJECTION_MODEL = 0, ///< deduced: the coordinates of the textures of the model
-    };
-
     uint32_t id = 0;
     /// How wide the band is in which a cut fades.
     float ramp = 0.0f;
@@ -127,6 +122,8 @@ struct DissolveEffectRow {
     float fadeOutTime = 0.0f;
     float duration = 0.0f;
     int32_t attachId = 0;
+    /// ModelCover::lay, whose nine numbers are those of the rows: 0 to 2 by the places of the vertices, along x, y or z, 3 to 5 around these
+    /// axes, 6 from a corner, 7 by the first coordinates of the vertices and 8 by the second.
     uint32_t projectionType = 0;
     /// A TextureBlendSet row.
     uint32_t textureBlendSetId = 0;
