@@ -2958,6 +2958,7 @@ struct AskedCases {
     const SpellProceduralEffectRow* newerTrailRow = nullptr;
     uint32_t strokes = 0; // its channel has a trail of which one stroke begins soon and another late
     const SpellProceduralEffectRow* strokesRow = nullptr;
+    uint32_t laterAura = 0; // what it shows on who has it waits a while
     SpellVisualEventRow once; // an event that names no end, of the visual the steps are about
     const SpellProceduralEffectRow* trailLookRow = nullptr;
     const CM2Model* model = nullptr;
@@ -3037,6 +3038,13 @@ Strokes StrokesOfA() {
     }
 
     return strokes;
+}
+
+/// Whether what an aura shows on who has it waits, long enough for the steps, and ends with it.
+bool WaitsUnderAura(const SpellVisualRow& visual) {
+    return std::ranges::any_of(g_table<SpellVisualEventRow>.Rows(), [&](const SpellVisualEventRow& row) {
+        return row.visualId == visual.id && row.startEvent == Event::EVENT_AURA_START && row.endEvent == Event::EVENT_AURA_END && row.targetType == SpellVisualEventRow::TARGET_TARGET && row.startMinOffsetMs >= 400 && row.startMinOffsetMs <= 1000;
+    });
 }
 
 /// Whether the cast of a visual has its caster play a strike the tables have a trail for.
@@ -3203,12 +3211,13 @@ void FindShown() {
         take(s_asked.newerTrail, s_asked.newerTrailRow, spell, newerTrail, times.rows && times.delay == 0.0f);
         const SpellProceduralEffectRow* strokes = s_asked.strokes ? nullptr : StrokesOf(*visual);
         take(s_asked.strokes, s_asked.strokesRow, spell, strokes, true);
+        s_asked.laterAura = !s_asked.laterAura && WaitsUnderAura(*visual) ? id : s_asked.laterAura;
         take(s_asked.trailLook, s_asked.trailLookRow, spell, newerTrail, isShown && !times.rows && !s_asked.trailLook && HasStrike(*visual));
     }
 
     Trace("a missile is held by spell %u, goes over the ground for %u, has a sound that does not loop for %u; a tint %u, an opacity %u, a flash %u, a trail %u", s_asked.held, s_asked.ground, s_asked.sound, s_asked.tint, s_asked.opacity,
         s_asked.flash, s_asked.trail);
-    Check(s_asked.held && s_asked.ground && s_asked.sound && s_asked.tint && s_asked.opacity && s_asked.flash && s_asked.trail, "the data has a spell for each");
+    Check(s_asked.held && s_asked.ground && s_asked.sound && s_asked.tint && s_asked.opacity && s_asked.flash && s_asked.trail && s_asked.laterAura, "the data has a spell for each");
 }
 
 const RunningNewerVisuals* BoxOf(uint64_t guid) {
@@ -3362,6 +3371,12 @@ static uint32_t ItemLooksOfB() {
     return EffectsOfB([](const CEffect& effect) { return (effect.m_flags & CEffect::EFFECT_FLAGS::EFFECT_ITEM_VISUAL) != 0; });
 }
 
+/// How many starts wait on B for an aura of this caster.
+static size_t WaitingOnB(uint64_t caster) {
+    const RunningNewerVisuals* const box = BoxOf(s_cases.b.guid);
+    return box ? static_cast<size_t>(std::ranges::count_if(box->later, [&](const RunningNewerVisuals::Later& later) { return !later.end && later.spellId == s_asked.laterAura && later.caster.m_guid == caster; })) : 0;
+}
+
 /// A sound with a wait that is long enough to be seen, and that is not heard in the time of the steps after it.
 static uint32_t WaitingSound(uint32_t* delay) {
     for (const SoundKitRow& kit : g_table<SoundKitRow>.NewerRows()) {
@@ -3377,6 +3392,20 @@ static uint32_t WaitingSound(uint32_t* delay) {
 }
 
 static void StepsProcedures(Script& script) {
+    script.After(1000, "B has an aura of A and of C that shows after a while", [] {
+        SendAuras(s_cases.b.guid, { { 0, s_asked.laterAura, BUFF, 80, 1, s_cases.a.guid, 60000 }, { 1, s_asked.laterAura, BUFF, 80, 1, s_cases.c.guid, 60000 } }, false);
+    });
+    script.After(100, "the one of A ends before it showed", [] {
+        Check(WaitingOnB(s_cases.a.guid) && WaitingOnB(s_cases.c.guid), "both wait (%zu and %zu)", WaitingOnB(s_cases.a.guid), WaitingOnB(s_cases.c.guid));
+        SendAuras(s_cases.b.guid, { { 0, 0, 0, 0, 0, 0, 0 } }, false);
+    });
+    script.After(100, "the one of C still waits", [] {
+        Check(!WaitingOnB(s_cases.a.guid) && WaitingOnB(s_cases.c.guid), "what waited for A is forgotten, what waits for C is not (%zu and %zu)", WaitingOnB(s_cases.a.guid), WaitingOnB(s_cases.c.guid));
+    });
+    script.After(1000, "the one of C ends", [] {
+        Check(!WaitingOnB(s_cases.c.guid), "it started");
+        SendAuras(s_cases.b.guid, { { 1, 0, 0, 0, 0, 0, 0 } }, false);
+    });
     script.After(1000, "B has an aura that tints of A and of C", [] {
         SendAuras(s_cases.b.guid, { { 0, s_asked.tint, BUFF, 80, 1, s_cases.a.guid, 60000 }, { 1, s_asked.tint, BUFF, 80, 1, s_cases.c.guid, 60000 } }, false);
     });

@@ -1238,6 +1238,28 @@ void EndChainsOfAura(CGObject_C* bearer, const SpellVisualRow& visual, uint32_t 
     }
 }
 
+/// Whether the unit still shows an aura of this spell that this caster gave.
+bool HasAuraOf(Unit unit, uint32_t spellId, WOWGUID caster) {
+    for (uint32_t index = 0; index < Units::GetAuraCount(unit); index++) {
+        const WOWGUID creator = unit.State().m_auras->m_shownCreators[index];
+
+        if (unit.State().m_auras->m_handItemSpellIds[index] == spellId && (creator ? creator : unit->m_obj->m_guid) == caster) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+/// Of an aura the unit has of another caster too, forgets what waited to start for the caster whose aura goes.
+void ForgetWaitingOfAura(CGObject_C* bearer, const SpellVisualRow& visual, uint32_t spellId, WOWGUID caster) {
+    if (RunningNewerVisuals* box = BoxOf(bearer, false)) {
+        std::erase_if(box->later, [&](const RunningNewerVisuals::Later& later) {
+            return !later.end && later.spellId == spellId && later.visual == &visual && later.caster == caster && Ends(*later.event, Event::EVENT_AURA_END, true, false);
+        });
+    }
+}
+
 /// The objects a moment can end something on: the caster and the target, the bearer alone for an aura.
 struct Holders {
     CGObject_C* caster;
@@ -1912,6 +1934,10 @@ void NewerVisuals::AuraEnd(Unit unit, const SpellRec* spell, WOWGUID caster, boo
             End(moment);
         } else {
             EndChainsOfAura(unit.Object(), *visual, moment.spellId, moment.caster);
+
+            if (!HasAuraOf(unit, moment.spellId, moment.caster)) {
+                ForgetWaitingOfAura(unit.Object(), *visual, moment.spellId, moment.caster);
+            }
         }
 
         Start(moment);
