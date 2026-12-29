@@ -58,9 +58,13 @@ struct Decisions {
 bool FindDecisions(std::span<const uint32_t> module, uint32_t set, uint32_t binding, Decisions& decisions, std::string* reason);
 
 /**
- * Lets a pipeline give the values of some fields: in front of each decision, and nowhere else, the read of such a field becomes "known ?
- * value : read", both being specialization constants. The read stays, and so does all else that uses it: with nothing given the
- * module does the same operations on the same numbers.
+ * Lets a pipeline give the values of some fields: on the way to each decision the read of such a field becomes "known ? value :
+ * read", both being specialization constants. The read stays, and so does all that uses it by itself.
+ *
+ * An operation on whole numbers, a conversion or a select that lies between the read and the decision takes the choice too, and
+ * with it all else that uses its result, a colour as well as the decision. So a value that is not the one in the block may change
+ * more than the decisions. With nothing given, or with the value of the block, the module does the same operations on the same
+ * numbers.
  *
  * Fields that do not decide (FindDecisions) are not touched, and a comparison with one that is not offered is left whole.
  *

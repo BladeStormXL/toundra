@@ -21,12 +21,16 @@ struct Place {
     FieldType type;
 };
 
-/// Only what all draws of a picture have alike as a rule, because a setting gives it or because this library never gives another value.
+/// What all draws of a picture have alike as a rule, because a setting gives it or because this library never gives another value.
+/// The first field is the exception: it follows the batch (how it blends, whether it writes its depth, whether it fades and so comes
+/// after the fog over the screen), so a caller compares it for each draw. It is here since it takes the fog in volumes out of every
+/// program that does not read it.
+///
 /// Never what an effect on a model fills, or may fill later: in SurfaceBlock the shares, unread1 to unread3, the colour, the flat
-/// colour, alpha.x, fade.y, dither.x, modes.z and modes.w, and the whole block of the glow. Nor the state of a batch or of a place.
+/// colour, alpha.x, fade.y, dither.x, modes.z and modes.w, and the whole block of the glow. Nor any other state of a batch or a place.
 /// The blocks are laid alike in every file OffersFields (ProgramList.cpp) names.
 constexpr std::array<Place, KNOWN_FIELDS> PLACES = { {
-    // The setting of the fog in volumes. One picture may have both values: what blends reads the grid, the rest does not.
+    // Whether the draw reads the fog in volumes: never without its setting, and with it only what the fog over the screen does not reach.
     { PIXEL_SURFACE_REGISTER, offsetof(SurfaceBlock, grid) + W, FieldType::Float },
     // Always 0: nothing here fills it.
     { PIXEL_SURFACE_REGISTER, offsetof(SurfaceBlock, fade) + X, FieldType::Float },
