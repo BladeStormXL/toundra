@@ -80,6 +80,7 @@ struct Edge {
 /** One strip of a trail, on one hand. */
 struct Strip {
     std::shared_ptr<const Look> look;
+    NewerTrails::Origin origin;
     uint32_t hand = 0;
     int32_t topAttachment = 0;
     int32_t bottomAttachment = 0;
@@ -96,6 +97,7 @@ struct Strip {
 /** A look that waits for the animation that gives it its times. */
 struct Waiting {
     std::shared_ptr<const Look> look;
+    NewerTrails::Origin origin;
     uint32_t since = 0;
 };
 
@@ -167,7 +169,7 @@ std::shared_ptr<const Look> OpenLook(const WeaponTrailRow& row) {
 }
 
 /// Adds the strips of a trail that has rows of its own to a unit. @param timing  whose times and hands they take
-void AddStrips(OnUnit& on, const std::shared_ptr<const Look>& look, uint32_t timing) {
+void AddStrips(OnUnit& on, const std::shared_ptr<const Look>& look, const NewerTrails::Origin& origin, uint32_t timing) {
     const std::span<const WeaponTrailParamRow> rows = g_table<WeaponTrailParamRow>.NewerRows();
 
     for (const auto& [trail, place] : RowLists::Of(TheLists().params, timing)) {
@@ -180,6 +182,7 @@ void AddStrips(OnUnit& on, const std::shared_ptr<const Look>& look, uint32_t tim
 
             Strip strip;
             strip.look = look;
+            strip.origin = origin;
             strip.hand = hand;
             strip.topAttachment = row.topAttachment;
             strip.bottomAttachment = row.bottomAttachment;
@@ -258,11 +261,15 @@ void Begin(Unit unit, OnUnit& on) {
 
     if (timing) {
         for (const Waiting& waiting : on.waiting) {
-            AddStrips(on, waiting.look, timing);
+            AddStrips(on, waiting.look, waiting.origin, timing);
         }
 
         on.waiting.clear();
     }
+}
+
+bool IsAhead(const Strip& strip) {
+    return static_cast<int32_t>(Now() - strip.start) < 0;
 }
 
 /// Where one end of the weapon is: an attachment of the unit that takes its place, or a point of the model of the weapon.
@@ -557,7 +564,7 @@ bool NewerTrails::Has(uint32_t trail) {
     return row && row->textureFile[0];
 }
 
-void NewerTrails::Show(Unit unit, uint32_t trail) {
+void NewerTrails::Show(Unit unit, uint32_t trail, const Origin& origin) {
     if (!unit || !Has(trail)) {
         return;
     }
@@ -576,12 +583,24 @@ void NewerTrails::Show(Unit unit, uint32_t trail) {
     }
 
     if (!RowLists::Of(TheLists().params, trail).empty()) {
-        AddStrips(*on, look, trail);
+        AddStrips(*on, look, origin, trail);
     } else {
         // A strike has one look: the last one asked for.
         on->waiting.clear();
-        on->waiting.push_back({ look, Now() });
+        on->waiting.push_back({ look, origin, Now() });
     }
+}
+
+uint32_t NewerTrails::End(WOWGUID unit, const std::function<bool(const Origin&)>& isOver) {
+    const auto on = std::ranges::find(s_units, unit, &OnUnit::unit);
+
+    if (on == s_units.end()) {
+        return 0;
+    }
+
+    const auto isDropped = [&](const Origin& origin) { return origin.event && isOver(origin); };
+    const size_t strips = std::erase_if(on->strips, [&](const Strip& strip) { return IsAhead(strip) && isDropped(strip.origin); });
+    return static_cast<uint32_t>(strips + std::erase_if(on->waiting, [&](const Waiting& waiting) { return isDropped(waiting.origin); }));
 }
 
 HOOK_KEPT // each strip of each frame
@@ -644,7 +663,7 @@ std::vector<NewerTrails::Shown> NewerTrails::ShownOn(WOWGUID unit) {
 
     if (const auto on = std::ranges::find(s_units, unit, &OnUnit::unit); on != s_units.end()) {
         for (const Strip& strip : on->strips) {
-            shown.push_back({ strip.look->row->id, strip.hand, false, strip.edges.size(), strip.frames });
+            shown.push_back({ .trail = strip.look->row->id, .hand = strip.hand, .isAhead = IsAhead(strip), .edges = strip.edges.size(), .frames = strip.frames });
         }
 
         for (const Waiting& waiting : on->waiting) {

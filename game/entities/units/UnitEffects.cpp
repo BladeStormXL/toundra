@@ -830,7 +830,7 @@ bool Units::ShowProcedure(Unit unit, const SpellRec* spell, const UnitProcedure&
         }
 
         case SPELL_VISUAL_CHAR_PROC_NEWER_WEAPON_TRAIL:
-            NewerTrails::Show(unit, static_cast<uint32_t>(std::max(value[0], 0.0f)));
+            NewerTrails::Show(unit, static_cast<uint32_t>(std::max(value[0], 0.0f)), { procedure.event, spellId, procedure.caster });
             return true;
 
         case SPELL_VISUAL_CHAR_PROC_FLASH_COLOR: {

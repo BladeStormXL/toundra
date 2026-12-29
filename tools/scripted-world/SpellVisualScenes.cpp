@@ -2955,6 +2955,9 @@ struct AskedCases {
     uint32_t newerTrail = 0; // its trail has a texture and times of its own, and begins at once
     uint32_t trailLook = 0;  // its trail takes its times from the strike
     const SpellProceduralEffectRow* newerTrailRow = nullptr;
+    uint32_t strokes = 0; // its channel has a trail of which one stroke begins soon and another late
+    const SpellProceduralEffectRow* strokesRow = nullptr;
+    SpellVisualEventRow once; // an event that names no end, of the visual the steps are about
     const SpellProceduralEffectRow* trailLookRow = nullptr;
     const CM2Model* model = nullptr;
     uint32_t procedures = 0;
@@ -3000,6 +3003,39 @@ TrailTimes TimesOf(const SpellProceduralEffectRow* procedure) {
     }
 
     return times;
+}
+
+/// Of the trails a channel of the visual shows until its end, the first with a stroke in the first half second and one after more than 1.2 s.
+const SpellProceduralEffectRow* StrokesOf(const SpellVisualRow& visual) {
+    const bool isHeld = std::ranges::any_of(g_table<SpellVisualEventRow>.Rows(), [&](const SpellVisualEventRow& row) { return row.visualId == visual.id && row.startEvent == Event::EVENT_CHANNEL_START && row.endEvent == Event::EVENT_CHANNEL_END && row.targetType == SpellVisualEventRow::TARGET_CASTER; });
+    const SpellProceduralEffectRow* const trail = isHeld ? ProcedureOf(visual, Event::EVENT_CHANNEL_START, SpellVisualEventRow::TARGET_CASTER, 27) : nullptr;
+    uint32_t soon = 0;
+    uint32_t late = 0;
+    uint32_t between = 0;
+
+    for (const WeaponTrailParamRow& row : g_table<WeaponTrailParamRow>.NewerRows()) {
+        if (trail && row.trailId == static_cast<uint32_t>(trail->value[0])) {
+            (row.initialDelay <= 0.5f ? soon : row.initialDelay >= 1.2f ? late : between)++;
+        }
+    }
+
+    return soon && late && !between && NewerTrails::Has(static_cast<uint32_t>(trail->value[0])) ? trail : nullptr;
+}
+
+/// The strips of A that have begun, and those whose time is still to come.
+struct Strokes {
+    size_t begun = 0;
+    size_t ahead = 0;
+};
+
+Strokes StrokesOfA() {
+    Strokes strokes;
+
+    for (const NewerTrails::Shown& shown : NewerTrails::ShownOn(WOWGUID{ s_cases.a.guid })) {
+        (shown.isAhead ? strokes.ahead : strokes.begun)++;
+    }
+
+    return strokes;
 }
 
 /// Whether the cast of a visual has its caster play a strike the tables have a trail for.
@@ -3164,6 +3200,8 @@ void FindShown() {
         const bool isShown = newerTrail && NewerTrails::Has(static_cast<uint32_t>(newerTrail->value[0]));
         const TrailTimes times = TimesOf(isShown ? newerTrail : nullptr);
         take(s_asked.newerTrail, s_asked.newerTrailRow, spell, newerTrail, times.rows && times.delay == 0.0f);
+        const SpellProceduralEffectRow* strokes = s_asked.strokes ? nullptr : StrokesOf(*visual);
+        take(s_asked.strokes, s_asked.strokesRow, spell, strokes, true);
         take(s_asked.trailLook, s_asked.trailLookRow, spell, newerTrail, isShown && !times.rows && !s_asked.trailLook && HasStrike(*visual));
     }
 
@@ -3450,8 +3488,30 @@ static void StepsProcedures(Script& script) {
         uint32_t frames = 0;
         return !s_asked.trailLook || (HasTrails(*s_asked.trailLookRow, &frames) && frames >= 2);
     }, 1500);
-    script.After(0, "it was drawn", [] {
-        Trace("the strike of spell %u gave its trail the times", s_asked.trailLook);
+    script.After(0, "it was drawn", [] { Trace("the strike of spell %u gave its trail the times", s_asked.trailLook); });
+    script.When("it is over too", [] { return NewerTrails::ShownOn(WOWGUID{ s_cases.a.guid }).empty(); }, 5000);
+    script.After(500, "A channels a trail of several strokes, and has the same of an event without an end", [] {
+        if (s_asked.strokes) {
+            Channels(s_cases.a, s_asked.strokes, s_cases.b.guid);
+            s_asked.once = SpellVisualEventRow();
+            s_asked.once.visualId = NewerVisuals::Of(g_table<SpellRec>.Find(static_cast<int32_t>(s_asked.strokes)))->id;
+            s_asked.once.startEvent = Event::EVENT_CAST;
+            s_asked.once.endEvent = Event::EVENT_ONE_SHOT;
+            NewerTrails::Show(Unit::From(Object(s_cases.a.guid)), static_cast<uint32_t>(s_asked.strokesRow->value[0]), { &s_asked.once, s_asked.strokes, WOWGUID{ s_cases.a.guid } });
+        }
+    });
+    script.After(600, "the channel ends before the last stroke", [] {
+        const Strokes before = StrokesOfA();
+
+        if (s_asked.strokes) {
+            NewerVisuals::ChannelEnd(Unit::From(Object(s_cases.a.guid)), static_cast<int32_t>(s_asked.strokes));
+            const Strokes after = StrokesOfA();
+            Check(before.begun && before.ahead && after.begun == before.begun && after.ahead * 2 == before.ahead, "spell %u: of %zu strokes that have begun %zu go on, of %zu to come %zu are left, those of the event without an end", s_asked.strokes,
+                before.begun, after.begun, before.ahead, after.ahead);
+            Channels(s_cases.a, 0, 0);
+        }
+    });
+    script.When("nothing of them is left", [] { return NewerTrails::ShownOn(WOWGUID{ s_cases.a.guid }).empty(); }, 5000, [] {
         SetMainHand(s_cases.a, false);
         Update().Values(s_cases.a, { MAIN_HAND }).Send();
     });

@@ -21,6 +21,7 @@
 #include "game/entities/effects/Effect_C.h"
 #include "game/entities/effects/MissileMotions.h"
 #include "game/entities/effects/Missile_C.h"
+#include "game/entities/effects/NewerTrails.h"
 #include "game/entities/effects/NewerVisualsBox.h"
 #include "game/entities/effects/ViolenceLevels.h"
 #include "game/entities/manager/ObjectMgrClient.h"
@@ -1216,7 +1217,10 @@ void EndOn(CGObject_C* holder, uint32_t spellId, WOWGUID caster, const Test& tes
         NewerProcedures::End(unit, [&](const CEffect& effect) { return isOver(effect, true); });
     }
 
-    s_counts.ended += MaterialEffects::End(holder, [&](const MaterialEffects::Origin& origin, bool endless) { return origin.spellId == spellId && origin.caster == OwnerOf(*origin.event, caster) && test(*origin.event, endless); });
+    const auto isOf = [&](const auto& origin) { return origin.spellId == spellId && origin.caster == OwnerOf(*origin.event, caster); };
+    s_counts.ended += MaterialEffects::End(holder, [&](const MaterialEffects::Origin& origin, bool endless) { return isOf(origin) && test(*origin.event, endless); });
+    // The strokes of a trail end by themselves.
+    s_counts.ended += NewerTrails::End(holder->m_obj->m_guid, [&](const NewerTrails::Origin& origin) { return isOf(origin) && test(*origin.event, false); });
 }
 
 /// Of an aura the unit has of another caster too, ends the chains to the caster whose aura goes.
