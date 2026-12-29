@@ -11,6 +11,7 @@
 #include <cfloat>
 #include <cmath>
 #include "engine/memory/CDataAllocator.h"
+#include "engine/base/HookPoint.h"
 #include "engine/base/RCString.h"
 #include "engine/graphics/device/CGxDevice.h"
 #include "engine/graphics/device/Gx.h"
@@ -84,6 +85,7 @@ void CMapChunk::GetVertexPosition(int32_t index, C3Vector* pos) {
     pos->z = this->height[index] + this->topLeftCoords.z;
 }
 
+HOOK_KEPT // the lights of a draw
 void CMapChunk::SelectLights(CM2Lighting* lighting) {
     lighting->AddLight(&CMap::s_mapLight->light);
 
@@ -173,6 +175,7 @@ int16_t CMapChunk::CreateIndices(char* buf, int32_t baseVertex) {
     return totalIndices;
 }
 
+HOOK_KEPT // chooses what is drawn
 void __fastcall CWorldScene::AddMapChunk(CMapChunk* mapChunk) {
     if (CWorldScene::FrustumCull(&mapChunk->bbox)) {
         return;
@@ -628,6 +631,7 @@ void CMapChunk::CreateLiquids() {
     }
 }
 
+HOOK_KEPT // chooses what is drawn
 void CMapChunk::CullAndBucketChunk() {
     if (this->liquidBounds.t.x < this->liquidBounds.b.x || CWorldScene::FrustumCull(&this->liquidBounds)) {
         return;

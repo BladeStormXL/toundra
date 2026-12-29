@@ -2,12 +2,14 @@
 #include <dbghelp.h>
 #include <crtdbg.h>
 #include <intrin.h>
+#include <bit>
 #include <cstdlib>
 #include <cstdio>
 #include <cstring>
 #include <string>
 #include <typeinfo>
 #include "engine/storm/storm.h"
+#include "game/extensions/Tables.h"
 
 // In the folder Logs next to the executable: crash.log, this run's log, and crash.dmp, a dump of the first fatal error. The
 // previous run's are kept as crash.previous.log and crash.previous.dmp (a crash is often seen only after the next start).
@@ -96,6 +98,13 @@ static __declspec(noinline) void LogCalls(const CONTEXT& context) {
 
         LogLine(line);
 
+        char hook[256];
+
+        if (ExtensionTables::HookAt(std::bit_cast<const void*>(frame.Rip), hook, sizeof(hook))) {
+            _snprintf_s(line, sizeof(line), _TRUNCATE, "      %s\n", hook);
+            LogLine(line);
+        }
+
         DWORD64 imageBase = 0;
         PRUNTIME_FUNCTION function = RtlLookupFunctionEntry(frame.Rip, &imageBase, nullptr);
 
@@ -111,12 +120,23 @@ static __declspec(noinline) void LogCalls(const CONTEXT& context) {
     }
 }
 
+static __declspec(noinline) void LogHooks() {
+    char hook[256];
+
+    for (size_t i = 0; ExtensionTables::HookOn(i, hook, sizeof(hook)); i++) {
+        char line[300];
+        _snprintf_s(line, sizeof(line), _TRUNCATE, "  %s\n", hook);
+        LogLine(line);
+    }
+}
+
 // The guard is in a function of its own: a fault is only caught in a function called from the __try block, not in the block itself.
 static void LogStack(const CONTEXT& context) {
     s_isLogging = true;
 
     __try {
         LogCalls(context);
+        LogHooks();
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         LogLine("  the stack is damaged from here on\n");
     }

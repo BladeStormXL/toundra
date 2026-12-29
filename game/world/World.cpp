@@ -1,6 +1,7 @@
 #include "game/world/buildings/BuildingData.h"
 #include "game/world/buildings/BuildingDraw.h"
 #include "game/world/doodads/ModelScene.h"
+#include "engine/base/HookPoint.h"
 #include "engine/base/Profile.h"
 #include "game/world/World.h"
 #include "game/world/map/MapDefs.h"
@@ -76,6 +77,7 @@
 #include "game/world/map/CMapBaseObjLink.h"
 #include "game/world/buildings/CPortalView.h"
 #include "game/world/queries/CWorldMath.h"
+#include "game/world/queries/QueryAhead.h"
 #include "game/world/visibility/CWorldOcclusion.h"
 #include "game/world/buildings/ClipInfo.h"
 #include "game/world/lighting/DayNight__DNInfo.h"
@@ -653,6 +655,7 @@ int32_t World::SceneCamLiquidStatus(float* depth) {
     return s_liquidTypeId;
 }
 
+HOOK_KEPT // draws the world
 void CWorld::Render(const C3Vector& cameraPos, float time) {
     CWorldScene::Render(cameraPos, time);
     CheckAndSendBotDetected();
@@ -671,6 +674,7 @@ void CBarrier::SetViewerPos(const C3Vector& position) {
     CWorldScene::s_barrier.m_viewerPos = position;
 }
 
+HOOK_KEPT // draws the world
 void CWorldScene::RenderParticulate() {
     if ((CWorld::enables & Enables::Enable_Particulates) && s_liquidTypeId) {
         CWorld::particulate->Render();
@@ -822,6 +826,8 @@ void World::ObjectEnableCollision(CMapBaseObj* baseObj, BOOL enable) {
     } else {
         baseObj->flags = static_cast<MapObjFlag>(baseObj->flags | MAPOBJ_FLAG_NO_HITTEST);
     }
+
+    CMap::SolidsChanged();
 }
 
 void World::ObjectSetShadow(CMapEntity* entity, uint32_t shadow, uint32_t mask) {
@@ -829,6 +835,7 @@ void World::ObjectSetShadow(CMapEntity* entity, uint32_t shadow, uint32_t mask) 
     STORM_ASSERT(entity->GetType() & (CMapBaseObj::Type_Entity | CMapBaseObj::Type_DoodadDef));
 
     if (mask & MAP_OBJECT_CREATE_FLAG_COLLIDABLE) {
+        CMap::SolidsChanged();
         entity->staticFlags = (entity->staticFlags & ~MAP_STATIC_FLAGS::MAP_STATIC_FLAG_COLLIDABLE) | ((shadow & MAP_OBJECT_CREATE_FLAG_COLLIDABLE) ? MAP_STATIC_FLAGS::MAP_STATIC_FLAG_COLLIDABLE : 0u);
     }
 
@@ -1308,6 +1315,7 @@ void CWorld::LoadMap(const char* mapName, C3Vector* position, int32_t zoneID, in
     Liquid::CMaterialBank::Destroy();
 }
 
+HOOK_KEPT // draws the world
 void CWorldScene::ApplyFogState() {
     DayNight::DNInfo* info = DayNight::GetInfo();
 
@@ -1735,13 +1743,13 @@ bool World::GetFacets(CAaBox* queryBox, CAaBox* box, FacetData* facets, uint32_t
     if (status)
         *status = 0;
     if ((flags & WORLD_QUERY_WALKABLE_ONLY) == 0)
-        return CMap::GetFacets(queryBox, box, facets, flags, status) != 0;
+        return CMap::GetFacets(queryBox, box, facets, flags) != 0;
 
     static FacetData facetData;
 
     facetData.facets.SetCount(0);
     facetData.facetIds.SetCount(0);
-    if (!CMap::GetFacets(queryBox, box, &facetData, flags, status))
+    if (!CMap::GetFacets(queryBox, box, &facetData, flags))
         return false;
 
     for (int32_t i = 0; i < facetData.facets.Count(); i++) {
@@ -1890,7 +1898,13 @@ void World::TickObject(CMapEntity* entity) {
 }
 
 void World::ObjectSetHidden(CMapEntity* entity, BOOL hidden) {
-    entity->staticFlags = (entity->staticFlags & ~MAP_STATIC_FLAGS::MAP_STATIC_FLAG_HIDDEN) | ((hidden & 1) ? MAP_STATIC_FLAGS::MAP_STATIC_FLAG_HIDDEN : 0u);
+    const uint32_t flags = (entity->staticFlags & ~MAP_STATIC_FLAGS::MAP_STATIC_FLAG_HIDDEN) | ((hidden & 1) ? MAP_STATIC_FLAGS::MAP_STATIC_FLAG_HIDDEN : 0u);
+
+    // Said again in every frame: only a change makes the answers of before old.
+    if (flags != entity->staticFlags) {
+        entity->staticFlags = flags;
+        CMap::SolidsChanged();
+    }
 }
 
 int32_t World::Intersect(const C3Vector& start, const C3Vector& end, C3Vector* hit, float* dist, uint32_t flags, HitTestDebug* debug) {
@@ -1925,6 +1939,48 @@ bool World::GetFacets(CAaBox* box, FacetData* facets, uint32_t flags, uint32_t* 
     return World::GetFacets(box, box, facets, flags, status);
 }
 
+void World::AppendFacet(const C3Vector& a, const C3Vector& b, const C3Vector& c, const C44Matrix& m, FacetData& facets) {
+    CFacet* facet = facets.facets.New();
+    C3Vector e1 = b - a;
+    C3Vector e2 = c - a;
+    float nx = e1.y * e2.z - e1.z * e2.y;
+    float ny = e1.z * e2.x - e2.z * e1.x;
+    float nz = e1.x * e2.y - e2.x * e1.y;
+    facet->plane.n.x = m.c0 * nz + m.b0 * ny + m.a0 * nx;
+    facet->plane.n.y = m.c1 * nz + m.b1 * ny + m.a1 * nx;
+    facet->plane.n.z = nx * m.a2 + (ny * m.b2 + nz * m.c2);
+    facet->vertices[0] = a * m;
+    facet->vertices[1] = b * m;
+    facet->vertices[2] = c * m;
+    float lengthSq = facet->plane.n.z * facet->plane.n.z + facet->plane.n.y * facet->plane.n.y + facet->plane.n.x * facet->plane.n.x;
+
+    if (lengthSq == 0.0f) {
+        if (!QueryAhead::Fail()) {
+            SysMsgPrintf(SYSMSG_ERROR, SYSMSG_FILTER_WORLD, "Found degenerate triangle -- data needs to be fixed\n");
+        }
+
+        facet->plane.n.x = 0.0f;
+        facet->plane.n.y = 0.0f;
+        facet->plane.n.z = 1.0f;
+    } else {
+        float scale = 1.0f / CMath::sqrt_(lengthSq);
+        facet->plane.n.x *= scale;
+        facet->plane.n.y *= scale;
+        facet->plane.n.z *= scale;
+    }
+
+    facet->plane.d = -(facet->vertices[0].z * facet->plane.n.z + facet->vertices[0].y * facet->plane.n.y + facet->vertices[0].x * facet->plane.n.x);
+
+#if defined(WOWDECOMP_ASSERTIONS)
+    // Assertion builds only. 12213 builds the facets in two loops and checks each (World.cpp:2726 on d alone,
+    // :2780 on n.x and d); the one function here takes the second form.
+    if (!CMath::finite_(facet->plane.n.x) || !CMath::finite_(facet->plane.d)) {
+        SErrPrepareAppFatal(__FILE__, __LINE__);
+        SErrDisplayAppFatal("TriDataToFacetData: bad plane eq (%f,%f,%f,%f)", facet->plane.n.x, facet->plane.n.y, facet->plane.n.z, facet->plane.d);
+    }
+#endif
+}
+
 uint32_t World::TriDataToFacetData(void* unused, FacetData* facets, WOWGUID guid) {
     uint32_t first = facets->facets.Count();
 
@@ -1933,46 +1989,7 @@ uint32_t World::TriDataToFacetData(void* unused, FacetData* facets, WOWGUID guid
         const uint16_t* indices = batch.vertexIndices;
 
         for (uint32_t f = 0; f < batch.faceCount; f++, indices += 3) {
-            CFacet* facet = facets->facets.New();
-            const C3Vector& a = batch.GetVertex(indices[0]);
-            const C3Vector& b1 = batch.GetVertex(indices[1]);
-            const C3Vector& c = batch.GetVertex(indices[2]);
-            C3Vector e1 = b1 - a;
-            C3Vector e2 = c - a;
-            float nx = e1.y * e2.z - e1.z * e2.y;
-            float ny = e1.z * e2.x - e2.z * e1.x;
-            float nz = e1.x * e2.y - e2.x * e1.y;
-            const C44Matrix& m = *batch.matrix;
-            facet->plane.n.x = m.c0 * nz + m.b0 * ny + m.a0 * nx;
-            facet->plane.n.y = m.c1 * nz + m.b1 * ny + m.a1 * nx;
-            facet->plane.n.z = nx * m.a2 + (ny * m.b2 + nz * m.c2);
-            facet->vertices[0] = a * m;
-            facet->vertices[1] = b1 * m;
-            facet->vertices[2] = c * m;
-            float lengthSq = facet->plane.n.z * facet->plane.n.z + facet->plane.n.y * facet->plane.n.y + facet->plane.n.x * facet->plane.n.x;
-
-            if (lengthSq == 0.0f) {
-                SysMsgPrintf(SYSMSG_ERROR, SYSMSG_FILTER_WORLD, "Found degenerate triangle -- data needs to be fixed\n");
-                facet->plane.n.x = 0.0f;
-                facet->plane.n.y = 0.0f;
-                facet->plane.n.z = 1.0f;
-            } else {
-                float scale = 1.0f / CMath::sqrt_(lengthSq);
-                facet->plane.n.x *= scale;
-                facet->plane.n.y *= scale;
-                facet->plane.n.z *= scale;
-            }
-
-            facet->plane.d = -(facet->vertices[0].z * facet->plane.n.z + facet->vertices[0].y * facet->plane.n.y + facet->vertices[0].x * facet->plane.n.x);
-
-#if defined(WOWDECOMP_ASSERTIONS)
-            // Assertion builds only. 12213 builds the facets in two loops and checks each (World.cpp:2726 on d alone,
-            // :2780 on n.x and d); the one loop here takes the second form.
-            if (!CMath::finite_(facet->plane.n.x) || !CMath::finite_(facet->plane.d)) {
-                SErrPrepareAppFatal(__FILE__, __LINE__);
-                SErrDisplayAppFatal("TriDataToFacetData: bad plane eq (%f,%f,%f,%f)", facet->plane.n.x, facet->plane.n.y, facet->plane.n.z, facet->plane.d);
-            }
-#endif
+            World::AppendFacet(batch.GetVertex(indices[0]), batch.GetVertex(indices[1]), batch.GetVertex(indices[2]), *batch.matrix, *facets);
         }
     }
 
@@ -2255,11 +2272,13 @@ bool World::QueryMapObjMatrix(CMapEntity* entity, C44Matrix* matrix, C44Matrix* 
     return entity->QueryMapObjMatrix(matrix, invMatrix);
 }
 
+HOOK_KEPT // draws the world
 void CWorldScene::RenderWeather() {
     PROFILE_ZONE_N("Weather");
     World::s_weather->Render();
 }
 
+HOOK_KEPT // draws the world
 void CWorldScene::RenderBarriers(float elapsedSec) {
     CWorldScene::s_barrier.Render(CWorldScene::s_activeWorldView, elapsedSec);
 }
@@ -2277,6 +2296,7 @@ void World::ObjectSetRenderEnabled(CMapBaseObj* baseObj, BOOL enable) {
         return;
     }
 
+    CMap::SolidsChanged();
     CMapObjDef* mapObjDef = static_cast<CMapObjDef*>(baseObj);
 
     for (CMapBaseObjLink* link = mapObjDef->groupLinkList.Head(); link; link = mapObjDef->groupLinkList.Next(link)) {

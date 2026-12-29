@@ -25,6 +25,7 @@
 #include <malloc.h>
 #include <cstring>
 #include <cmath>
+#include "engine/base/HookPoint.h"
 #include "engine/base/Handle.h"
 #include "engine/base/ObjectAlloc.h"
 #include "engine/base/RCString.h"
@@ -675,6 +676,7 @@ void CMap::LoadWdt() {
     CMap::ValidateShaders();
 }
 
+HOOK_KEPT // the lights of a draw
 void CMapStaticEntity::SelectUnderwater(CM2Lighting* lighting) {
     if (!(this->staticFlags & MAP_STATIC_FLAGS::MAP_STATIC_FLAG_IN_LIQUID)) {
         lighting->m_flags = (lighting->m_flags & ~CM2Lighting::LIQUID_SIDES_MASK) | CM2Lighting::ABOVE_LIQUID;

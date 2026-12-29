@@ -541,6 +541,13 @@ namespace World {
         ObjectCollisionData();
     };
 
+    /// What s_objectCollisionCallback said of an object.
+    struct ObjectCollisionAnswer {
+        bool isSolid = false;
+        WOWGUID guid; /// of what a mover then stands on
+        ObjectCollisionData data;
+    };
+
     extern int32_t (*s_objectCollisionCallback)(WOWGUID* guid, uintptr_t param, ObjectCollisionData* data, uint32_t flags);
 
     C3Vector* GetCamPos();
@@ -624,6 +631,8 @@ float ValidateFarClip(float farClip, int32_t mapID);
     bool IsValidPosition(const C3Vector& position, float margin);
     void AddAaBoxFacets(CAaBox* box, FacetData* facets);
     uint32_t TriDataToFacetData(void* unused, FacetData* facets, WOWGUID guid);
+    /** Adds the triangle of three corners, put in the world by the matrix. The caller adds its id. */
+    void AppendFacet(const C3Vector& a, const C3Vector& b, const C3Vector& c, const C44Matrix& mat, FacetData& facets);
     bool GetFacets(CAaBox* box, FacetData* facets, uint32_t flags, uint32_t* status);
     bool GetFacets(CFrustum* frustum, FacetData* facets, uint32_t flags, uint32_t* status);
     int32_t GetFlightBoundsLower(const C3Vector& pos, float* height);

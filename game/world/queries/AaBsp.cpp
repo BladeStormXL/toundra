@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <cstring>
 #include "game/world/queries/AaBsp.h"
+#include "game/world/queries/QueryAhead.h"
 #include "game/data/Types.h"
 #include "game/world/map/Types.h"
 #include "engine/storm/storm.h"
@@ -172,6 +173,9 @@ CAaBspNodeDigest* CAaBspDigestCache::GetDigest(const CAaBsp& bsp, const CAaBspNo
 
     if (foundSlot >= 0) {
         digest = &this->m_digests[bucket * 8 + foundSlot];
+    } else if (QueryAhead::Fail()) {
+        // The digests are shared: the main thread adds this one when it asks in its turn.
+        return nullptr;
     } else {
         if (freecol < 0) {
             freecol = ++CAaBspDigestCache::s_digestReplaceIndex & 7;

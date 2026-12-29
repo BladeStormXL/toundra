@@ -4,6 +4,7 @@
 #include <cstring>
 #include <memory>
 #include <vector>
+#include "engine/base/HookPoint.h"
 #include "engine/base/Jobs.h"
 #include "engine/base/Profile.h"
 #include "engine/blizzard-core/files/SFile2-Core.h"
@@ -339,6 +340,7 @@ void CM2Model::EndLevelFade() {
     this->m_leavingFile = nullptr;
 }
 
+HOOK_KEPT // chooses what is drawn
 bool CM2Model::FadeBatchOfLevel(uint32_t blend, bool leaves, float& alpha) const {
     const DetailLevels::LevelFade& fade = this->m_levelFade;
 
@@ -355,6 +357,7 @@ bool CM2Model::FadeBatchOfLevel(uint32_t blend, bool leaves, float& alpha) const
     return alpha >= LEAST_ALPHA;
 }
 
+HOOK_KEPT // chooses what is drawn
 void CM2Scene::AdvanceLevelFades(const C3Vector& eye) {
     JOBS_ASSERT_SERIAL();
     s_fades.hasJumped = (eye - s_fades.eye).SquaredMag() > LevelFades::JUMP * LevelFades::JUMP;
@@ -448,6 +451,7 @@ bool CM2Model::IsMuted(const ModelEmitter& emitter) const {
     return (data.skeleton->bones.flags[emitter.bone] & muted) != 0;
 }
 
+HOOK_KEPT // chooses what is drawn
 void CM2Scene::ChooseLevels(std::span<CM2Model* const> roots, const DetailLevels::View& view) {
     PROFILE_ZONE_N("M2 levels of detail");
     static std::vector<uint8_t> s_changes;

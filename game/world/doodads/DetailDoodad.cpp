@@ -2,6 +2,7 @@
 #include "game/world/doodads/DetailDoodad.h"
 #include <algorithm>
 #include <cmath>
+#include "engine/base/HookPoint.h"
 #include "engine/base/Handle.h"
 #include "engine/base/ObjectAlloc.h"
 #include "engine/graphics/device/gpu-resources/CGxBuf.h"
@@ -130,6 +131,7 @@ BOOL CDetailDoodadInst::HasBatches() {
     return 0;
 }
 
+HOOK_KEPT // draws the world
 void CDetailDoodad::SetupVertexShader(const C44Matrix& world, uint32_t index) {
     uint32_t shadow = CShadowCache::GetShadowValue();
 
@@ -204,6 +206,7 @@ void CDetailDoodadInstBatch::FillIndices() {
     buf->m_hasData = 1;
 }
 
+HOOK_KEPT // draws the world
 void CDetailDoodad::InitializeShaderConstants() {
     CDetailDoodad::s_shaderConstants = SShaderConstants();
 
@@ -574,6 +577,7 @@ inline void CDetailDoodad::SetPixelShader(uint32_t shadow) {
     g_theGxDevicePtr->RsSet(GxRs_PixelShader, CDetailDoodad::s_pixelShader[idx]);
 }
 
+HOOK_KEPT // draws the world
 int32_t CDetailDoodad::InitializeRenderState() {
     GxRsSet(GxRs_Culling, 0);
     GxRsSet(GxRs_BlendingMode, GxBlend_Alpha);
@@ -694,6 +698,7 @@ void CDetailDoodadInst::AddDoodad(uint32_t id, const C3Vector& position, float r
     }
 }
 
+HOOK_KEPT // draws the world
 void CDetailDoodadInstBatch::Draw() {
     if (!this->m_texture || !this->m_drawnAdds) {
         return;
@@ -787,6 +792,7 @@ void CDetailDoodadInst::Free() {
     }
 }
 
+HOOK_KEPT // draws the world
 void CDetailDoodadInst::DrawBatches() {
     for (uint32_t i = 0; i < 4; i++) {
         if (this->batches[i].m_texture) {

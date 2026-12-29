@@ -6,6 +6,7 @@
 #include <vector>
 #include <windows.h>
 #include "engine/base/CDataStore.h"
+#include "engine/base/HookPoint.h"
 #include "engine/base/Types.h"
 #include "engine/event/Event.h"
 #include "engine/math/C3Vector.h"
@@ -477,6 +478,7 @@ void Units::RequestMirrorImageData(Unit unit) {
     ClientServices::Send2(&msg);
 }
 
+HOOK_POINT("unit.model-data")
 const CreatureModelRow* Units::GetModelData(Unit unit) {
     int32_t displayId = unit.State().m_appearance->m_displayId;
 

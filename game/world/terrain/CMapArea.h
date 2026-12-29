@@ -5,7 +5,6 @@
 #include <memory>
 #include <string>
 #include <vector>
-#include "engine/blizzard-core/files/FileKey.h"
 #include "engine/math/C3Vector.h"
 #include "engine/math/geometry/CAaBox.h"
 #include "engine/math/geometry/CiRect.h"
@@ -86,7 +85,8 @@ class CMapArea : public CMapBaseObj {
     bool IsRequested() const {
         return this->tile || this->asyncObject;
     }
-    void Load(FileKey fileKey);
+    /// @param fileName  the name of the tile, or its number in digits. A text, as the extensions that hook this are promised.
+    void Load(const char* fileName);
     void CancelLoad();
     /**
      * Has the squares made of the chunks the view is about to cover, and drops those of the chunks far from it. Once the

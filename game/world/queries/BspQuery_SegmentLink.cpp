@@ -35,12 +35,9 @@ BspQuery_SegmentLink::BspQuery_SegmentLink(BuildingGroup& group, const C3Segment
 void BspQuery_SegmentLink::operator()(uint32_t face) {
     uint8_t flags = this->m_group->faces.flags[face];
 
-    if (flags & this->m_faceIgnoreFlags) {
+    if ((flags & this->m_faceIgnoreFlags) || !this->LookAt(face)) {
         return;
     }
-
-    BspQuery::testFaces.push_back(face);
-    this->m_group->faces.flags[face] |= BuildingFace::F_COLLIDE_HIT;
 
     float t = 0.0f;
 
@@ -189,12 +186,9 @@ bool BspQuery_SegmentLink::GetFaceIndicesUsingCache(const CAaBsp& aaBsp, const C
         uint32_t face = digest->m_faceIndices[i];
         uint32_t flags = this->m_group->faces.flags[face];
 
-        if ((this->m_faceIgnoreFlags & digest->m_faceFlags[i]) || (flags & this->m_faceIgnoreFlags)) {
+        if ((this->m_faceIgnoreFlags & digest->m_faceFlags[i]) || (flags & this->m_faceIgnoreFlags) || !this->LookAt(face)) {
             continue;
         }
-
-        BspQuery::testFaces.push_back(face);
-        this->m_group->faces.flags[face] |= BuildingFace::F_COLLIDE_HIT;
 
         const uint16_t* verts = &digest->m_faceVertexIndices[3 * i];
 

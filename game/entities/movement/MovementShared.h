@@ -186,6 +186,8 @@ class CMovementShared : public CPassenger {
     float RemoveFromTransport(C44Matrix* matrix);
     void ConvertCurrentSplineToLoopingSpline(uint32_t timePassed);
     uint32_t PlotUnitSplineMovement(uint32_t time, C3Vector* position);
+    /** Where PlotUnitSplineMovement will put the mover, on a path that does not bend it. False for another path. */
+    bool FindPointOfPlainSpline(uint32_t time, C3Vector& point) const;
 };
 
 int32_t AckMessageNeedsIndex(uint32_t msgId);

@@ -10,6 +10,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include "engine/base/HookPoint.h"
 #include "engine/memory/CDataAllocator.h"
 #include "engine/console/ConsoleCommand.h"
 #include "engine/console/ConsoleVar.h"
@@ -1735,10 +1736,12 @@ void DayNight::DNSky::SetColors() {
     *colors = fog;
 }
 
+HOOK_KEPT // chooses what is drawn
 bool DayNight::CanDrawSky(const DNOverrideSky* sky) {
     return sky && sky->m_model && sky->m_model->IsDrawable(0, 0) && ModelFilePrograms::CanDraw(*sky->m_model->m_scene, *sky->m_model);
 }
 
+HOOK_KEPT // draws the world
 void DayNight::DrawSky(DNOverrideSky* sky, float weight) {
     if (!sky || !sky->m_model || !sky->m_model->IsDrawable(0, 0) || weight <= 0.0f) {
         return;
@@ -1828,6 +1831,7 @@ std::span<const float> DayNight::CloudAlphas() {
 }
 
 /** Moves the models of the sky on to the time of now. False when there is none. */
+HOOK_KEPT // draws the world
 static bool AdvanceSkyModels() {
     if (!s_skyScene) {
         return false;
@@ -1847,6 +1851,7 @@ static bool AdvanceSkyModels() {
 }
 
 /** The sky of the 3.3.5 client, with its own programs. */
+HOOK_KEPT // draws the world
 static void RenderGameSky() {
     using namespace DayNight;
     DNInfo& info = DayNight::g_dnInfo;
@@ -1895,6 +1900,7 @@ static void RenderGameSky() {
     }
 }
 
+HOOK_KEPT // draws the world
 void DayNight::RenderSky(CPortalView* view) {
     DNInfo& info = DayNight::g_dnInfo;
 
@@ -3039,6 +3045,7 @@ void DayNight::SetFlashColor(CImVector color, float blend) {
     DayNight::g_dnInfo.flashBlend = static_cast<uint8_t>(blend * 255.0f);
 }
 
+HOOK_KEPT // draws the world
 void DayNight::RenderGlares() {
     if (!DayNight::g_dnInfo.showSky) {
         return;

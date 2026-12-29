@@ -31,6 +31,7 @@
 #include <malloc.h>
 #include <cstring>
 #include <cmath>
+#include "engine/base/HookPoint.h"
 #include "engine/base/Handle.h"
 #include "engine/base/ObjectAlloc.h"
 #include "engine/base/RCString.h"
@@ -115,6 +116,7 @@ void CMapDoodadDef::UpdateBounds() {
     }
 
     CWorldMath::TransformAABox(this->mat, collisionBox, this->collideExt);
+    CMap::SolidsChanged();
 
     C3Vector center;
     center.x = (collisionBox.t.x + collisionBox.b.x) * 0.5f;
@@ -147,6 +149,7 @@ void CMapDoodadDef::UpdateBounds() {
     }
 }
 
+HOOK_KEPT // the lights of a draw
 void CMapDoodadDef::SelectLights(CM2Lighting* lighting) {
     if (this->flags & MAPOBJ_FLAG_INTERIOR) {
         lighting->AddAmbient(C3Vector(this->m2AmbientColor));
@@ -186,6 +189,7 @@ CMapDoodadDef::CMapDoodadDef() {
     this->wmoSpecialDoodadSet = 0;
 }
 
+HOOK_KEPT // the lights of a draw
 void CMapDoodadDef::SelectUnderwater(CM2Lighting* lighting) {
     if (!(this->staticFlags & MAP_STATIC_FLAGS::MAP_STATIC_FLAG_LIQUID_QUERY_CACHED)) {
         this->staticFlags = (this->staticFlags & ~MAP_STATIC_FLAGS::MAP_STATIC_FLAG_LIQUID_CACHE_MASK) | MAP_STATIC_FLAGS::MAP_STATIC_FLAG_LIQUID_QUERY_CACHED;
@@ -452,6 +456,7 @@ void CMapDoodadDef::Update(const C44Matrix& newMat) {
     this->sphere.r = this->scale * localSphere.r;
     CWorldMath::TransformAABox(this->mat, box, this->bbox);
     CWorldMath::TransformAABox(this->mat, collisionBox, this->collideExt);
+    CMap::SolidsChanged();
     CM2Model* model = this->model;
     model->SetWorldTransform(this->mat);
     SI2::Set3DPosition(&this->soundKitObject, &this->position);

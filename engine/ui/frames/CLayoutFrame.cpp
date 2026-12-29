@@ -1,8 +1,10 @@
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
 #include "engine/ui/frames/CLayoutFrame.h"
+#include "engine/base/HookPoint.h"
 #include "engine/base/Coordinate.h"
 #include "engine/base/Status.h"
 #include "engine/ui/frames/CFramePoint.h"
@@ -264,6 +266,7 @@ float CLayoutFrame::Bottom() {
     return y;
 }
 
+HOOK_KEPT // what a protected frame hangs on is protected too
 void CLayoutFrame::ProtectFramepoints(uint32_t flag) {
     for (int32_t i = 0; i < FRAMEPOINT_NUMPOINTS; i++) {
         CFramePoint* framePoint = this->m_points[i];
@@ -439,12 +442,14 @@ int32_t CLayoutFrame::OnFrameResize() {
     return (this->m_layoutFlags >> CLayoutFrame::LAYOUT_VALUE_SHIFT) & (LayoutFlags::LAYOUT_RECT_VALID >> CLayoutFrame::LAYOUT_VALUE_SHIFT);
 }
 
+HOOK_KEPT
 void CLayoutFrame::SetProtected() {
     this->m_layoutFlags = (this->m_layoutFlags & ~LayoutFlags::LAYOUT_PROTECTION_STATE_MASK) | LayoutFlags::LAYOUT_EXPLICITLY_PROTECTED;
     this->PropagateProtectFlagToParent(CLayoutFrame::PROTECTION_DEPENDENCY_VALUE);
     this->ProtectFramepoints(CLayoutFrame::PROTECTION_DEPENDENCY_VALUE);
 }
 
+HOOK_KEPT // marks the frame as protected
 void CLayoutFrame::SetProtectFlag(uint32_t flag) {
     if (this->m_layoutFlags & LayoutFlags::LAYOUT_PROTECTION_BLOCK_MASK) {
         return;
@@ -461,26 +466,39 @@ void CLayoutFrame::AddToResizeList() {
         return;
     }
 
+    // Before the first waiting frame that is anchored to this one. Who is anchored to it is in its own list, which is short;
+    // the waiting list has every frame that moved, hundreds of name plates in a crowd, and is only walked to order several.
     CLayoutFrame* dependent = nullptr;
+    bool several = false;
 
-    for (CLayoutFrame* frame = s_resizePendingList.Head(); frame; frame = s_resizePendingList.Next(frame)) {
-        for (int32_t i = 0; i < FRAMEPOINT_NUMPOINTS; i++) {
-            CFramePoint* framePoint = frame->m_points[i];
-
-            if (framePoint && !(framePoint->m_flags & CFramePoint::POINT_FLAGS::FLAG_UNUSED) && framePoint->m_relative == this) {
-                dependent = frame;
-            }
-        }
-
-        if (dependent) {
-            s_resizePendingList.LinkNode(this, TSLIST_LINK_BEFORE, dependent);
-            this->m_layoutFlags = (this->m_layoutFlags & ~CLayoutFrame::LAYOUT_COUNTER_MASK) | CLayoutFrame::RESIZE_RETRY_BUDGET;
-            return;
+    for (FRAMENODE* node = this->m_resizeList.Head(); node && !several; node = this->m_resizeList.Next(node)) {
+        if (s_resizePendingList.IsLinked(node->frame) && node->frame->IsAnchoredTo(this)) {
+            several = dependent != nullptr;
+            dependent = node->frame;
         }
     }
 
-    s_resizePendingList.LinkToTail(this);
+    if (several) {
+        dependent = s_resizePendingList.Head();
+
+        while (!dependent->IsAnchoredTo(this)) {
+            dependent = s_resizePendingList.Next(dependent);
+        }
+    }
+
+    if (dependent) {
+        s_resizePendingList.LinkNode(this, TSLIST_LINK_BEFORE, dependent);
+    } else {
+        s_resizePendingList.LinkToTail(this);
+    }
+
     this->m_layoutFlags = (this->m_layoutFlags & ~CLayoutFrame::LAYOUT_COUNTER_MASK) | CLayoutFrame::RESIZE_RETRY_BUDGET;
+}
+
+bool CLayoutFrame::IsAnchoredTo(const CLayoutFrame* frame) const {
+    return std::ranges::any_of(this->m_points, [frame](const CFramePoint* point) {
+        return point && !(point->m_flags & CFramePoint::POINT_FLAGS::FLAG_UNUSED) && point->m_relative == frame;
+    });
 }
 
 void CLayoutFrame::ResizePending() {
@@ -522,10 +540,12 @@ CLayoutFrame::CLayoutFrame() {
     this->m_guard = GUARD_NONE;
 }
 
+HOOK_KEPT
 int32_t CLayoutFrame::AreChildrenProtected(int32_t& deferred) {
     return 0;
 }
 
+HOOK_KEPT // what a protected frame hangs on is protected too
 void CLayoutFrame::OnProtectedAttach(CLayoutFrame* frame) {
     if (this->m_layoutFlags & LayoutFlags::LAYOUT_PROTECTION_DIRTY) {
         frame->SetProtectFlag(CLayoutFrame::PROTECTION_DIRTY_VALUE);
@@ -536,12 +556,14 @@ void CLayoutFrame::OnProtectedAttach(CLayoutFrame* frame) {
     }
 }
 
+HOOK_KEPT // ends the protection of what the frame hung on
 void CLayoutFrame::OnProtectedDetach(CLayoutFrame* frame) {
     if (this->m_layoutFlags & LayoutFlags::LAYOUT_PROTECTION_STATE_MASK) {
         frame->SetProtectFlag(CLayoutFrame::PROTECTION_DIRTY_VALUE);
     }
 }
 
+HOOK_KEPT
 int32_t CLayoutFrame::AreDependentsProtected(int32_t& deferred) {
     for (CLayoutFrame::FRAMENODE* node = this->m_resizeList.Head(); node; node = this->m_resizeList.Next(node)) {
         if (node->frame->m_layoutFlags & LayoutFlags::LAYOUT_PROTECTION_RECURSION) {
@@ -554,6 +576,7 @@ int32_t CLayoutFrame::AreDependentsProtected(int32_t& deferred) {
     return 0;
 }
 
+HOOK_KEPT
 uint32_t CLayoutFrame::IsProtected() {
     if (this->m_layoutFlags & LayoutFlags::LAYOUT_PROTECTION_DIRTY) {
         this->m_layoutFlags |= LayoutFlags::LAYOUT_PROTECTION_RECURSION;
@@ -1296,6 +1319,7 @@ CLayoutFrame* CLayoutFrame::GetLayoutParent() {
     return nullptr;
 }
 
+HOOK_KEPT // the parent of a protected frame is protected too
 void CLayoutFrame::PropagateProtectFlagToParent(uint32_t flag) {
 }
 

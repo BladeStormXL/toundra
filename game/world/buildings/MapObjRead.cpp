@@ -373,6 +373,7 @@ void CMapObj::PostloadCallback(void* arg) {
     AsyncFileReadDestroyObject(mapObj->asyncObject);
     mapObj->asyncObject = nullptr;
     mapObj->asyncLoadLink.Unlink();
+    CMap::SolidsChanged();
 
     std::unique_ptr<BuildingRootLoad> load(mapObj->load);
     mapObj->load = nullptr;
@@ -684,6 +685,7 @@ void CMapObjGroup::AsyncPostloadCallback(void* arg) {
     AsyncFileReadDestroyObject(mapObjGroup->asyncObject);
     mapObjGroup->asyncObject = nullptr;
     mapObjGroup->asyncLoadLink.Unlink();
+    CMap::SolidsChanged();
 
     mapObjGroup->lampColors = std::move(load->lampColors);
     mapObjGroup->doorColors = std::move(load->doorColors);

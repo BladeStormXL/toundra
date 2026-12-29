@@ -1,6 +1,7 @@
 #include "game/world/buildings/BuildingData.h"
 #include "game/world/terrain/MapLowDetail.h"
 #include "game/world/terrain/TerrainRead.h"
+#include "engine/base/HookPoint.h"
 #include "engine/console/IConsole.h"
 #include "engine/math/Color.h"
 #include "game/world/map/MapDefs.h"
@@ -62,6 +63,7 @@ void CMapLowDetail::Purge() {
     }
 }
 
+HOOK_KEPT // chooses what is drawn
 void CMapLowDetail::CullHorizonAreas(const C3Vector* pos) {
     static FarThings s_far;
     s_far.areas.clear();

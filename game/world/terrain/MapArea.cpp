@@ -9,6 +9,7 @@
 #include <span>
 #include <string>
 #include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/base/HookPoint.h"
 #include "engine/console/IConsole.h"
 #include "engine/services/AsyncFile.h"
 #include "engine/services/JobThreads.h"
@@ -560,6 +561,7 @@ void CMapArea::PostloadCallback(void* param) {
     const bool readFailed = area->asyncObject->readFailed != 0;
     AsyncFileReadDestroyObject(area->asyncObject);
     area->asyncObject = nullptr;
+    CMap::SolidsChanged();
 
     std::unique_ptr<TerrainTileLoad> load(area->load);
     area->load = nullptr;
@@ -600,12 +602,13 @@ CMapArea::CMapArea() {
     memset(this->chunkTable, 0, sizeof(this->chunkTable));
 }
 
-void CMapArea::Load(FileKey fileKey) {
+HOOK_POINT("map.tile-load")
+void CMapArea::Load(const char* fileName) {
     STORM_ASSERT(!this->IsRequested());
 
     // A tile that cannot be opened is a tile without ground: it never closes the client.
     SFileImpl* file = nullptr;
-    const uint32_t size = SFileOpenFile(fileKey, &file) ? SFileGetFileSize(file, nullptr) : 0;
+    const uint32_t size = SFileOpenFile(fileName, &file) ? SFileGetFileSize(file, nullptr) : 0;
 
     if (!size) {
         // Nothing to read: the file thread is not asked for it.
@@ -616,7 +619,7 @@ void CMapArea::Load(FileKey fileKey) {
             SFileCloseFile(file);
         }
 
-        LogReport(FileText(fileKey).Get(), report);
+        LogReport(fileName, report);
         this->Attach(nullptr, nullptr);
         return;
     }

@@ -73,7 +73,7 @@ FileKey CMap::PlacedFile(const TerrainTile& tile, uint32_t file, uint32_t name, 
 }
 
 void CMap::LoadArea(CMapArea* area) {
-    area->Load(CMap::TileFile(area->index.x, area->index.y, TILE_FILE_ROOT));
+    area->Load(FileText(CMap::TileFile(area->index.x, area->index.y, TILE_FILE_ROOT)).Get());
 }
 
 CMapArea* CMap::PrepareArea(int32_t areaIndexX, int32_t areaIndexY) {
@@ -99,6 +99,7 @@ CMapArea* CMap::PrepareArea(int32_t areaIndexX, int32_t areaIndexY) {
     int32_t index = CMap::GetAreaIndex(areaIndexX, areaIndexY);
     STORM_ASSERT(CMap::m_areaTable[index] == nullptr);
     CMap::m_areaTable[index] = area;
+    CMap::SolidsChanged();
 
     return area;
 }
