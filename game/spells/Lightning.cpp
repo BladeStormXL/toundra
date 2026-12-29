@@ -17,7 +17,6 @@
 #include "engine/graphics/shader-effects/Types.h"
 #include "game/data/Tables.h"
 #include "game/data/db2/ChainRows.h"
-#include "game/data/db2/Curves.h"
 #include "game/spells/SpellTextures.h"
 
 static C3Vector s_beamAxisX;
@@ -361,6 +360,7 @@ CLightning::~CLightning() = default;
 
 void CLightning::Init(const SpellChainRow* chainEffects) {
     this->mRec = chainEffects;
+    this->mWidthCurve = chainEffects->widthCurveId ? Curves::Playable(chainEffects->widthCurveId) : Curves::Points();
     this->mColor.a = chainEffects->alpha;
     this->mColor.r = chainEffects->red;
     this->mColor.g = chainEffects->green;
@@ -383,7 +383,7 @@ float CLightning::WidthAt(float share) const {
     const SpellChainRow& row = *this->mRec;
     const float end = row.endWidth < 0.0f ? row.startWidth : row.endWidth;
     const float width = row.startWidth + (end - row.startWidth) * share;
-    return row.widthCurveId && Curves::IsPlayable(row.widthCurveId) ? width * Curves::At(row.widthCurveId, share) : width;
+    return this->mWidthCurve.empty() ? width : width * Curves::At(this->mWidthCurve, share);
 }
 
 void CLightning::PrecomputeBeamValues() {

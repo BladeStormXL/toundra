@@ -10,17 +10,17 @@
 namespace {
 
 /// The points in the order of their curves.
-struct Points {
+struct List {
     const CurvePointRow* madeFor = nullptr; // the rows the list was made from
     std::vector<const CurvePointRow*> points;
 };
 
-std::span<const CurvePointRow* const> PointsOf(uint32_t curveId) {
-    static Points s_points;
+Curves::Points PointsOf(uint32_t curveId) {
+    static List s_points;
     const std::span<const CurvePointRow> rows = g_table<CurvePointRow>.NewerRows();
 
     if (s_points.madeFor != rows.data()) {
-        s_points = Points();
+        s_points = List();
         s_points.madeFor = rows.data();
 
         for (const CurvePointRow& point : rows) {
@@ -35,15 +35,22 @@ std::span<const CurvePointRow* const> PointsOf(uint32_t curveId) {
 
 } // namespace
 
-bool Curves::IsPlayable(uint32_t curveId) {
+Curves::Points Curves::Playable(uint32_t curveId) {
     const CurveRow* curve = g_table<CurveRow>.Find(curveId);
-    const std::span<const CurvePointRow* const> points = PointsOf(curveId);
-    return curve && curve->type == CurveRow::TYPE_LINEAR && !points.empty() && std::ranges::all_of(points, [](const CurvePointRow* point) { return std::isfinite(point->position[0]) && std::isfinite(point->position[1]); });
+    const Points points = PointsOf(curveId);
+    const bool isPlayable = curve && curve->type == CurveRow::TYPE_LINEAR && std::ranges::all_of(points, [](const CurvePointRow* point) { return std::isfinite(point->position[0]) && std::isfinite(point->position[1]); });
+    return isPlayable ? points : Points();
+}
+
+bool Curves::IsPlayable(uint32_t curveId) {
+    return !Playable(curveId).empty();
 }
 
 float Curves::At(uint32_t curveId, float at) {
-    const std::span<const CurvePointRow* const> points = PointsOf(curveId);
+    return At(PointsOf(curveId), at);
+}
 
+float Curves::At(Points points, float at) {
     if (points.empty()) {
         return 1.0f;
     }

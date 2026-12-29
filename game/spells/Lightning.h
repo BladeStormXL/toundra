@@ -12,6 +12,7 @@
 #include "engine/math/geometry/CAaBox.h"
 #include "engine/math/CImVector.h"
 #include "game/data/db2/ChainRows.h"
+#include "game/data/db2/Curves.h"
 #include "engine/services/Types.h"
 
 
@@ -58,6 +59,8 @@ class CLightning {
     C3Vector mDstPos;
     CImVector mColor;
     const SpellChainRow* mRec;
+    /// The curve of its width, none when the row names none that can be followed.
+    Curves::Points mWidthCurve;
     TSFixedArray<LightningJoint> mJoints;
     TSFixedArray<C3Vector> mPoints;
     TSFixedArray<C3Vector> mPositions;
