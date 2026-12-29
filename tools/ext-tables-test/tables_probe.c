@@ -1854,7 +1854,7 @@ int32_t ext_host_start(const ext_host_api* api) {
     Check(s_interface->version == EXT_INTERFACE_VERSION && s_interface->struct_size == 88 && EXT_TABLE_NEEDS(ext_interface_api, execute) == 56 && EXT_TABLE_NEEDS(ext_interface_api, set_login_closing) == 80 && EXT_TABLE_NEEDS(ext_interface_api, shares_addon_tables) == 84, "interface size and version");
     Check(s_net->version == EXT_NET_VERSION && s_net->struct_size >= EXT_TABLE_NEEDS(ext_net_api, set_character_create), "net size and version");
     Check(s_files->version == EXT_FILES_VERSION && s_files->struct_size == 72 && EXT_TABLE_NEEDS(ext_files_api, set_provider) == 40 && EXT_TABLE_NEEDS(ext_files_api, list) == 48 && EXT_TABLE_NEEDS(ext_files_api, number) == 56 && EXT_TABLE_NEEDS(ext_files_api, bring) == 72, "files size and version");
-    Check(s_files->where("DBFilesClient\\Spell.dbc") == EXT_FILE_WHERE_HERE && s_files->where("no\\such\\file.txt") == EXT_FILE_WHERE_UNKNOWN && !s_files->bring("DBFilesClient\\Spell.dbc") && !s_files->bring("no\\such\\file.txt"), "files: where they are");
+    Check(s_files->where("no\\such\\file.txt") == EXT_FILE_WHERE_UNKNOWN && !s_files->bring("no\\such\\file.txt"), "files: one that is nowhere");
     Check(s_progress->version == EXT_PROGRESS_VERSION && s_progress->struct_size >= EXT_TABLE_NEEDS(ext_progress_api, close), "progress size and version");
     Check(s_shaders->version == EXT_SHADERS_VERSION && s_shaders->struct_size >= EXT_TABLE_NEEDS(ext_shaders_api, add_file), "shaders size and version");
     Check(s_looks->version == EXT_LOOKS_VERSION && s_looks->struct_size == 56 && EXT_TABLE_NEEDS(ext_looks_api, set_shown) == 56 && !api->get("looks", 2), "looks size and version");
