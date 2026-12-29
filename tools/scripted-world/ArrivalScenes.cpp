@@ -12,18 +12,33 @@
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include <fstream>
+#include <map>
 #include <span>
 #include <string>
 #include <thread>
+#include <vector>
+#include "engine/core/files/SFile2-Core.h"
+#include "engine/core/files/StorageFiles.h"
 #include "engine/event/Event.h"
 #include "engine/platform/Gui.h"
 #include "engine/services/AsyncFile.h"
 #include "game/app/LoadingScreen.h"
+#include "game/data/Tables.h"
+#include "game/data/records/ChrRacesRec.h"
+#include "game/data/records/GameObjectDisplayInfoRec.h"
+#include "game/entities/game-objects/GameObjects.h"
+#include "game/entities/manager/CClientObjCreate.h"
 #include "game/entities/objects/Types.h"
+#include "game/extensions/Common.h"
 #include "game/network/Types.h"
+#include "game/ui/framework/GameUI.h"
+#include "game/ui/framework/WorldFrame.h"
 #include "game/ui/input/InputControl.h"
 #include "game/world/World.h"
+#include "game/world/camera/Camera.h"
 #include "game/world/map/GroundArrival.h"
+#include "tools/scripted-world/Fields.h"
 
 // Scene "arrival": the world while its files come from a server of this computer (setting storageAddress), to play with "-clock real". The
 // character stands in a town, flies over the land at -speed <yards a second> for -fly <ms>, and stands on the ground again until all is here.
@@ -35,6 +50,14 @@
 //
 // With -escape <ms> the player presses Escape that long after the character was sent to the world: the scene passes when the character list
 // is there again.
+//
+// With -case <name> a single file is late: the scene writes its name in Hold.txt of the run folder, for the server (--hold), and takes it
+// out some seconds later. What the character stands on has to be there when the loading screen goes.
+//   building   the tile is on this computer and the city that stands on it is not: when it enters the world, sent far away, and on another map
+//   floor      a platform high in the air, that is a model
+//   transport  the character enters the world on a transport
+//   refused    the player presses Escape, and the server does not let the character go
+//   film       a film plays when the character enters the world, and the player skips it
 
 static ArgumentEntry s_speedArgument("speed");
 static ArgumentEntry s_flyArgument("fly");
@@ -42,6 +65,7 @@ static ArgumentEntry s_standArgument("stand");
 static ArgumentEntry s_closeArgument("close");
 static ArgumentEntry s_escapeArgument("escape");
 static ArgumentEntry s_stallArgument("stall");
+static ArgumentEntry s_caseArgument("case");
 
 static const float TOWN[4] = { -8833.38f, 628.63f, 94.01f, 4.712389f };
 static const float HEIGHT = 250.0f;
@@ -186,6 +210,8 @@ struct Watch {
 } // namespace
 
 static Watch s_watch;
+/// What an extension got that read on a thread of its own.
+static std::atomic<int> s_threadRead = -1;
 static float s_from[3];
 
 static void SendMode(uint16_t opcode, float speed) {
@@ -245,6 +271,241 @@ static void SendLater(uint32_t ms, UINT message, WPARAM what) {
     }).detach();
 }
 
+/// How long a file of a case is late.
+static const uint32_t LATE = 5000;
+static const char HOLD_FILE[] = "Hold.txt";
+static std::vector<StorageFiles::Arrival> s_before;
+
+/// The server holds a file back from here on, and for `LATE` more once `Go` was called.
+static void HoldBack(const std::string& name) {
+    std::ofstream(HOLD_FILE, std::ios::binary) << name << '\n';
+}
+
+/// The loading screen holds this thread: another one ends it.
+static void Go() {
+    s_watch.Start();
+    std::thread([] {
+        Sleep(LATE);
+        std::ofstream(HOLD_FILE, std::ios::binary);
+    }).detach();
+}
+
+/// Has a tile come, with what one needs of its map.
+static void StepsTile(Script& script, const char* map, const char* tile) {
+    script.After(100, "the tile comes", [map, tile] {
+        const std::string folder = std::string("World\\Maps\\") + map + '\\';
+
+        for (const std::string& name : { folder + map + ".wdt", folder + map + ".wdl", folder + tile + ".adt" }) {
+            Check(SFile::WhereIs(name.c_str()) != Whereabouts::Unknown, "the storage has %s", name.c_str());
+            s_before.push_back(SFile::Bring(name.c_str(), Casc::Priority::Now));
+        }
+    });
+    script.When("the tile is here", [] { return std::ranges::all_of(s_before, &StorageFiles::Arrival::HasEnded); }, 60000, [] { s_before.clear(); });
+}
+
+/// Waits for the world after `Go`, and looks at what is there then.
+static void StepsShown(Script& script, const char* what, float height) {
+    script.When("the world shows", [] {
+        s_watch.Picture();
+        return s_watch.Seconds() > 1.0 && InWorld() && !LoadingScreenDrawing();
+    }, 60000, [what, height] {
+        float x = 0.0f, y = 0.0f, z = 0.0f;
+        ClientPlace(g_server.player.guid, x, y, z);
+        Log("measure: %s: the world shows after %.1f s, the character is at the height %.2f, it was put at %.2f", what, s_watch.Seconds(), z, height);
+        Check(s_watch.Seconds() * 1000.0 >= LATE, "%s: the loading screen waited for the file that was late", what);
+        Check(!GroundArrival::IsGroundMissing(C3Vector(x, y, z), GroundArrival::Lack::NotMade), "%s: the ground is there", what);
+        Check(fabsf(z - height) < 4.0f, "%s: the character did not fall", what);
+        RunLua("Screenshot()");
+    });
+    script.After(1500, "it stands there", [what, height] {
+        float x = 0.0f, y = 0.0f, z = 0.0f;
+        ClientPlace(g_server.player.guid, x, y, z);
+        Check(fabsf(z - height) < 4.0f && !LoadingScreenDrawing(), "%s: it did not fall later either, at %.2f", what, z);
+        RunLua("Screenshot()");
+    });
+    script.After(300, "the picture is written", [] {});
+}
+
+static const char STORMWIND[] = "World\\wmo\\Azeroth\\Buildings\\Stormwind\\Stormwind.wmo";
+static const char IRONFORGE[] = "World\\wmo\\KhazModan\\Cities\\Ironforge\\ironforge.wmo";
+static const char ORGRIMMAR[] = "World\\wmo\\Kalimdor\\Ogrimmar\\Ogrimmar.wmo";
+static const float ANVIL[3] = { -4918.88f, -940.406f, 501.564f };
+static const float VALLEY[3] = { 1629.36f, -4373.39f, 31.2564f };
+
+static void CaseBuilding(Script& script) {
+    StepsTile(script, "Azeroth", "Azeroth_30_48");
+    script.After(0, "enter the world", [] {
+        HoldBack(STORMWIND);
+        Go();
+        RunLua("SelectCharacter(1) EnterWorld()");
+    });
+    StepsShown(script, "at the login", TOWN[2]);
+    StepsTile(script, "Azeroth", "Azeroth_33_41");
+    script.After(0, "the server sends it far away", [] {
+        HoldBack(IRONFORGE);
+
+        // What a file that is late looks like to an extension.
+        const auto read = [] { return ExtensionTables::g_files.read(IRONFORGE, 0, UINT32_MAX, [](void*, const void*, uint32_t) {}, nullptr); };
+        Check(ExtensionTables::g_files.where(IRONFORGE) == EXT_FILE_WHERE_COMING && read() == EXT_FILE_COMING, "a read of a file that is not here says that it comes");
+        Check(ExtensionTables::g_files.read("World\\No such file.wmo", 0, UINT32_MAX, [](void*, const void*, uint32_t) {}, nullptr) == EXT_FILE_NOT_FOUND, "a read of a file that is nowhere says so");
+        std::thread([read] { s_threadRead = read(); }).detach();
+        Go();
+        Put(ANVIL[0], ANVIL[1], ANVIL[2], 0);
+    });
+    StepsShown(script, "sent far away", ANVIL[2]);
+    script.After(0, "the read of another thread", [] { Check(s_threadRead == EXT_FILE_OK, "the read of another thread waited for the file: %d", s_threadRead.load()); });
+    StepsTile(script, "Kalimdor", "Kalimdor_40_28");
+    script.After(0, "the server sends it to another map", [] {
+        HoldBack(ORGRIMMAR);
+        Go();
+        ServerChangeMap(1, VALLEY[0], VALLEY[1], VALLEY[2], 0.0f);
+    });
+    StepsShown(script, "on another map", VALLEY[2]);
+}
+
+static void EnterWorld() {
+    s_watch.Start();
+    RunLua("SelectCharacter(1) EnterWorld()");
+}
+
+static void StepsTown(Script& script) {
+    script.After(100, "enter the world", EnterWorld);
+    script.When("the character is in the world, and all is here", [] { return InWorld() && !LoadingScreenDrawing() && !AsyncFileReadComingCount(); }, 120000);
+}
+
+static Thing s_platform;
+static const float PLATFORM = 200.0f;
+
+/// A game object that is there with the first of what the server tells, and whose model is late.
+static void MakePlatform(const char* model) {
+    const uint32_t display = GameObjectDisplay(model, 0);
+    const GameObjectDisplayInfoRec* const shown = g_table<GameObjectDisplayInfoRec>.Find(static_cast<int32_t>(display));
+    Check(shown != nullptr, "the files of the game have a %s", model);
+    std::string name = shown ? shown->m_modelName : "";
+
+    if (name.ends_with(".mdx") || name.ends_with(".MDX")) {
+        name.replace(name.size() - 4, 4, ".m2");
+    }
+
+    HoldBack(name);
+    s_platform = MakeGameObject(700001, 9001, "Scene Platform", TYPE_TRANSPORT, display, TOWN[0], TOWN[1], PLATFORM, 0.0f);
+    s_platform.Set(F_GAMEOBJECT_FLAGS, CGGameObjectData::FLAG_TRANSPORT);
+    s_platform.extraFlags = OBJECT_UPDATE_FLAGS::UPDATEFLAG_TRANSPORT;
+}
+
+static void CaseFloor(Script& script) {
+    StepsTown(script);
+    script.After(100, "a platform is made", [] {
+        MakePlatform("HF_Elevator_Lift");
+        Update().Create(s_platform).Send();
+    });
+    script.After(500, "the server puts the character on it", [] {
+        Go();
+        Put(TOWN[0], TOWN[1], PLATFORM + 2.0f, 0);
+        Forward(true);
+    });
+    script.After(200, "it does not go on", [] {
+        Forward(false);
+        Check(LoadingScreenDrawing(), "the loading screen is back while there is no floor");
+    });
+    StepsShown(script, "on a platform", PLATFORM);
+}
+
+static void CaseTransport(Script& script) {
+    script.After(100, "enter the world on a transport", [] {
+        MakePlatform("transportship");
+        Place& place = g_server.player.place;
+        place.z = PLATFORM + 12.0f;
+        place.transport = s_platform.guid;
+        place.tz = 12.0f;
+        g_server.carried.insert(g_server.carried.begin(), s_platform);
+        Go();
+        RunLua("SelectCharacter(1) EnterWorld()");
+    });
+    script.When("the world shows", [] { return InWorld() && !LoadingScreenDrawing(); }, 60000, [] {
+        float x = 0.0f, y = 0.0f, z = 0.0f;
+        ClientPlace(g_server.player.guid, x, y, z);
+        const GameObject transport = GameObject::Find(WOWGUID{ s_platform.guid });
+        CMapBaseObj* const object = transport ? GameObjects::GetMapObject(transport) : nullptr;
+        Log("measure: on a transport: the world shows after %.1f s, the character is at the height %.2f", s_watch.Seconds(), z);
+        Check(s_watch.Seconds() * 1000.0 >= LATE, "the loading screen waited for the transport");
+        Check(object && World::ObjectIsLoaded(object), "the transport is there");
+        Check(z > PLATFORM - 1.0f, "the character did not fall");
+        RunLua("Screenshot()");
+    });
+    script.After(1500, "it stands there", [] {
+        float x = 0.0f, y = 0.0f, z = 0.0f;
+        ClientPlace(g_server.player.guid, x, y, z);
+        Check(z > PLATFORM - 1.0f && !LoadingScreenDrawing(), "it did not fall later either, at %.2f, and the loading screen does not come back", z);
+        RunLua("Screenshot()");
+    });
+    script.After(300, "the picture is written", [] {});
+}
+
+static void CaseRefused(Script& script) {
+    StepsTown(script);
+    StepsTile(script, "Azeroth", "Azeroth_33_41");
+    script.After(0, "the server sends it far away, and the player does not want to wait", [] {
+        g_server.answerLogout = false;
+        g_server.onSent = [](uint32_t opcode, const uint8_t*, uint32_t) {
+            if (opcode == CMSG_LOGOUT_REQUEST) {
+                Out().U32(1).U8(0).Send(SMSG_LOGOUT_RESPONSE);
+            }
+        };
+        HoldBack(IRONFORGE);
+        Go();
+        Put(ANVIL[0], ANVIL[1], ANVIL[2], 0);
+        SendLater(1500, WM_KEYDOWN, VK_ESCAPE);
+    });
+    StepsShown(script, "the server does not let it go", ANVIL[2]);
+    script.After(0, "the server lets it go again", [] {
+        const uint32_t asked = LinkSentCount(CMSG_LOGOUT_REQUEST);
+        Check(asked >= 1 && asked <= 1 + LATE / 2000, "the server was asked now and then, %u times", asked);
+        g_server.onSent = nullptr;
+        g_server.answerLogout = true;
+    });
+}
+
+static void CaseFilm(Script& script) {
+    script.After(100, "enter the world with a film", [] {
+        g_server.onPlayerLogin = [] {
+            Out().U32(g_table<ChrRacesRec>.Find(1)->m_cinematicSequenceID).Send(SMSG_TRIGGER_CINEMATIC);
+            ServerSendLogin();
+        };
+        EnterWorld();
+    });
+    script.When("the film plays", [] { return InWorld() && !LoadingScreenDrawing() && CGGameUI::m_inCinematic && CGWorldFrame::GetActiveCamera()->IsModelCameraLoaded(); }, 120000);
+    script.After(3000, "the player skips it", [] {
+        const C3Vector eye = CGWorldFrame::GetActiveCamera()->m_position;
+        Log("measure: the film shows the world from %.0f %.0f %.0f", eye.x, eye.y, eye.z);
+        Check(CGGameUI::m_inCinematic && (eye.x || eye.y), "the film goes on, from a place of the world");
+        RunLua("Screenshot() StopCinematic()");
+    });
+    script.When("the film is over", [] { return !CGGameUI::m_inCinematic && !LoadingScreenDrawing(); }, 60000, [] {
+        float x = 0.0f, y = 0.0f, z = 0.0f;
+        ClientPlace(g_server.player.guid, x, y, z);
+        Check(!GroundArrival::IsGroundMissing(C3Vector(x, y, z), GroundArrival::Lack::NotMade) && fabsf(z - TOWN[2]) < 4.0f, "the character stands on its ground after the film");
+    });
+    script.After(3000, "the world is no longer dark", [] { RunLua("Screenshot()"); });
+    script.After(300, "the picture is written", [] {});
+}
+
+static bool StepsOfCase(Script& script, const std::string& name) {
+    static const std::map<std::string, void (*)(Script&)> CASES = { { "building", CaseBuilding }, { "floor", CaseFloor }, { "transport", CaseTransport }, { "refused", CaseRefused }, { "film", CaseFilm } };
+    const auto found = CASES.find(name);
+
+    if (found == CASES.end()) {
+        return false;
+    }
+
+    script.After(0, "watch the pictures", [] { StallWatch::Get().Start(static_cast<uint32_t>(atoi(Option("stall", "100")))); });
+    found->second(script);
+    script.After(0, "watch no more", [] { StallWatch::Get().Stop(); });
+    StepsLogout(script);
+    StepsQuit(script);
+    return true;
+}
+
 static void SceneArrival(Script& script) {
     const float speed = strtof(Option("speed", "100"), nullptr);
     const uint32_t flight = static_cast<uint32_t>(atoi(Option("fly", "30000")));
@@ -252,6 +513,12 @@ static void SceneArrival(Script& script) {
     BuildPlayer(0, 1519, TOWN[0], TOWN[1], TOWN[2], TOWN[3]);
     StepsLogin(script);
     script.When("the character list is there: the player moves the mouse", AtCharacterList, 60000, MoveMouse);
+
+    if (const std::string name = Option("case", ""); !name.empty()) {
+        Check(StepsOfCase(script, name), "the scene knows the case %s", name.c_str());
+        return;
+    }
+
     const uint32_t closing = static_cast<uint32_t>(atoi(Option("close", "0")));
     script.After(500, "enter the world", [escape, closing] {
         if (!closing) {
