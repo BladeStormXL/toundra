@@ -20,6 +20,7 @@ struct TableFiles {
     const char* with = nullptr;  ///< another newer file, by its name: without its rows those of this one are of no use, and are left out
     bool isOptional = false;     ///< the client starts without the 3.3.5 file, unless it also asks for the table before the others
     bool isWithheld = false;     ///< who asks for the 3.3.5 tables by name is not given this one
+    bool takesGiven = false;     ///< the table also takes rows that come from no file, in the place of those of the 3.3.5 file
 };
 
 template <class Row>

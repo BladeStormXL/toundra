@@ -1385,13 +1385,7 @@ static int32_t Script_GetTalentInfo(lua_State* L) {
 
             if (spell) {
                 lua_pushstring(L, spell->m_name_lang);
-                const SpellIconRec* icon = g_table<SpellIconRec>.Find(spell->m_spellIconID);
-
-                if (icon) {
-                    lua_pushstring(L, icon->m_textureFilename);
-                } else {
-                    lua_pushnil(L);
-                }
+                lua_pushstring(L, spell->Icon());
 
                 lua_pushnumber(L, talent->m_tierID + 1);
                 lua_pushnumber(L, talent->m_columnIndex + 1);

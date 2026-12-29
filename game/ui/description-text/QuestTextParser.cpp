@@ -466,7 +466,7 @@ void CFormula::GetVariableValue(uint32_t op, CFloatStack* stack, const SpellRec*
                 STORM_ASSERT(index < NUM_SPELL_EFFECTS);
 
                 if (index < NUM_SPELL_EFFECTS) {
-                    const SpellRadiusRec* rec = g_table<SpellRadiusRec>.Find(spell->m_effectRadiusIndex[index]);
+                    const SpellRadiusRec* rec = spell->RadiusRow(index);
 
                     if (rec) {
                         radius = rec->m_radius;
@@ -1320,7 +1320,7 @@ static int32_t SpellParserReplaceText(const SpellRec* spell, char* buffer, uint3
         case 'A':
         case 'a': {
             int32_t radius = 0;
-            const SpellRadiusRec* rec = g_table<SpellRadiusRec>.Find(spell->m_effectRadiusIndex[index]);
+            const SpellRadiusRec* rec = spell->RadiusRow(index);
 
             if (rec) {
                 radius = static_cast<int32_t>(rec->m_radius);
@@ -1581,13 +1581,10 @@ static int32_t SpellParserReplaceText(const SpellRec* spell, char* buffer, uint3
 
         case 'R':
         case 'r': {
-            float range = 0.0f;
-            const SpellRangeRec* rec = g_table<SpellRangeRec>.Find(spell->m_rangeIndex <= 1 ? 1 : spell->m_rangeIndex);
-
-            if (rec) {
-                range = rec->m_rangeMax[0];
-                Spell_C_ModifySpellValue(spell, range, SPELLMOD_RANGE);
-            }
+            // A spell without a range is one on the caster, at 0 yards, which a modifier changes as any other.
+            const SpellRangeRec* rec = spell->RangeRow();
+            float range = rec ? rec->m_rangeMax[0] : 0.0f;
+            Spell_C_ModifySpellValue(spell, range, SPELLMOD_RANGE);
 
             s_lastNumber = static_cast<int32_t>(ceilf(range));
             SStrPrintf(number, sizeof(number), "%d", static_cast<int32_t>(range));

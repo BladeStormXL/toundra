@@ -43,7 +43,6 @@
 #include "third-party/lua-5.1/src/lauxlib.h"
 #include "game/data/records/CharTitlesRec.h"
 #include "game/data/records/PageTextMaterialRec.h"
-#include "game/data/records/SpellIconRec.h"
 #include "game/data/records/SpellRec.h"
 #include "game/spells/SpellEnums.h"
 #include "game/entities/objects/Object.h"
@@ -1288,13 +1287,7 @@ static int32_t Script_GetRewardSpell(lua_State* L) {
         const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
         if (spell) {
-            const SpellIconRec* icon = g_table<SpellIconRec>.Find(spell->m_spellIconID);
-
-            if (icon) {
-                lua_pushstring(L, icon->m_textureFilename);
-            } else {
-                lua_pushnil(L);
-            }
+            lua_pushstring(L, spell->Icon());
 
             lua_pushstring(L, spell->m_name_lang);
 

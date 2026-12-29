@@ -216,6 +216,7 @@ add_library(Magic STATIC
     spells/SpellCast.cpp
     spells/SpellTable.cpp
     spells/SpellTextures.cpp
+    spells/SpellValues.cpp
     spells/NewerChains.cpp
     spells/NewerMissiles.cpp
     spells/NewerProcedures.cpp

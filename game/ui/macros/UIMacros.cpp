@@ -41,7 +41,6 @@
 #include "game/ui/tooltips/Tooltip.h"
 #include "engine/ui/xml/LoadXML.h"
 #include "game/data/Tables.h"
-#include "game/data/records/SpellIconRec.h"
 
 static TSExplicitList<MACRONODE, &MACRONODE::dynamicLink> s_dynamicMacros;
 
@@ -176,9 +175,9 @@ void CGUIMacros::GetFullIconPath(uint32_t id, char* buffer, uint32_t size) {
             const SpellRec* spell = g_table<SpellRec>.Find(macro->spellID);
 
             if (spell) {
-                int32_t iconId = spell->m_spellIconID;
+                bool isActive = false;
 
-                if (spell->m_activeIconID) {
+                if (spell->HasActiveIcon()) {
                     Unit unit = Unit::Find(macro->spellFlags ? CGPetInfo::GetPet(0) : ClntObjMgrGetActivePlayer());
 
                     if (unit) {
@@ -186,17 +185,15 @@ void CGUIMacros::GetFullIconPath(uint32_t id, char* buffer, uint32_t size) {
 
                         for (uint32_t i = 0; i < count; i++) {
                             if (Units::GetAuraSpellId(unit, i) == spell->m_ID && (Units::GetAuraFlags(unit, i) & AURA_FLAG_CANCELABLE)) {
-                                iconId = spell->m_activeIconID;
+                                isActive = true;
                                 break;
                             }
                         }
                     }
                 }
 
-                const SpellIconRec* icon = g_table<SpellIconRec>.Find(iconId);
-
-                if (icon) {
-                    SStrCopy(buffer, icon->m_textureFilename, size);
+                if (const char* icon = spell->Icon(isActive)) {
+                    SStrCopy(buffer, icon, size);
                     return;
                 }
             }

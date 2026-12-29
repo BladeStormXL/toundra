@@ -86,7 +86,7 @@ int32_t UnitBase::GetSpellCastingTime(const CGObject_C& object, const SpellRec* 
         return 0;
     }
 
-    const SpellCastTimesRec* castTime = g_table<SpellCastTimesRec>.Find(spell->m_castingTimeIndex);
+    const SpellCastTimesRec* castTime = spell->CastTimeRow();
 
     if (!castTime) {
         return 0;

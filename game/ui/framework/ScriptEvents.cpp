@@ -47,7 +47,6 @@
 #include "game/data/records/SpellRec.h"
 #include "game/ui/abilities/SpellBookFrame.h"
 #include "game/data/records/SpellDispelTypeRec.h"
-#include "game/data/records/SpellIconRec.h"
 #include "game/entities/units/AuraData.h"
 #include "game/entities/appearance/Types.h"
 #include "game/data/Types.h"
@@ -1087,10 +1086,9 @@ int32_t PushUnitAura(lua_State* L, ScriptAuraInfo* info) {
                 }
             }
 
-            const SpellIconRec* icon = g_table<SpellIconRec>.Find(spell->m_spellIconID);
             lua_pushstring(L, spell->m_name_lang);
             lua_pushstring(L, spell->m_nameSubtext_lang);
-            lua_pushstring(L, icon ? icon->m_textureFilename : nullptr);
+            lua_pushstring(L, spell->Icon());
             lua_pushnumber(L, aura->m_stackCount);
             lua_pushstring(L, debuffType);
 
@@ -1178,10 +1176,9 @@ int32_t PushUnitAura(lua_State* L, ScriptAuraInfo* info) {
                 }
             }
 
-            const SpellIconRec* icon = g_table<SpellIconRec>.Find(spell->m_spellIconID);
             lua_pushstring(L, spell->m_name_lang);
             lua_pushstring(L, spell->m_nameSubtext_lang);
-            lua_pushstring(L, icon ? icon->m_textureFilename : nullptr);
+            lua_pushstring(L, spell->Icon());
             lua_pushnumber(L, 1.0);
             lua_pushstring(L, debuffType);
             lua_pushnumber(L, 0.0);
@@ -3416,19 +3413,13 @@ static int32_t Script_UnitCastingInfo(lua_State* L) {
         }
     }
 
-    const char* icon = "";
-    const SpellIconRec* iconRec = g_table<SpellIconRec>.Find(spell->m_spellIconID);
-
-    if (iconRec) {
-        icon = iconRec->m_textureFilename;
-    }
-
+    const char* icon = spell->Icon();
     bool isTradeSkill = (spell->m_attributes & SPELL_ATTR0::SPELL_ATTR0_IS_TRADESKILL) != 0;
     bool notInterruptible = Units::IsCastNotInterruptible(unit);
     lua_pushstring(L, name);
     lua_pushstring(L, rank);
     lua_pushstring(L, displayName);
-    lua_pushstring(L, icon);
+    lua_pushstring(L, icon ? icon : "");
     lua_pushnumber(L, Units::Cast(unit).m_castStartTime);
     lua_pushnumber(L, Units::Cast(unit).m_castEndTime);
     lua_pushboolean(L, isTradeSkill);
@@ -3776,19 +3767,13 @@ static int32_t Script_UnitChannelInfo(lua_State* L) {
         displayName = FrameScript_GetText("CHANNELING", -1, GENDER_NOT_APPLICABLE);
     }
 
-    const char* icon = "";
-    const SpellIconRec* iconRec = g_table<SpellIconRec>.Find(spell->m_spellIconID);
-
-    if (iconRec) {
-        icon = iconRec->m_textureFilename;
-    }
-
+    const char* icon = spell->Icon();
     bool tradeSkill = (spell->m_attributes & SPELL_ATTR0::SPELL_ATTR0_IS_TRADESKILL) != 0;
     bool notInterruptible = Units::IsCastNotInterruptible(unit);
     lua_pushstring(L, name);
     lua_pushstring(L, rank);
     lua_pushstring(L, displayName);
-    lua_pushstring(L, icon);
+    lua_pushstring(L, icon ? icon : "");
     lua_pushnumber(L, Units::Cast(unit).m_channelStartTime);
     lua_pushnumber(L, Units::Cast(unit).m_channelEndTime);
     lua_pushboolean(L, tradeSkill);
@@ -4679,7 +4664,7 @@ static int32_t Script_GetResSicknessDuration(lua_State* L) {
     const SpellDurationRec* duration;
     const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
-    if (spell && (duration = g_table<SpellDurationRec>.Find(spell->m_durationIndex)) != nullptr) {
+    if (spell && (duration = spell->DurationRow()) != nullptr) {
         int32_t value = duration->m_duration + level * duration->m_durationPerLevel;
 
         if (value >= duration->m_maxDuration) {

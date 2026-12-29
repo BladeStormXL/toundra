@@ -3376,7 +3376,7 @@ int32_t SpellRec::GetCastTime(const SpellRec* spell, BOOL isPet, BOOL isUnit, BO
         return 0;
     }
 
-    const SpellCastTimesRec* rec = g_table<SpellCastTimesRec>.Find(spell->m_castingTimeIndex);
+    const SpellCastTimesRec* rec = spell->CastTimeRow();
 
     if (!rec) {
         return 0;
@@ -3443,17 +3443,17 @@ int32_t SpellRec::GetCastTime(const SpellRec* spell, BOOL isPet, BOOL isUnit, BO
 }
 
 bool SpellRec::IsMeleeRange(const SpellRec* spell) {
-    const SpellRangeRec* rec = g_table<SpellRangeRec>.Find(spell->m_rangeIndex);
+    const SpellRangeRec* rec = spell->RangeRow();
     return rec && (rec->m_flags & SPELL_RANGE_FLAG_MELEE);
 }
 
 bool SpellRec::IsMinimumRange(const SpellRec* spell) {
-    const SpellRangeRec* rec = g_table<SpellRangeRec>.Find(spell->m_rangeIndex);
+    const SpellRangeRec* rec = spell->RangeRow();
     return rec && (rec->m_flags & SPELL_RANGE_FLAG_RANGED);
 }
 
 void SpellRec::GetMinRange(const SpellRec* spell, float* range) {
-    const SpellRangeRec* rec = g_table<SpellRangeRec>.Find(spell->m_rangeIndex);
+    const SpellRangeRec* rec = spell->RangeRow();
 
     if (!rec) {
         return;
@@ -3480,7 +3480,7 @@ void Spell_C_GetMinMaxRange(Unit caster, const SpellRec* spell, float* minRange,
     }
 
     float bonus = 0.0f;
-    const SpellRangeRec* rec = g_table<SpellRangeRec>.Find(spell->m_rangeIndex);
+    const SpellRangeRec* rec = spell->RangeRow();
 
     if (rec) {
         if (rec->m_flags & SPELL_RANGE_FLAG_MELEE) {
@@ -3640,7 +3640,7 @@ int32_t Spell_C_GetDuration(const SpellRec* spell, BOOL isPet, BOOL isUnit, int3
         return 0;
     }
 
-    const SpellDurationRec* rec = g_table<SpellDurationRec>.Find(spell->m_durationIndex);
+    const SpellDurationRec* rec = spell->DurationRow();
 
     if (!rec) {
         return 0;
@@ -4793,10 +4793,10 @@ float Spell_C_GetSpellRadius() {
         return 0.0f;
     }
 
-    const SpellRadiusRec* radiusRec = g_table<SpellRadiusRec>.Find(spell->m_effectRadiusIndex[0]);
+    const SpellRadiusRec* radiusRec = spell->RadiusRow(0);
     float radius = radiusRec ? radiusRec->m_radius + static_cast<int32_t>(caster.Fields().unitFieldLevel) * radiusRec->m_radiusPerLevel : 0.0f;
 
-    radiusRec = g_table<SpellRadiusRec>.Find(spell->m_effectRadiusIndex[1]);
+    radiusRec = spell->RadiusRow(1);
     float radius2 = radiusRec ? radiusRec->m_radius + static_cast<int32_t>(caster.Fields().unitFieldLevel) * radiusRec->m_radiusPerLevel : 0.0f;
 
     if (radius2 >= radius) {
@@ -4925,7 +4925,7 @@ bool Spell_C_IsActiveSpell(const SpellRec* spell, Unit unit) {
         return false;
     }
 
-    if (!spell->m_activeIconID && !SpellRec::WillSummonCritter(spell)) {
+    if (!spell->HasActiveIcon() && !SpellRec::WillSummonCritter(spell)) {
         return false;
     }
 

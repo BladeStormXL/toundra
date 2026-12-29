@@ -12,7 +12,6 @@
 #include "engine/math/C2Vector.h"
 #include "engine/math/cmath.h"
 #include "engine/math/geometry/CRect.h"
-#include "game/data/records/SpellIconRec.h"
 #include "game/data/records/SpellRec.h"
 #include "game/entities/objects/WGUID.h"
 #include "game/entities/players/Player.h"
@@ -443,10 +442,8 @@ void CGNamePlateFrame::SetCastBarValues(float minValue, float maxValue, float va
     this->m_castBarIcon->m_shown = 1;
     this->m_castBarIcon->ShowThis();
 
-    const SpellIconRec* iconRec = g_table<SpellIconRec>.Find(spellRec->m_spellIconID);
-
-    if (iconRec) {
-        this->m_castBarIcon->SetTexture(iconRec->m_textureFilename, 0, 0, CSimpleTexture::s_textureFilterMode, ImageMode_Normal);
+    if (const char* icon = spellRec->Icon()) {
+        this->m_castBarIcon->SetTexture(icon, 0, 0, CSimpleTexture::s_textureFilterMode, ImageMode_Normal);
     }
 }
 
