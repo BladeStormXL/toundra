@@ -23,6 +23,7 @@
 #include "engine/console/Types.h"
 #include "engine/core/files/SFile2-Core.h"
 #include "engine/core/files/StorageFiles.h"
+#include "engine/event/Event.h"
 #include "engine/platform/ChoiceDialog.h"
 #include "engine/platform/Gui.h"
 #include "engine/platform/StartWindow.h"
@@ -329,7 +330,8 @@ static bool OpenFolder(std::string& error) {
     return true;
 }
 
-/// Called by each thread that waits for a file. Meanwhile the main one takes no message of its window: a player who closes it does not wait on.
+/// Called by each thread that waits for a file. Meanwhile the main one takes no message of its window, but behind a loading screen: a player
+/// who closes it does not wait on.
 static bool GoesOnWaiting() {
     const Clock::time_point now = Clock::now();
 
@@ -339,7 +341,7 @@ static bool GoesOnWaiting() {
 
     s_state.nextLook = now + 50ms;
 
-    if (!s_state.isClosing && OsGuiIsCloseAsked()) {
+    if (!s_state.isClosing && (EventIsClosing() || OsGuiIsCloseAsked())) {
         s_state.isClosing = true;
         s_state.server->Stop();
     }

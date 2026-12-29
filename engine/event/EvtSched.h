@@ -23,6 +23,7 @@ void IEvtSchedulerInitialize(uint32_t threadCount, int32_t netServer);
 int32_t IEvtSchedulerIsContextInteractive(EvtContext* context);
 void IEvtSchedulerProcess();
 void IEvtSchedulerShutdown();
+bool IEvtSchedulerIsClosing();
 uint32_t InitializeSchedulerThread();
 void PutContext(uint32_t nextWakeTime, uint32_t newSmoothWeight, EvtContext* context, uint32_t hThread);
 uint32_t STORMAPI SchedulerThreadProc(void* mainThread);
