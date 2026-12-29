@@ -106,7 +106,7 @@ struct RunningNewerVisuals {
         uint32_t spellId = 0;
         uint32_t kitId = 0;
         const AnimKitSegmentRow* segment = nullptr; ///< the one that plays or waits for its start; null: the kit is over
-        uint32_t kitStart = 0;                      ///< on the clock of the frames, in milliseconds
+        uint32_t kitStart = 0;                      ///< the time of the frame it started in (FrameTime), in milliseconds
         uint32_t started = 0;                       ///< when the segment started, or will
         uint32_t plays = 0;                         ///< how many times it still plays its animation, when it ends with it
         uint32_t shownId = 0;                       ///< the animation the unit was last told of

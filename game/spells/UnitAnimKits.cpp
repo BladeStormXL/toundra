@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <cmath>
 #include "engine/models/M2Model.h"
-#include "engine/platform/TimeManager.h"
 #include "game/data/Tables.h"
 #include "game/data/db2/AnimationRows.h"
 #include "game/data/db2/Animations.h"
@@ -15,6 +14,7 @@
 #include "game/entities/units/UnitFrame.h"
 #include "game/entities/units/UnitMotion.h"
 #include "game/entities/units/UnitMount.h"
+#include "game/world/time/FrameTime.h"
 
 namespace {
 
@@ -48,13 +48,18 @@ bool IsPose(const Segment& segment) {
     return std::fabs(segment.speed) < AskedAnim::POSE;
 }
 
+/// The stand, and what the data does not have: the unit is asked for nothing, and no end of an animation can be waited for.
+bool AsksNothing(const Segment& segment) {
+    return !AskedOf(segment).id;
+}
+
 bool IsReady(Unit unit) {
     return unit->m_worldModel && unit->m_worldModel->IsLoaded(0, 0) && (unit->m_modelFlags & OBJECT_MODEL_FLAGS::OBJECT_MODEL_FLAG_POST_INITED);
 }
 
 /// How long the unit takes for the animation of a segment; 0 when its model does not have it.
 uint32_t LengthOf(Unit unit, const Segment& segment) {
-    if (!unit->m_worldModel || !Units::ModelHasAnim(unit, static_cast<uint32_t>(segment.animId))) {
+    if (segment.animId < 0 || !unit->m_worldModel || !Units::ModelHasAnim(unit, static_cast<uint32_t>(segment.animId))) {
         return 0;
     }
 
@@ -156,11 +161,18 @@ bool EndsAt(Unit unit, const Chain& chain, uint32_t* time) {
         }
 
         default:
-            if (!IsPose(segment) || !IsReady(unit)) {
+            if (!IsReady(unit)) {
                 return false;
             }
 
-            *time = chain.started + LengthOf(unit, segment);
+            if (IsPose(segment)) {
+                *time = chain.started + LengthOf(unit, segment);
+            } else if (AsksNothing(segment)) {
+                *time = chain.started + static_cast<uint32_t>(static_cast<float>(LengthOf(unit, segment)) / std::fabs(segment.speed)) * chain.plays;
+            } else {
+                return false;
+            }
+
             break;
     }
 
@@ -226,6 +238,18 @@ void Run(Unit unit, Chain& chain, uint32_t now) {
         if (chain.changed || late || !IsPassed(unit, chain) || !Advance(chain, now)) {
             return;
         }
+    }
+}
+
+/// The unit leaves what a chain that is gone had it in, or goes on with it as the cast or the channel of now asks.
+void LeaveToCast(Unit unit, const Chains& chains, uint32_t shown, const AskedAnim& was) {
+    uint32_t anim = 0;
+    AskedAnim next;
+
+    if (!shown || !Units::GetSpellVisualKitAnim(unit, &anim, nullptr, &next) || next.id != shown) {
+        Leave(unit, chains, shown);
+    } else if (next.speed != was.speed) {
+        Units::PlayAgain(unit, shown, next);
     }
 }
 
@@ -307,7 +331,7 @@ AskedAnim UnitAnimKits::Now(const Chain& chain) {
 void UnitAnimKits::Begin(Unit unit, Chains& chains, Chain::Of of, uint32_t spellId, uint32_t kitId, bool opens) {
     const AnimKits::Segments segments = AnimKits::Of(kitId);
     const AnimKits::Path path = AnimKits::PathOf(segments);
-    const uint32_t now = OsGetAsyncTimeMs();
+    const uint32_t now = FrameTime::s_curTimeMs;
     Chain chain;
     chain.of = of;
     chain.spellId = spellId;
@@ -324,9 +348,9 @@ void UnitAnimKits::Begin(Unit unit, Chains& chains, Chain::Of of, uint32_t spell
         std::erase_if(chains, [before](const Chain& other) { return &other == before; });
     }
 
-    // What the channel before this one left goes over into it.
+    // What the cast or the channel before this one left goes over into it.
     for (Chain& left : chains) {
-        if (left.gone && left.of == of) {
+        if (left.gone && left.of == of && left.shownId) {
             chain.shownId = left.shownId;
             left.shownId = 0;
         }
@@ -344,8 +368,14 @@ void UnitAnimKits::Begin(Unit unit, Chains& chains, Chain::Of of, uint32_t spell
     Tell(unit, chains, chains.size() - 1);
 }
 
+void UnitAnimKits::Leave(Unit unit, const Chains& chains, uint32_t anim) {
+    if (anim && std::none_of(chains.begin(), chains.end(), [&](const Chain& chain) { return !chain.gone && Now(chain).id == anim; })) {
+        Units::EndHeldAnimation(unit, anim);
+    }
+}
+
 void UnitAnimKits::Ended(Unit unit, Chains& chains, uint32_t sequenceId) {
-    const uint32_t now = OsGetAsyncTimeMs();
+    const uint32_t now = FrameTime::s_curTimeMs;
 
     for (Chain& chain : chains) {
         if (chain.gone || chain.over || chain.waits || chain.changed || chain.started == now || !chain.segment || chain.segment->endCondition != Segment::END_WITH_ANIMATION || IsPose(*chain.segment)) {
@@ -370,17 +400,14 @@ void UnitAnimKits::Ended(Unit unit, Chains& chains, uint32_t sequenceId) {
 }
 
 void UnitAnimKits::Update(Unit unit, Chains& chains) {
-    const uint32_t now = OsGetAsyncTimeMs();
+    const uint32_t now = FrameTime::s_curTimeMs;
 
     for (size_t index = 0; index < chains.size();) {
         if (chains[index].gone || !IsAsked(unit, chains[index])) {
             const uint32_t shown = chains[index].shownId;
+            const AskedAnim was = Now(chains[index]);
             chains.erase(chains.begin() + static_cast<ptrdiff_t>(index));
-
-            if (shown) {
-                Units::EndHeldAnimation(unit, shown);
-            }
-
+            LeaveToCast(unit, chains, shown, was);
             continue;
         }
 

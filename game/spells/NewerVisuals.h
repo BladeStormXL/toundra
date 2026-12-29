@@ -67,7 +67,7 @@ enum MISS_REASON : int32_t;
  * once has the first segment alone. A segment has a speed, below 0 to run backwards, 0 to stand still in a pose. `AskedBy`, in
  * NewerVisuals.cpp, is that rule. The one held for a cast or a
  * channel comes before the one of an aura, and all of them after a fall, a swim or a run, which leave them the upper body. An
- * aura whose animation is of the whole body, which the bones of its kit say (`OfSegment`), comes before all but a death.
+ * aura whose animation is of the whole body, which the bones of its kit say (`UnitAnimKits::AskedOf`), comes before all but a death.
  */
 namespace NewerVisuals {
 

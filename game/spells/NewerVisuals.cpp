@@ -621,21 +621,19 @@ uint32_t EndChain(Unit unit, const Asked& asked, Chain::Of of, uint32_t spellId,
     return shown;
 }
 
+/// The unit leaves what something that is over had it in, unless a chain asks for it.
+void LeaveAnim(Unit unit, uint32_t anim) {
+    const RunningNewerVisuals* const box = BoxOf(unit.Object(), false);
+    UnitAnimKits::Leave(unit, box ? box->chains : UnitAnimKits::Chains(), anim);
+}
+
 /// The end of a cast or of a channel: the unit leaves what it still plays of it. True when it plays the closing one.
 bool LeaveHeld(Unit unit, const Asked& asked, Chain::Of of, uint32_t spellId) {
     bool closes = false;
     const uint32_t shown = EndChain(unit, asked, of, spellId, &closes);
 
-    // Another chain may be in one of them already.
-    const auto isAsked = [&](uint32_t anim) {
-        const RunningNewerVisuals* const box = BoxOf(unit.Object(), false);
-        return box && std::any_of(box->chains.begin(), box->chains.end(), [&](const Chain& chain) { return !chain.gone && UnitAnimKits::Now(chain).id == anim; });
-    };
-
     for (const uint32_t anim : { asked.opening.id, asked.held.id, shown }) {
-        if (anim && !isAsked(anim)) {
-            Units::EndHeldAnimation(unit, anim);
-        }
+        LeaveAnim(unit, anim);
     }
 
     return closes;
@@ -1895,7 +1893,10 @@ void NewerVisuals::PrecastStart(Unit caster, const SpellRec* spell, WOWGUID targ
     // A unit holds the missiles of one cast at a time.
     if (RunningNewerVisuals* box = BoxOf(caster.Object(), false)) {
         box->held.clear();
-        std::erase_if(box->chains, [](const Chain& chain) { return chain.of == Chain::CAST; });
+        // The chain of this cast takes over what the one before it showed, or the unit leaves it (UnitAnimKits::Update).
+        for (Chain& chain : box->chains) {
+            chain.gone = chain.gone || chain.of == Chain::CAST;
+        }
     }
 
     if (const SpellVisualRow* visual = Of(spell)) {
@@ -2033,9 +2034,7 @@ void NewerVisuals::AuraEnd(Unit unit, const SpellRec* spell, WOWGUID caster, boo
         Start(moment);
 
         if (last) {
-            if (const uint32_t shown = EndChain(unit, AskedByAura(unit, *visual, moment.spellId, moment.caster), Chain::AURA, moment.spellId)) {
-                Units::EndHeldAnimation(unit, shown);
-            }
+            LeaveAnim(unit, EndChain(unit, AskedByAura(unit, *visual, moment.spellId, moment.caster), Chain::AURA, moment.spellId));
         }
     }
 }
