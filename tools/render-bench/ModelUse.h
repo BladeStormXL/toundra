@@ -138,10 +138,6 @@ bool ModelSameBlock(const ModelBlock& a, const ModelBlock& b, std::string& why, 
  */
 bool ModelCrafted();
 
-namespace Formats {
-class FileNames;
-}
-
 /** One file kept for the damaged copies, with what it is read with. */
 struct ModelSample {
     enum KIND : uint32_t { MODEL, SKIN, MODEL_UNDER_SKIN, KEYS, SKELETON, SKELETON_KEYS, BONE_SET, KIND_COUNT };
@@ -152,7 +148,6 @@ struct ModelSample {
     Bytes modelFile;
     const ModelData* model = nullptr;
     const SkeletonData* skeleton = nullptr;
-    const Formats::FileNames* names = nullptr;
     uint32_t sequence = 0;
 };
 

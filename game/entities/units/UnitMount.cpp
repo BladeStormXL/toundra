@@ -446,7 +446,7 @@ void Units::CreateUnitMount(Unit unit, BOOL force, int32_t updateCollisionBox) {
         }
 
         unit.State().m_mountScale = displayInfo->modelScale;
-        CM2Model* mountModel = World::s_m2Scene->CreateModel(modelData->modelName, 0);
+        CM2Model* mountModel = World::s_m2Scene->CreateModel(modelData->File(), 0);
         STORM_ASSERT(mountModel);
         mountModel->SetSequenceCallback(&Units::MountAnimEndCallback, unit->m_obj->m_guid.m_guid);
         mountModel->SetEventCallback(&Units::AnimEventCallback, unit->m_obj->m_guid.m_guid);

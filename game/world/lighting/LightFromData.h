@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include "engine/blizzard-core/files/FileKey.h"
 
 struct LightDataRow;
 struct LightParamsRow;
@@ -81,13 +82,13 @@ const LightSkyboxRow* SkyboxOfParams(const LightParamsRow& params);
 
 /**
  * The model of a skybox: its name when the row is of the 3.3.5 file. A row of the newer file names its model by
- * number; its name is then the one the tables of names give, else its own text when that is the path of a model.
+ * number, and it is its own text when that is the path of a model and the number has no file.
  *
- * The archives are asked once for a row: the answer is kept, "none" too.
+ * Whether the file is there is asked once for a row: the answer is kept, "none" too.
  *
- * @param out    the path, empty when the row names no model the archives have
+ * @return    empty when the row names no model that is there. It goes with the row
  */
-void SkyboxModel(const LightSkyboxRow& skybox, char* out, size_t outSize);
+FileKey SkyboxModel(const LightSkyboxRow& skybox);
 
 /**
  * The lights of the loaded map that cover a place, when the map has a light with LightData rows (MapHasNewerLights):

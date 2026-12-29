@@ -5,10 +5,13 @@
 #include <malloc.h>
 #include <cctype>
 #include <cstring>
+#include <memory>
 #include <span>
 #include <string>
+#include <utility>
 #include <vector>
 #include "engine/base/ConvertUTF.h"
+#include "engine/blizzard-core/files/FileKey.h"
 #include "engine/ui/script/FrameScript.h"
 #include "engine/base/Coordinate.h"
 #include "engine/base/Handle.h"
@@ -2216,11 +2219,14 @@ int32_t CSimpleTexture::SetTexture(HTEXTURE texture) {
         this->OnRegionChanged();
     }
 
+    this->m_askedName.reset();
+
     return 1;
 }
 
 int32_t CSimpleTexture::SetTexture(const CImVector& color) {
     HTEXTURE texture = TextureCreateSolid(color);
+    this->m_askedName.reset();
 
     if (this->m_texture) {
         HandleClose(reinterpret_cast<HOBJECT>(this->m_texture));
@@ -2237,7 +2243,7 @@ int32_t CSimpleTexture::GetTexture(char* buffer, uint32_t bufferLen) {
         return 0;
     }
 
-    const char* filename = TextureGetFilename(this->m_texture);
+    const char* filename = this->m_askedName ? this->m_askedName->c_str() : TextureGetFilename(this->m_texture);
 
     if (!filename || !*filename) {
         return 0;
@@ -2245,6 +2251,27 @@ int32_t CSimpleTexture::GetTexture(char* buffer, uint32_t bufferLen) {
 
     SStrCopy(buffer, filename, bufferLen);
     return 1;
+}
+
+void CSimpleTexture::KeepAskedName(const char* fileName) {
+    this->m_askedName.reset();
+
+    const FileKey file(fileName);
+
+    if (!this->m_texture || file.IsEmpty()) {
+        return;
+    }
+
+    std::string name = FileText(file).Get();
+
+    if (!file.IsNumber()) {
+        // As the textures are called: without the extension.
+        name.resize(OsPathFindExtensionWithDot(name.c_str()) - name.c_str());
+    }
+
+    if (SStrCmpI(name.c_str(), TextureGetFilename(this->m_texture), STORM_MAX_STR)) {
+        this->m_askedName = std::make_unique<std::string>(std::move(name));
+    }
 }
 
 void CSimpleTexture::SetBlendMode(EGxBlend mode) {
@@ -2629,6 +2656,7 @@ CSimpleTexture::CSimpleTexture(CSimpleFrame* frame, uint32_t drawlayer, BOOL sho
 
 int32_t CSimpleTexture::SetTexture(const char* fileName, int32_t wrapU, int32_t wrapV, EGxTexFilter filter, TextureImageMode mode) {
     if (this->m_texture && fileName && TextureIsSame(this->m_texture, fileName)) {
+        this->KeepAskedName(fileName);
         return 1;
     }
 
@@ -2652,6 +2680,7 @@ int32_t CSimpleTexture::SetTexture(const char* fileName, int32_t wrapU, int32_t 
     }
 
     this->m_texture = texture;
+    this->KeepAskedName(fileName);
     this->OnRegionChanged();
 
     return 1;

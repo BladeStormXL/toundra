@@ -3,8 +3,11 @@
 #include <cstddef>
 #include <cstdint>
 #include <windows.h>
+#include "engine/blizzard-core/files/FileKey.h"
 #include "engine/graphics/images/Types.h"
 #include "engine/services/Types.h"
+
+class SFileImpl;
 
 class CBLPFile {
 
@@ -38,7 +41,11 @@ class CBLPFile {
     int32_t Lock(PIXEL_FORMAT format, uint32_t mipLevel, uint8_t*& data, uint32_t& stride);
     int32_t LockChain(PIXEL_FORMAT pixelFormat, MipBits*& images, uint32_t mipLevel);
     int32_t LockChain2(const char* fileName, PIXEL_FORMAT format, MipBits*& images, uint32_t mipLevel, int32_t inPlace);
-    int32_t Open(const char* fileName, int32_t flags);
+    int32_t Open(FileKey fileKey, int32_t flags);
+    /** Closes the file. @param fileName for the log */
+    int32_t Open(SFileImpl* file, const char* fileName);
+    /** Whether bytes of a file start one of the kind this reads. */
+    static bool IsPicture(const void* data, size_t bytes);
     uint32_t Pixels(uint32_t mipLevel) const;
     /**
      * Takes a file in memory, which has to stay there until its levels are read.

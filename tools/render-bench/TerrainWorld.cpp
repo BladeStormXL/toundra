@@ -115,7 +115,7 @@ bool TerrainCheckSizes(const char* file, float x, float y, float z, uint32_t cou
     CMapChunk* const chunk = area && !area->asyncObject ? area->GetChunkForCell(cellY, cellX) : nullptr;
     const CreatureDisplayRow* display = CreatureLooks::FindDisplay(PROBE_DISPLAY);
     const CreatureModelRow* modelData = display ? CreatureLooks::ModelOf(*display) : nullptr;
-    CM2Model* model = modelData ? World::s_m2Scene->CreateModel(modelData->modelName, 0) : nullptr;
+    CM2Model* model = modelData ? World::s_m2Scene->CreateModel(modelData->File(), 0) : nullptr;
 
     if (!chunk || !model) {
         printf("sizes: %s: no ground under the place, or no model for the probe\n", file);

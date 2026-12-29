@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <windows.h>
+#include "engine/blizzard-core/files/FileKey.h"
 #include "game/entities/units/Types.h"
 #include "game/entities/units/Unit.h"
 #include "game/entities/units/UnitBehaviour.h"
@@ -40,7 +41,8 @@ namespace Units {
     inline void GetDevText(Unit unit, char* buffer, uint32_t size) {
         unit.Behaviour().m_getDevText(*unit, buffer, size);
     }
-    const char* GetPortraitTextureName(Unit unit);
+    /** The picture of its display, empty without one: CreatureLooks::PortraitOf. */
+    KeptFileKey GetPortraitFile(Unit unit);
     uint32_t GetPortraitDisplayId(Unit unit);
     bool ShowFactionTooltip(Unit unit);
     const char* GetUnitTitle(Unit unit);

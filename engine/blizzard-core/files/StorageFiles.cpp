@@ -1,7 +1,6 @@
 #include "engine/blizzard-core/files/StorageFiles.h"
 #include <algorithm>
 #include <atomic>
-#include <charconv>
 #include <cstring>
 #include <filesystem>
 #include <unordered_set>
@@ -14,7 +13,6 @@
 
 namespace {
 
-constexpr std::string_view NUMBER_FOLDER = "fdid\\";
 /// What the engine keeps a path in.
 constexpr size_t PATH_BYTES = 260;
 
@@ -56,37 +54,41 @@ std::filesystem::path FromClient(const std::string& folder) {
     return (failed ? path : whole).lexically_normal().make_preferred();
 }
 
-bool FindLoose(const char* name, std::string& path) {
-    // Never out of the folder.
-    if (s_state.loose.empty() || name[0] == '\\' || name[0] == '/' || strchr(name, ':') || strstr(name, "..")) {
+bool FindLooseIn(const LooseFolder& folder, const char* name, std::string& path) {
+    if (folder.path.size() + strlen(name) >= PATH_BYTES || !folder.index->MayHaveFile(name)) {
         return false;
     }
 
-    for (const LooseFolder& folder : s_state.loose) {
-        if (folder.path.size() + strlen(name) >= PATH_BYTES || !folder.index->MayHaveFile(name)) {
-            continue;
-        }
-
-        Blizzard::File::FileInfo info;
-        path = folder.path + name;
-
-        if (Blizzard::File::GetFileInfo(path.c_str(), &info) && info.m_regularFile) {
-            return true;
-        }
-    }
-
-    return false;
+    Blizzard::File::FileInfo info;
+    path = folder.path + name;
+    return Blizzard::File::GetFileInfo(path.c_str(), &info) && info.m_regularFile;
 }
 
-/// The number in "fdid\<number>.<extension>".
-bool NumberOf(std::string_view name, uint32_t& number) {
-    if (!StartsWith(name, NUMBER_FOLDER)) {
-        return false;
+/// By its name, null for none, and by its number, 0 for none.
+bool FindLoose(const char* name, uint32_t number, std::string& path) {
+    // Never out of the folder.
+    if (name && (name[0] == '\\' || name[0] == '/' || strchr(name, ':') || strstr(name, ".."))) {
+        name = nullptr;
     }
 
-    const char* const end = name.data() + name.size();
-    const auto [after, failed] = std::from_chars(name.data() + NUMBER_FOLDER.size(), end, number);
-    return failed == std::errc() && after != end && *after == '.';
+    std::string numbered;
+
+    return std::ranges::any_of(s_state.loose, [&](const LooseFolder& folder) {
+        return (name && FindLooseIn(folder, name, path)) || (number && folder.index->FindNumber(number, numbered) && FindLooseIn(folder, numbered.c_str(), path));
+    });
+}
+
+/// The number of the file a loose one stands for.
+uint32_t NumberOfLoose(const char* name) {
+    const FileKey file(name);
+    Casc::CatalogueEntry entry;
+
+    if (file.IsNumber()) {
+        // One named with digits alone stands for nothing.
+        return strchr(name, '\\') ? file.GetNumber() : 0;
+    }
+
+    return s_state.storage->GetCatalogue().FindName(Casc::NameHash(name), s_state.language, entry) ? entry.number : 0;
 }
 
 } // namespace
@@ -141,7 +143,7 @@ void StorageFiles::Mount(uint32_t language, const std::vector<std::string>& loos
             path += '\\';
         }
 
-        auto index = std::make_unique<System_SFile::DirectPathIndex>(path.c_str());
+        auto index = std::make_unique<System_SFile::DirectPathIndex>(path.c_str(), NumberOfLoose);
         s_state.loosePaths.push_back(path);
         s_state.loose.push_back({ std::move(path), std::move(index) });
     }
@@ -149,34 +151,31 @@ void StorageFiles::Mount(uint32_t language, const std::vector<std::string>& loos
     s_state.mounted = true;
 }
 
-bool StorageFiles::FindStored(const char* name, Casc::CatalogueEntry& entry) {
-    if (!s_state.mounted) {
+bool StorageFiles::FindStored(FileKey file, Casc::CatalogueEntry& entry) {
+    if (!s_state.mounted || file.IsEmpty()) {
         return false;
     }
 
     const Casc::Catalogue& catalogue = s_state.storage->GetCatalogue();
-    uint32_t number;
-
-    if (NumberOf(name, number)) {
-        return catalogue.FindNumber(number, s_state.language, entry);
-    }
-
-    return catalogue.FindName(Casc::NameHash(name), s_state.language, entry);
+    return file.IsNumber() ? catalogue.FindNumber(file.GetNumber(), s_state.language, entry) : catalogue.FindName(Casc::NameHash(file.GetName()), s_state.language, entry);
 }
 
-bool StorageFiles::Find(const char* name, Place& place) {
+bool StorageFiles::Find(FileKey file, Place& place) {
     place.loosePath.clear();
 
-    if (!s_state.mounted) {
+    if (!s_state.mounted || file.IsEmpty()) {
         return false;
     }
 
-    if (FindLoose(name, place.loosePath)) {
+    const bool isStored = StorageFiles::FindStored(file, place.entry);
+    place.number = isStored ? place.entry.number : file.GetNumber();
+
+    if (!s_state.loose.empty() && FindLoose(file.GetName(), place.number, place.loosePath)) {
         return true;
     }
 
     place.loosePath.clear();
-    return StorageFiles::FindStored(name, place.entry);
+    return isStored;
 }
 
 std::unique_ptr<Casc::PackedFile> StorageFiles::OpenFile(const Casc::CatalogueEntry& entry) {

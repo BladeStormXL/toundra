@@ -16,7 +16,7 @@ class CACHEENTRY : public TSHashObject<CACHEENTRY, HASHKEY_NONE> {
     public:
     CAsyncObject* m_asyncObject;
     TCTEXTUREINFO m_info;
-    char m_fileName [128];
+    KeptFileKey m_file;
     int32_t m_refCount;
     uint32_t m_memHandle;
     BLPHeader* m_data;
@@ -62,12 +62,13 @@ static void LoadSuccessCallback(void* param) {
 
 int32_t CACHEENTRY::LoadTexture() {
     SFileImpl* file = nullptr;
+    const FileKey asked = this->m_file;
 
     // One that is there and cannot be read does not become another file.
-    if (!SFile::OpenEx(nullptr, this->m_fileName, 0, &file) && !SFile::WasUnreadable()) {
+    if (!SFile::OpenEx(nullptr, asked, 0, &file) && asked.GetName() && !SFile::WasUnreadable()) {
         char alternate[260];
-        TEXFILETYPE type = TextureDiscoverFileType(this->m_fileName);
-        TexturePickAlternateFilename(this->m_fileName, type, alternate, sizeof(alternate));
+        TEXFILETYPE type = TextureDiscoverFileType(asked.GetName());
+        TexturePickAlternateFilename(asked.GetName(), type, alternate, sizeof(alternate));
         SFile::OpenEx(nullptr, alternate, 0, &file);
     }
 
@@ -133,8 +134,8 @@ std::shared_ptr<void> TextureCacheShareFile(HTEXTURECACHE handle, uint32_t& size
     return handle->m_shared;
 }
 
-const char* TextureCacheGetFileName(HTEXTURECACHE handle) {
-    return handle->m_fileName;
+FileKey TextureCacheGetFile(HTEXTURECACHE handle) {
+    return handle->m_file;
 }
 
 BlpPalPixel* TextureCacheGetPal(HTEXTURECACHE handle) {
@@ -225,7 +226,7 @@ void TextureCacheComputeLoadProgress(HTEXTURECACHE handle, int64_t& local, int64
         entry->LoadTexture();
     }
 
-    SFile::FileGetIsLocalAmount(entry->m_fileName, local, total);
+    SFile::FileGetIsLocalAmount(entry->m_file, local, total);
     total++;
 
     if (!entry->m_asyncObject) {
@@ -294,7 +295,6 @@ CACHEENTRY::~CACHEENTRY() {
 
     this->m_size = 0;
     this->m_data = nullptr;
-    this->m_fileName[0] = '\0';
 }
 
 CACHEENTRY::CACHEENTRY() {
@@ -306,7 +306,6 @@ CACHEENTRY::CACHEENTRY() {
     this->m_size = 0;
     this->m_loadFailed = false;
     this->m_asyncObject = nullptr;
-    this->m_fileName[0] = '\0';
     this->m_refCount = 0;
     this->m_memHandle = 0;
     this->m_data = nullptr;
@@ -346,8 +345,8 @@ void TextureCacheDestroyTexture(HTEXTURECACHE handle) {
     }
 }
 
-HTEXTURECACHE TextureCacheCreateTexture(const char* fileName) {
-    uint32_t hashval = SStrHash(fileName, 0, 0);
+HTEXTURECACHE TextureCacheCreateTexture(FileKey file) {
+    uint32_t hashval = SStrHash(FileText(file).Get(), 0, 0);
     CACHEENTRY* entry = s_cacheTable.Ptr(hashval, s_cacheKey);
 
     if (entry) {
@@ -357,8 +356,7 @@ HTEXTURECACHE TextureCacheCreateTexture(const char* fileName) {
 
     entry = TextureCacheAllocEntry();
     s_cacheTable.Insert(entry, hashval, s_cacheKey);
-    size_t nCopied = SStrCopy(entry->m_fileName, fileName, sizeof(entry->m_fileName));
-    STORM_ASSERT(nCopied < 128 - 1);
+    entry->m_file = file;
     entry->m_refCount++;
 
     return entry;

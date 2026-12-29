@@ -9,7 +9,6 @@
 #include "engine/models/ModelFileLoad.h"
 #include "engine/models/data/ModelRead.h"
 #include "engine/services/AsyncFile.h"
-#include "engine/services/WorldFileNames.h"
 
 // See ModelBoneSets.h.
 
@@ -26,6 +25,7 @@ constexpr uint8_t PRIORITY = 130;
 /// The argument of the read. It keeps the file: a model may let go of it before the read is over.
 struct ModelBoneSetFile::Load {
     std::shared_ptr<ModelBoneSetFile> set;
+    /// For the log.
     std::string fileName;
     ModelFileBytes file;
     /// Why the file cannot be used; empty while nothing is wrong with it.
@@ -55,14 +55,12 @@ std::shared_ptr<ModelBoneSetFile> ModelBoneSetFile::Of(uint32_t number) {
 }
 
 void ModelBoneSetFile::Start(const std::shared_ptr<ModelBoneSetFile>& self) {
-    char name[260];
-    WorldFileNames::Find(this->m_number, "bone", name, sizeof(name));
     std::unique_ptr<Load> load = std::make_unique<Load>();
     load->set = self;
-    load->fileName = name;
+    load->fileName = std::to_string(this->m_number);
     SFileImpl* file = nullptr;
 
-    if (!SFileOpenFile(name, &file)) {
+    if (!SFileOpenFile(FileKey(this->m_number), &file)) {
         CGxDevice::Log("Bone set refused: %s: the file is not there", load->fileName.c_str());
         return;
     }

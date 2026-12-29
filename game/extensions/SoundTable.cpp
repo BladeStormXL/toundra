@@ -6,7 +6,6 @@
 #include <string>
 #include <vector>
 #include "engine/console/ConsoleVar.h"
-#include "engine/services/WorldFileNames.h"
 #include "engine/sound/SoundEngine.h"
 #include "engine/ui/widgets/CSimpleMovieFrame.h"
 #include "game/sound/SoundInterface2.h"
@@ -144,18 +143,16 @@ namespace ExtensionTables {
         return what.struct_size >= sizeof(ext_sound) && what.channel < std::size(CHANNELS) && !(what.flags & ~EXT_SOUND_LOOP) && std::isfinite(what.volume) && std::isfinite(what.fade_in);
     }
 
-    // The name of its file, empty when it has none the client can open.
-    static std::string FileOf(const ext_sound& what) {
+    // Its file, empty when it names none.
+    static FileKey FileOf(const ext_sound& what) {
         if (what.file) {
-            const std::string name = what.file;
-            return name.size() < FILE_NAME_SIZE ? name : std::string();
+            return strlen(what.file) < FILE_NAME_SIZE ? FileKey(what.file) : FileKey();
         }
 
-        char name[FILE_NAME_SIZE];
-        return what.file_id && WorldFileNames::Find(what.file_id, "ogg", name, sizeof(name)) ? name : std::string();
+        return FileKey(what.file_id);
     }
 
-    static bool Start(Held& held, const ext_sound& what, const char* file) {
+    static bool Start(Held& held, const ext_sound& what, FileKey file) {
         held.channel = what.channel;
         held.isLoop = what.flags & EXT_SOUND_LOOP;
 
@@ -188,15 +185,15 @@ namespace ExtensionTables {
             return 0;
         }
 
-        const std::string file = FileOf(*what);
+        const FileKey file = FileOf(*what);
 
-        if (file.empty() || !HasRoom(*what)) {
+        if (file.IsEmpty() || !HasRoom(*what)) {
             return 0;
         }
 
         const uint64_t number = NewNumber(0);
 
-        if (!Start(s_held[number], *what, file.c_str())) {
+        if (!Start(s_held[number], *what, file)) {
             s_held.erase(number);
             return 0;
         }

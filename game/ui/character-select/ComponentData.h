@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include "engine/blizzard-core/files/FileKey.h"
 #include "game/entities/appearance/Types.h"
 #include "game/ui/login/Types.h"
 
@@ -52,7 +53,8 @@ class ComponentData {
     /// The row `model2` was made of. Its file says by which rules the character is drawn: without one, by those of the 3.3.5 files.
     const CreatureModelRow* body;
     uint32_t flags;
-    char npcSkinTexture [260];
+    /// The skin of a creature that has it whole, with what it wears.
+    KeptFileKey npcSkin;
     uint32_t geosets [NUM_CHARGEOSETS];
     /// The creature the character is, when the newer files have its choices, which say its look in place of the preferences.
     /// Null for a player and for a creature that has its five numbers alone.
@@ -80,7 +82,6 @@ inline ComponentData::ComponentData() {
     this->preferences.m_faceId = 0;
     this->preferences.m_facialHairId = 0;
     this->preferences.m_hairStyleId = 0;
-    this->npcSkinTexture[0] = 0;
     this->model2 = nullptr;
     this->body = nullptr;
     this->creature = nullptr;

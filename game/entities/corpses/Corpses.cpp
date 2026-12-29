@@ -162,13 +162,13 @@ static void OnFlagChanged(Corpse corpse) {
     STORM_ASSERT(corpse.Fields().IsBones());
     FreeComponent(corpse.State());
     corpse.State().m_groundNormalKnown = false;
-    const char* fileName;
+    const FileKey file = object->GetModelFile();
 
-    if (!object->GetModelFileName(&fileName)) {
+    if (file.IsEmpty()) {
         return;
     }
 
-    CM2Model* model = World::s_m2Scene->CreateModel(fileName, 0);
+    CM2Model* model = World::s_m2Scene->CreateModel(file, 0);
     object->SetModel(model);
 
     if (corpse.Fields().IsLootable()) {
@@ -352,8 +352,8 @@ static void Dress(Corpse corpse) {
 static void Remake(CCharacterComponent& component) {
     Corpse corpse = Corpse::From(static_cast<CGObject_C*>(component.m_data.subject.owner));
     CGObject_C* object = corpse.Object();
-    const char* fileName;
-    CM2Model* model = object->GetModelFileName(&fileName) ? World::s_m2Scene->CreateModel(fileName, 0) : nullptr;
+    const FileKey file = object->GetModelFile();
+    CM2Model* model = !file.IsEmpty() ? World::s_m2Scene->CreateModel(file, 0) : nullptr;
 
     if (!model) {
         return;
@@ -464,11 +464,11 @@ uint32_t Corpses::GetFactionTemplate(Corpse corpse) {
     return rec ? rec->m_factionID : 0;
 }
 
-const char* Corpses::GetPortraitTexture(Corpse corpse) {
+KeptFileKey Corpses::GetPortraitFile(Corpse corpse) {
     uint32_t displayId = corpse.Fields().m_corpseFieldDisplayId;
     const CreatureDisplayRow* rec = displayId ? CreatureLooks::FindDisplay(displayId) : nullptr;
 
-    return rec ? rec->portraitTextureName : nullptr;
+    return rec ? CreatureLooks::PortraitOf(*rec) : KeptFileKey();
 }
 
 static BOOL ShouldFadeout(CGObject_C& object) {
@@ -503,7 +503,7 @@ static void ModelLoaded(CGObject_C& object, CM2Model* model) {
     state.m_selectionRadius = model->GetBoundingSphere().r * 0.5f;
 }
 
-static int32_t GetModelFileName(const CGObject_C& object, const char** name) {
+static FileKey GetModelFile(const CGObject_C& object) {
     static char s_modelName[260];
     const CGCorpseData& fields = FieldsOf(object);
 
@@ -511,30 +511,28 @@ static int32_t GetModelFileName(const CGObject_C& object, const char** name) {
         const ChrRacesRec* race = g_table<ChrRacesRec>.Find(fields.Race());
 
         if (!race) {
-            return 0;
+            return {};
         }
 
         SStrPrintf(s_modelName, sizeof(s_modelName), "World\\Generic\\PassiveDoodads\\DeathSkeletons\\%s%sDeathSkeleton.mdx", race->m_clientFileString, s_sexNames[fields.Sex()]);
-        *name = s_modelName;
-        return 1;
+        return s_modelName;
     }
 
     const CreatureDisplayRow* display = CreatureLooks::FindDisplay(fields.m_corpseFieldDisplayId);
 
     if (!display) {
         SysMsgPrintf(SYSMSG_WARNING, SYSMSG_FILTER_MODELS, "INVALIDPLAYERDISPLAYID|%d|%d|%d", fields.m_corpseFieldDisplayId, fields.Race(), fields.Sex());
-        return 0;
+        return {};
     }
 
     const CreatureModelRow* model = ModelRowOf(fields, *display);
 
     if (!model) {
         SysMsgPrintf(SYSMSG_WARNING, SYSMSG_FILTER_MODELS, "INVALIDPLAYERMODELRECORD|%d|%d|%d", display->modelId, fields.Race(), fields.Sex());
-        return 0;
+        return {};
     }
 
-    *name = model->modelName;
-    return *name != nullptr;
+    return model->File();
 }
 
 static void ShouldRender(CGObject_C& object, uint32_t flags, int32_t& render, int32_t& hidden) {
@@ -671,7 +669,7 @@ constinit const ObjectBehaviour Corpses::g_behaviour = {
     .m_postReenable = &PostReenable,
     .m_shouldFadeout = &ShouldFadeout,
     .m_getTrueScale = &GetTrueScale,
-    .m_getModelFileName = &GetModelFileName,
+    .m_getModelFile = &GetModelFile,
     .m_modelLoaded = &ModelLoaded,
     .m_animate = &Animate,
     .m_shouldRender = &ShouldRender,

@@ -29,7 +29,7 @@ constexpr uint32_t CHUNKS_PER_SQUARE_SIDE = MAP_CHUNKS_PER_AREA_AXIS / CoarseGro
 /// A tile that is read. The job has its own hold of it, so the main thread may leave it at any time.
 struct Load {
     uint32_t tile = 0;
-    std::string name;
+    KeptFileKey name;
     std::atomic<bool> dropped = false;
     std::unique_ptr<CoarseGround> ground;
     bool isThere = false;
@@ -81,7 +81,7 @@ void Read(Load& load) {
     const SFileFailingReads failing;
     SFileImpl* file = nullptr;
 
-    if (load.dropped || !SFileOpenFile(load.name.c_str(), &file)) {
+    if (load.dropped || !SFileOpenFile(load.name, &file)) {
         return;
     }
 
@@ -99,9 +99,9 @@ void Read(Load& load) {
 }
 
 void Ask(uint32_t tile) {
-    char name[256];
+    const KeptFileKey name = CMap::TileFile(static_cast<int32_t>(tile % TERRAIN_TILES_PER_SIDE), static_cast<int32_t>(tile / TERRAIN_TILES_PER_SIDE), CMap::TILE_FILE_COARSE_GROUND);
 
-    if (!CMap::TileFileName(static_cast<int32_t>(tile % TERRAIN_TILES_PER_SIDE), static_cast<int32_t>(tile / TERRAIN_TILES_PER_SIDE), CMap::TILE_FILE_COARSE_GROUND, name, sizeof(name))) {
+    if (name.IsEmpty()) {
         s_states[tile] = State::Without;
         return;
     }
@@ -135,14 +135,14 @@ void Take(Load& load) {
 
         // A map may name a file the client does not have: that tile is then as it always was.
         if (load.isThere) {
-            ConsoleWriteA("Coarse ground refused: %s: %s", ERROR_COLOR, load.name.c_str(), load.report.reason);
+            ConsoleWriteA("Coarse ground refused: %s: %s", ERROR_COLOR, load.name.GetText().c_str(), load.report.reason);
         }
 
         return;
     }
 
     if (const uint32_t aside = load.report.unknownChunk ? load.report.unknownChunk : load.report.unreadChunk) {
-        ConsoleWriteA("Coarse ground with a chunk that %s: %s: %s", WARNING_COLOR, load.report.unknownChunk ? "no reader knows" : "is not read yet", load.name.c_str(), TagText(aside).data());
+        ConsoleWriteA("Coarse ground with a chunk that %s: %s: %s", WARNING_COLOR, load.report.unknownChunk ? "no reader knows" : "is not read yet", load.name.GetText().c_str(), TagText(aside).data());
     }
 
     s_states[load.tile] = State::Ready;

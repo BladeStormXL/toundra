@@ -92,8 +92,8 @@ void FreeBytes(void* bytes) {
     SMemFree(bytes, __FILE__, __LINE__, 0);
 }
 
-/// The pictures that are being read or that a sheet waits for, by path.
-std::unordered_map<std::string, std::weak_ptr<CharacterPicture>> s_pictures;
+/// The pictures that are being read or that a sheet waits for.
+std::unordered_map<KeptFileKey, std::weak_ptr<CharacterPicture>> s_pictures;
 
 /// A read that was given up while the thread of the files had it.
 void FreeGivenUp(CAsyncObject* object) {
@@ -314,12 +314,12 @@ struct CharacterSheet::Work {
     std::atomic<bool> givenUp = false;
 };
 
-std::shared_ptr<CharacterPicture> CharacterPicture::Of(const std::string& path) {
-    std::weak_ptr<CharacterPicture>& known = s_pictures[path];
+std::shared_ptr<CharacterPicture> CharacterPicture::Of(FileKey file) {
+    std::weak_ptr<CharacterPicture>& known = s_pictures[file];
     std::shared_ptr<CharacterPicture> picture = known.lock();
 
     if (!picture) {
-        picture = std::make_shared<CharacterPicture>(path);
+        picture = std::make_shared<CharacterPicture>(file, true);
         known = picture;
         picture->Start();
     }
@@ -335,13 +335,12 @@ std::shared_ptr<CharacterPicture> CharacterPicture::Of(HTEXTURECACHE texture) {
         return nullptr;
     }
 
-    // Another path than the file, which is of the pictures that are read here.
-    std::shared_ptr<CharacterPicture> picture = std::make_shared<CharacterPicture>(std::string("*") + TextureCacheGetFileName(texture));
+    std::shared_ptr<CharacterPicture> picture = std::make_shared<CharacterPicture>(TextureCacheGetFile(texture), false);
     picture->m_bytes = { std::move(data), size };
     return picture;
 }
 
-CharacterPicture::CharacterPicture(std::string path) : m_path(std::move(path)) {}
+CharacterPicture::CharacterPicture(FileKey file, bool isKnown) : m_file(file), m_isKnown(isKnown) {}
 
 CharacterPicture::~CharacterPicture() {
     if (this->m_reading) {
@@ -353,7 +352,7 @@ CharacterPicture::~CharacterPicture() {
         }
     }
 
-    const auto known = s_pictures.find(this->m_path);
+    const auto known = this->m_isKnown ? s_pictures.find(this->m_file) : s_pictures.end();
 
     if (known != s_pictures.end() && known->second.expired()) {
         s_pictures.erase(known);
@@ -363,7 +362,7 @@ CharacterPicture::~CharacterPicture() {
 void CharacterPicture::Start() {
     SFileImpl* file = nullptr;
 
-    if (!SFile::OpenEx(nullptr, this->m_path.c_str(), 0, &file) || !file) {
+    if (!SFile::OpenEx(nullptr, this->m_file, 0, &file) || !file) {
         return;
     }
 
@@ -445,7 +444,7 @@ std::string CharacterSheet::Key(uint32_t width, uint32_t height, const std::vect
     std::string key = std::to_string(width) + 'x' + std::to_string(height);
 
     for (const CharacterSheetLayer& layer : layers) {
-        key += '|' + layer.picture->Path();
+        key += '|' + layer.picture->Text();
 
         for (const int32_t number : { static_cast<int32_t>(layer.blend), layer.x, layer.y, layer.width, layer.height }) {
             key += ',' + std::to_string(number);

@@ -19,7 +19,6 @@
 #include "engine/models/M2Shared.h"
 #include "engine/models/data/ModelData.h"
 #include "engine/models/ModelBoneSets.h"
-#include "engine/services/WorldFileNames.h"
 #include "game/data/Tables.h"
 #include "game/data/records/HelmetGeosetVisDataRec.h"
 #include "game/data/records/ItemDisplayInfoRec.h"
@@ -223,10 +222,10 @@ void ShowVariant(CM2Model* model, uint32_t group, int32_t mesh) {
     }
 }
 
-HTEXTURE OpenTexture(const char* path) {
+HTEXTURE OpenTexture(FileKey file) {
     CStatus status;
     const CGxTexFlags flags(GxTex_LinearMipLinear, 1, 1, 0, 0, 0, 1);
-    return TextureCreate(path, flags, &status, 0);
+    return TextureCreate(file, flags, &status, 0);
 }
 
 /// Whether a helmet hides a group of meshes, from the 3.3.5 file: for a helmet the newer one does not have.
@@ -377,7 +376,8 @@ bool ComponentData::SetCreature(const CreatureExtraRow& extra) {
     }
 
     if (CreatureLooks::IsNewer(extra)) {
-        if (CharacterLooks::BakedSkin(extra, this->npcSkinTexture, sizeof(this->npcSkinTexture))) {
+        if (const uint32_t skin = CharacterLooks::BakedSkin(extra)) {
+            this->npcSkin = FileKey(skin);
             this->flags |= DATA_FLAGS::NPC_SKIN;
         }
 
@@ -390,7 +390,7 @@ bool ComponentData::SetCreature(const CreatureExtraRow& extra) {
     }
 
     this->flags |= DATA_FLAGS::NPC_SKIN;
-    SStrPrintf(this->npcSkinTexture, sizeof(this->npcSkinTexture), "%s%s", "Textures\\BakedNpcTextures\\", extra.bakeName);
+    this->npcSkin = FileKey(std::string("Textures\\BakedNpcTextures\\") + extra.bakeName);
     return true;
 }
 
@@ -419,7 +419,7 @@ bool CCharacterComponent::InitNewer() {
     }
 
     if (this->m_data.flags & ComponentData::DATA_FLAGS::NPC_SKIN) {
-        this->m_newer->baked = OpenTexture(this->m_data.npcSkinTexture);
+        this->m_newer->baked = OpenTexture(this->m_data.npcSkin);
 
         if (this->m_newer->baked) {
             model->ReplaceTexture(M2TEX_SKIN, this->m_newer->baked);
@@ -458,7 +458,7 @@ void CCharacterComponent::FollowChoices() {
 
     if (body && body != this->m_data.body) {
         // The choices are taken with the new body. It is read before the present one goes, and is not to be seen until then.
-        newer.nextBody = model->m_scene->CreateModel(body->modelName, 0);
+        newer.nextBody = model->m_scene->CreateModel(body->File(), 0);
 
         if (newer.nextBody) {
             newer.nextBodyRow = body;
@@ -546,8 +546,8 @@ void CCharacterComponent::ChooseNewer() {
     NewerCharacter::Forget(newer.pictures);
 
     for (const CharacterTexture& texture : newer.look.textures) {
-        if (HTEXTURE picture = IsOnePicture(texture) ? OpenTexture(texture.layers[0].file.c_str()) : nullptr) {
-            newer.pictures.push_back({ texture.type, picture, {} });
+        if (HTEXTURE picture = IsOnePicture(texture) ? OpenTexture(FileKey(texture.layers[0].file)) : nullptr) {
+            newer.pictures.push_back({ texture.type, picture, 0 });
         }
     }
 
@@ -561,9 +561,8 @@ void CCharacterComponent::ChooseNewer() {
 
     for (const CharacterExtraModel& part : newer.look.parts.models) {
         NewerCharacter::Piece piece;
-        char path[260];
-        WorldFileNames::Find(part.file, "m2", path, sizeof(path));
-        piece.file = SFile::FileExists(path) ? this->m_data.model2->m_scene->CreateModel(path, CM2Model::INSTANCE_INITIALIZE_ON_DEMAND) : nullptr;
+        const FileKey file(part.file);
+        piece.file = SFile::FileExists(file) ? this->m_data.model2->m_scene->CreateModel(file, CM2Model::INSTANCE_INITIALIZE_ON_DEMAND) : nullptr;
 
         if (!piece.file) {
             continue;
@@ -573,8 +572,8 @@ void CCharacterComponent::ChooseNewer() {
         piece.file->m_runtimeFlags &= ~(M2_FLAGS::M2_DRAW_ENABLED | M2_FLAGS::M2_PARTICLES_ENABLED);
 
         for (const CharacterExtraTexture& texture : part.textures) {
-            if (HTEXTURE picture = OpenTexture(texture.file.c_str())) {
-                piece.pictures.push_back({ texture.type, picture, {} });
+            if (HTEXTURE picture = OpenTexture(FileKey(texture.file))) {
+                piece.pictures.push_back({ texture.type, picture, 0 });
             }
         }
 
@@ -598,8 +597,8 @@ bool CCharacterComponent::FilesLoaded(bool wait) {
             loaded &= isRead;
 
             // A choice has no other look to show.
-            if (isRead && !picture.path.empty() && TextureIsUnreadable(picture.texture)) {
-                ItemLooks::GiveUp(picture.path);
+            if (isRead && picture.file && TextureIsUnreadable(picture.texture)) {
+                ItemLooks::GiveUp(picture.file);
                 this->m_newer->wornLost = true;
             }
         }
@@ -608,11 +607,11 @@ bool CCharacterComponent::FilesLoaded(bool wait) {
     read(this->m_newer->pictures);
     read(this->m_newer->nextCape);
 
-    const auto readModel = [&](CM2Model& model, const std::string& path) {
+    const auto readModel = [&](CM2Model& model, uint32_t file) {
         const bool isRead = model.IsLoaded(wait, 0) != 0;
 
         if (model.m_shared->GetLoadState() == ModelLoadState::Refused) {
-            ItemLooks::GiveUp(path);
+            ItemLooks::GiveUp(file);
             this->m_newer->wornLost = true;
         } else {
             loaded &= isRead;
@@ -621,12 +620,12 @@ bool CCharacterComponent::FilesLoaded(bool wait) {
 
     for (const NewerCharacter::Worn& one : this->m_newer->nextWorn) {
         read(one.pictures);
-        readModel(*one.model, one.source.path);
+        readModel(*one.model, one.source.file);
     }
 
     for (const NewerCharacter::Piece& one : this->m_newer->nextPieces) {
         read(one.pictures);
-        readModel(*one.file, one.path);
+        readModel(*one.file, one.part.file);
     }
 
     // The character is shown without one that cannot be read.
@@ -695,7 +694,7 @@ void CCharacterComponent::AskNewerSheets() {
                 continue;
             }
 
-            const std::shared_ptr<CharacterPicture> picture = CharacterPicture::Of(layer.file);
+            const std::shared_ptr<CharacterPicture> picture = CharacterPicture::Of(FileKey(layer.file));
 
             if (layer.sections == -1) {
                 lay(picture, layer.blend, 0, 0, static_cast<int32_t>(layout->width), static_cast<int32_t>(layout->height));
@@ -903,7 +902,7 @@ void CCharacterComponent::FindLostTexture(uint32_t displayId, COMPONENT_SECTIONS
     WornItem item;
 
     // What the 3.3.5 files lack is not painted. Of a newer look, nothing is worn without the rest.
-    if (this->m_newer && this->FindWorn(displayId, item) && item.look && !SStrCmpI(TextureCacheGetFileName(texture), item.textures[section], STORM_MAX_STR)) {
+    if (this->m_newer && this->FindWorn(displayId, item) && item.look && item.look->sections[section] && TextureCacheGetFile(texture).GetNumber() == item.look->sections[section]) {
         ItemLooks::GiveUp(item.look->sections[section]);
         this->m_newer->wornLost = true;
     }
@@ -948,13 +947,13 @@ bool CCharacterComponent::WearAgain() {
 
 void CCharacterComponent::ChooseWorn() {
     NewerCharacter& newer = *this->m_newer;
-    const auto lose = [&newer](const std::string& path) {
-        ItemLooks::GiveUp(path);
+    const auto lose = [&newer](uint32_t file) {
+        ItemLooks::GiveUp(file);
         newer.wornLost = true;
     };
     const auto open = [&lose](const std::vector<CharacterExtraTexture>& textures, std::vector<NewerCharacter::Picture>& pictures) {
         for (const CharacterExtraTexture& texture : textures) {
-            if (HTEXTURE picture = OpenTexture(texture.file.c_str())) {
+            if (HTEXTURE picture = OpenTexture(FileKey(texture.file))) {
                 pictures.push_back({ texture.type, picture, texture.file });
             } else {
                 lose(texture.file);
@@ -966,17 +965,17 @@ void CCharacterComponent::ChooseWorn() {
         next.slot = slot;
         next.link = link;
         next.source = source;
-        const auto present = std::ranges::find_if(newer.worn, [&](const NewerCharacter::Worn& one) { return one.slot == slot && one.link == link && one.source.path == source.path && one.source.textures == source.textures && one.model->m_attachParent == this->m_data.model2; });
+        const auto present = std::ranges::find_if(newer.worn, [&](const NewerCharacter::Worn& one) { return one.slot == slot && one.link == link && one.source.file == source.file && one.source.textures == source.textures && one.model->m_attachParent == this->m_data.model2; });
 
         if (present != newer.worn.end()) {
             // The one it has goes on, with its particles.
             next.model = present->model;
             next.model->m_refCount++;
         } else {
-            next.model = this->m_data.model2->m_scene->CreateModel(source.path.c_str(), 0);
+            next.model = this->m_data.model2->m_scene->CreateModel(FileKey(source.file), 0);
 
             if (!next.model) {
-                lose(source.path);
+                lose(source.file);
                 return;
             }
 
@@ -1018,8 +1017,7 @@ void CCharacterComponent::ChooseWorn() {
         }
 
         NewerCharacter::Piece piece;
-        piece.path = source.path;
-        piece.file = part.geosets.empty() ? nullptr : this->m_data.model2->m_scene->CreateModel(source.path.c_str(), CM2Model::INSTANCE_INITIALIZE_ON_DEMAND);
+        piece.file = part.geosets.empty() ? nullptr : this->m_data.model2->m_scene->CreateModel(FileKey(source.file), CM2Model::INSTANCE_INITIALIZE_ON_DEMAND);
 
         if (piece.file) {
             piece.file->m_runtimeFlags &= ~(M2_FLAGS::M2_DRAW_ENABLED | M2_FLAGS::M2_PARTICLES_ENABLED);
@@ -1240,7 +1238,7 @@ void CCharacterComponent::JoinParts() {
         ExtraModel& model = models.emplace_back(ExtraModel{ one.file, one.geosets, {} });
 
         for (const CharacterExtraTexture& texture : one.textures) {
-            model.textures.push_back({ texture.type, texture.file });
+            model.textures.push_back({ texture.type, KeptFileKey(FileKey(texture.file)) });
         }
 
         // What it wears, or what comes with a choice: horns, a blindfold.

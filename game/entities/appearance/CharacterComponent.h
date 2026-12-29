@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <memory>
 #include <windows.h>
+#include "engine/blizzard-core/files/FileKey.h"
 #include "game/data/records/CharSectionsRec.h"
 #include "engine/graphics/images/Types.h"
 #include "engine/graphics/device/Types.h"
@@ -87,10 +88,14 @@ struct WornItem {
     uint32_t flags = 0;
     /// The meshes of the body, by ItemDisplayInfoRec::GEOSET_GROUP.
     int32_t groups[3] = {};
-    /// What it paints on each part of the body: the name a 3.3.5 row gives, or the path of a newer file. Empty: nothing.
+    /// What it paints on each part of the body, as the 3.3.5 row names it. Empty: nothing.
     const char* textures[8] = {};
-    /// Null for a 3.3.5 row.
+    /// Null for a 3.3.5 row. What it paints is ItemLook::sections then.
     const ItemLook* look = nullptr;
+
+    bool Paints(int32_t section) const;
+    /** Whether the other one paints the same on a part of the body. Two looks never do. */
+    bool PaintsAs(const WornItem& other, int32_t section) const;
 };
 
 struct CompSectionInfo {
@@ -486,4 +491,4 @@ void CompressBlockSSE(const uint8_t* src, uint32_t stride, uint32_t* out);
 
 bool ComponentVarHandler(CVar* var, const char* oldValue, const char* value, void* arg);
 
-HTEXTURE CreateTexture(const char* fileName, CStatus* status);
+HTEXTURE CreateTexture(FileKey file, CStatus* status);

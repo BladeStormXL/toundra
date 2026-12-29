@@ -494,12 +494,12 @@ void CCharacterSelection::ShowCharacter() {
 
         const CreatureModelRow* playerRec = CharacterChoices::BodyOf(data.subject.guid, data.preferences, GetModelDataRec(info.raceID, info.sexID));
 
-        if (!playerRec || !playerRec->modelName) {
+        if (!playerRec) {
             return;
         }
 
         CCharacterSelection::s_characterList[CCharacterSelection::s_selectionIndex].m_component = CCharacterComponent::AllocComponent();
-        data.model2 = CCharacterSelection::m_modelFrame->GetScene()->CreateModel(playerRec->modelName, 0);
+        data.model2 = CCharacterSelection::m_modelFrame->GetScene()->CreateModel(playerRec->File(), 0);
         data.body = playerRec;
         data.flags |= ComponentData::DATA_FLAGS::HIGH_RESOLUTION;
 
@@ -591,7 +591,7 @@ void CCharacterSelection::ShowCharacter() {
                         display->m_petModel->Release();
                     }
 
-                    CCharacterSelection::s_characterList[CCharacterSelection::s_selectionIndex].m_petModel = CCharacterSelection::m_modelFrame->GetScene()->CreateModel(modelRec->modelName, 0);
+                    CCharacterSelection::s_characterList[CCharacterSelection::s_selectionIndex].m_petModel = CCharacterSelection::m_modelFrame->GetScene()->CreateModel(modelRec->File(), 0);
                 }
             }
         }

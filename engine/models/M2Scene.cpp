@@ -872,12 +872,12 @@ void CM2ModelHeap::Delete(CM2Model* model) {
     ObjectFree(this->m_heapId, model->m_handle);
 }
 
-CM2Model* CM2Scene::CreateModel(const char* fileName, uint32_t flags) {
-    if (!fileName) {
+CM2Model* CM2Scene::CreateModel(FileKey file, uint32_t flags) {
+    if (file.IsEmpty()) {
         return nullptr;
     }
 
-    CM2Shared* shared = this->m_cache->CreateShared(fileName, flags);
+    CM2Shared* shared = this->m_cache->CreateShared(file, flags);
 
     if (!shared) {
         shared = this->m_cache->CreateShared("Spells\\ErrorCube.mdx", 0);
@@ -1440,7 +1440,7 @@ void CM2Scene::MakeElements(uint32_t& additiveCount) {
         const ModelData& data = model->m_shared->Model();
 
         for (const ModelEmitter& emitter : model->m_shared->GetDraws().emitters) {
-            elements += *data.Name(emitter.recursionModel) ? 1 + CParticleEmitter2::MAX_CHILD_EMITTERS : 1;
+            elements += !data.File(emitter.recursionModel).IsEmpty() ? 1 + CParticleEmitter2::MAX_CHILD_EMITTERS : 1;
         }
     }
 

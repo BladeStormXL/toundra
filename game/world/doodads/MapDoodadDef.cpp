@@ -393,8 +393,8 @@ void CMap::LinkStaticEntityMultiple2(CMapStaticEntity* entity) {
     }
 }
 
-void CMapDoodadDef::CreateModel(const char* fileName, CMapDoodadDef* doodadDef, BOOL waitForLoad, BOOL initializeOnDemand) {
-    CM2Model* model = World::s_m2Scene->CreateModel(fileName, initializeOnDemand ? CM2Model::INSTANCE_INITIALIZE_ON_DEMAND : 0);
+void CMapDoodadDef::CreateModel(FileKey file, CMapDoodadDef* doodadDef, BOOL waitForLoad, BOOL initializeOnDemand) {
+    CM2Model* model = World::s_m2Scene->CreateModel(file, initializeOnDemand ? CM2Model::INSTANCE_INITIALIZE_ON_DEMAND : 0);
     doodadDef->model = model;
 
     if (!model) {

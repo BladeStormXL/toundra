@@ -220,7 +220,7 @@ static int32_t CopyStringToBuffer(const char* src, char* dst) {
 
 HTEXTURECACHE CCharacterComponent::LoadItemComponentTexture(const WornItem& item, COMPONENT_SECTIONS section) {
     if (item.look) {
-        return TextureCacheCreateTexture(item.textures[section]);
+        return TextureCacheCreateTexture(FileKey(item.look->sections[section]));
     }
 
     SStrPrintf(s_path, sizeof(s_path), "Item\\TextureComponents\\%s\\%s_%s.blp", s_componentSections[section], item.textures[section], s_fileDecorations[2]);
@@ -1124,10 +1124,10 @@ void CCharacterComponent::PasteOpaqueScale(HTEXTURECACHE texture, MipBits* dstMi
     CCharacterComponent::PasteOpaque(texture, pal, dstMips, dstPos, dstStride >> 1, srcPos, srcSize, srcInfo, 0, 1);
 }
 
-HTEXTURE CreateTexture(const char* fileName, CStatus* status) {
+HTEXTURE CreateTexture(FileKey file, CStatus* status) {
     CGxTexFlags flags(GxTex_LinearMipNearest, 0, 0, 0, 0, 0, 1);
 
-    return TextureCreate(fileName, flags, status, 0);
+    return TextureCreate(file, flags, status, 0);
 }
 
 void CComponentRequest::AddLayer(uint8_t section, HTEXTURECACHE texture) {
@@ -1887,7 +1887,7 @@ CM2Model* CCharacterComponent::MakeAmmoModel(CM2Model* model, const ItemDisplayI
 }
 
 CM2Model* CCharacterComponent::CreateHeldModel(CM2Scene& scene, const ItemModel& item) {
-    CM2Model* const model = scene.CreateModel(item.path.c_str(), 0);
+    CM2Model* const model = scene.CreateModel(FileKey(item.file), 0);
 
     if (!model) {
         return nullptr;
@@ -1896,7 +1896,7 @@ CM2Model* CCharacterComponent::CreateHeldModel(CM2Scene& scene, const ItemModel&
     for (const CharacterExtraTexture& one : item.textures) {
         CStatus status;
 
-        if (HTEXTURE texture = TextureCreate(one.file.c_str(), CGxTexFlags(GxTex_LinearMipLinear, 1, 1, 0, 0, 0, 1), &status, 0)) {
+        if (HTEXTURE texture = TextureCreate(FileKey(one.file), CGxTexFlags(GxTex_LinearMipLinear, 1, 1, 0, 0, 0, 1), &status, 0)) {
             model->ReplaceTexture(one.type, texture);
             TextureClose(texture);
         }
@@ -1920,9 +1920,7 @@ CM2Model* CCharacterComponent::CreateHeldModel(CM2Scene& scene, uint32_t display
     }
 
     model->Release();
-    // The look goes, and its path with it.
-    const std::string path = newer->path;
-    ItemLooks::GiveUp(path);
+    ItemLooks::GiveUp(newer->file);
     return nullptr;
 }
 
@@ -3284,6 +3282,14 @@ bool CCharacterComponent::ItemsLoaded(BOOL wait) {
     return loaded;
 }
 
+bool WornItem::Paints(int32_t section) const {
+    return this->look ? this->look->sections[section] != 0 : *this->textures[section] != '\0';
+}
+
+bool WornItem::PaintsAs(const WornItem& other, int32_t section) const {
+    return this->look == other.look && (this->look || this->textures[section] == other.textures[section]);
+}
+
 bool CCharacterComponent::FindWorn(uint32_t displayId, WornItem& item) const {
     const CharacterPreferences& who = this->m_data.preferences;
     item = {};
@@ -3302,7 +3308,6 @@ bool CCharacterComponent::FindWorn(uint32_t displayId, WornItem& item) const {
         item.flags = look->row->flags;
         item.look = look;
         std::copy_n(look->row->groups, std::size(item.groups), item.groups);
-        std::ranges::transform(look->sections, item.textures, [](const std::string& path) { return path.c_str(); });
         return true;
     }
 
@@ -3573,7 +3578,7 @@ int32_t CCharacterComponent::UpdateItemDisplay(COMPONENT_SECTIONS section, const
 
     CharacterSection& sectionData = this->m_section[section];
 
-    if (item->look && !*item->textures[section]) {
+    if (item->look && !item->Paints(section)) {
         this->FreeSectionTexture(section, priority);
         return 0;
     }
@@ -3581,7 +3586,7 @@ int32_t CCharacterComponent::UpdateItemDisplay(COMPONENT_SECTIONS section, const
     if (sectionData.m_layerItemDisplayId[priority]) {
         WornItem present;
 
-        if (this->FindWorn(sectionData.m_layerItemDisplayId[priority], present) && present.textures[section] == item->textures[section]) {
+        if (this->FindWorn(sectionData.m_layerItemDisplayId[priority], present) && present.PaintsAs(*item, section)) {
             return 0;
         }
     }
@@ -5275,14 +5280,13 @@ void CCharacterComponent::ThreadDestroy() {
 bool CCharacterComponent::SkinNpc(const char* debug) {
     this->m_data.flags &= ~ComponentData::DATA_FLAGS::NPC_SKIN;
 
-    if (!this->m_data.npcSkinTexture[0]) {
+    if (this->m_data.npcSkin.IsEmpty()) {
         return false;
     }
 
     CStatus status;
-    strcpy(s_pathEnd, this->m_data.npcSkinTexture);
     CGxTexFlags flags(GxTex_LinearMipNearest, 0, 0, 0, 0, 0, 1);
-    HTEXTURE texture = TextureCreate(s_path, flags, &status, 0);
+    HTEXTURE texture = TextureCreate(this->m_data.npcSkin, flags, &status, 0);
 
     if (!texture) {
         return false;
@@ -5304,14 +5308,13 @@ void CCharacterComponent::ReplaceMonsterSkin(CM2Model* model, const CreatureDisp
     }
 
     CStatus status;
-    char path[260];
     CGxTexFlags flags(GxTex_LinearMipLinear, 1, 1, 0, 0, 0, 1);
 
     // A model has three textures a look can replace. A look of the newer file may name a fourth, which no texture of
     // a model stands for here: it is not asked for.
     for (uint32_t i = 0; i < 3; i++) {
-        if (CreatureLooks::TexturePath(*displayRec, *modelRec, i, path, sizeof(path))) {
-            HTEXTURE texture = TextureCreate(path, flags, &status, 0);
+        if (const KeptFileKey file = CreatureLooks::TextureOf(*displayRec, *modelRec, i); !file.IsEmpty()) {
+            HTEXTURE texture = TextureCreate(file, flags, &status, 0);
 
             if (texture) {
                 model->ReplaceTexture(i + M2TEX_MONSTER_1, texture);
@@ -5415,7 +5418,7 @@ bool CCharacterComponent::Init(ComponentData* data, const char* debug) {
         this->m_data.model2->Release();
     }
 
-    memcpy(&this->m_data, data, sizeof(this->m_data));
+    this->m_data = *data;
     memset(this->m_baseVariation, 0, sizeof(this->m_baseVariation));
     memset(this->m_section, 0, sizeof(this->m_section));
     this->m_handItemDisplayID[0] = 0;
@@ -5530,7 +5533,7 @@ void CCharacterComponent::PaintItem(ITEM_SLOT itemSlot, const WornItem& item) {
     }
 
     for (int32_t section = 0; section < 8; section++) {
-        if (*item.textures[section] && s_itemPriority[itemSlot][section] != -1) {
+        if (item.Paints(section) && s_itemPriority[itemSlot][section] != -1) {
             (this->*CCharacterComponent::m_itemFunc[section])(itemSlot, &item, true);
         }
     }

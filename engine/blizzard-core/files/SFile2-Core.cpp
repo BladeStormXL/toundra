@@ -16,6 +16,7 @@
 #include "engine/blizzard-core/debug/Debug.h"
 #include "engine/blizzard-core/streaming/Streaming.h"
 #include "engine/blizzard-core/debug/ErrorStack.h"
+#include "engine/blizzard-core/files/ArchiveNames.h"
 #include "engine/blizzard-core/files/File.h"
 #include "engine/blizzard-core/files/StorageFiles.h"
 #include "engine/blizzard-core/debug/Log.h"
@@ -57,11 +58,6 @@ static bool ResolveNameWork(const char* name, char* other) {
 
     s_nameResolving--;
     return changed;
-}
-
-// The name to look for in place of `name`. One test when there is no resolver.
-static inline const char* ResolveName(const char* name, char* other) {
-    return s_nameResolver.load(std::memory_order_relaxed) && ResolveNameWork(name, other) ? other : name;
 }
 
 void SFile::SetNameResolver(SFile::NAME_RESOLVER resolver) {
@@ -130,6 +126,105 @@ static bool AskProviderWork(const char* asked, const char* name, ProvidedFile* f
 // `name`. One test when there is no provider.
 static inline bool AskProvider(const char* asked, const char* name, ProvidedFile* file) {
     return s_fileProvider.load(std::memory_order_relaxed) && AskProviderWork(asked, name, file);
+}
+
+namespace {
+
+/** A file that is asked for, once the resolver has had its word: what to look for. */
+class WantedFile {
+    public:
+    /** The resolver has nothing to say of a file asked of one archive. */
+    explicit WantedFile(FileKey asked, bool isResolved = true) {
+        this->Set(asked, this->m_askedDigits);
+        this->m_asked = this->m_text;
+
+        if (isResolved && s_nameResolver.load(std::memory_order_relaxed) && *this->m_asked && ResolveNameWork(this->m_asked, this->m_other)) {
+            this->Set(this->m_other, this->m_digits);
+        }
+    }
+
+    WantedFile(const WantedFile&) = delete;
+    WantedFile& operator=(const WantedFile&) = delete;
+
+    /// Null for a file to look for by its number.
+    const char* GetName() const { return this->m_name; }
+    /// The name, else the digits of the number.
+    const char* GetText() const { return this->m_text; }
+
+    bool IsProvided(ProvidedFile* file) const { return *this->m_asked && AskProvider(this->m_asked, this->m_text, file); }
+
+    /// Where it is, but for one that is provided.
+    bool Find(char* path, uint32_t size, uint32_t flags, SFILE_TYPE* type, System_SFile::ARCHIVEREC** archive, StorageFiles::Place* place) const {
+        if (this->m_name) {
+            return System_SFile2::FindNamedFile(this->m_name, path, size, flags, type, archive, place);
+        }
+
+        return this->m_number && FindStored(FileKey(this->m_number), path, size, type, place);
+    }
+
+    static bool FindStored(FileKey file, char* path, uint32_t size, SFILE_TYPE* type, StorageFiles::Place* place) {
+        StorageFiles::Place stored;
+
+        if (!StorageFiles::Find(file, stored)) {
+            return false;
+        }
+
+        const bool isLoose = !stored.loosePath.empty();
+        Blizzard::String::Copy(path, isLoose ? stored.loosePath.c_str() : FileText(file).Get(), size);
+        *type = isLoose ? SFILE_PLAIN : SFILE_STORAGE;
+
+        if (place) {
+            *place = std::move(stored);
+        }
+
+        return true;
+    }
+
+    private:
+    using Digits = char[11];
+
+    const char* m_name;
+    uint32_t m_number;
+    const char* m_text;
+    const char* m_asked;
+    Digits m_askedDigits;
+    Digits m_digits;
+    char m_other[SFile::NAME_RESOLVER_SIZE];
+
+    void Set(FileKey file, Digits& digits) {
+        this->m_name = file.GetName();
+        this->m_number = file.GetNumber();
+
+        if (this->m_number && !StorageFiles::IsOpen()) {
+            this->m_name = ArchiveNames::Find(this->m_number);
+        }
+
+        if (!this->m_name) {
+            strcpy(digits, FileText(file).Get());
+        }
+
+        this->m_text = this->m_name ? this->m_name : digits;
+    }
+};
+
+} // namespace
+
+FileIdentity SFile::Identify(FileKey file) {
+    if (!StorageFiles::IsOpen()) {
+        const char* const name = file.IsNumber() ? ArchiveNames::Find(file.GetNumber()) : file.GetName();
+        return { name, name ? 0 : file.GetNumber() };
+    }
+
+    if (!file.GetName()) {
+        return { nullptr, file.GetNumber() };
+    }
+
+    const WantedFile wanted(file);
+    char path[260];
+    SFILE_TYPE type;
+    StorageFiles::Place place;
+    const bool isKnown = !wanted.IsProvided(nullptr) && wanted.Find(path, sizeof(path), 0, &type, nullptr, &place);
+    return { file.GetName(), isKnown ? place.number : 0 };
 }
 
 void SFile::SetFileProvider(SFile::FILE_PROVIDER provider) {
@@ -258,16 +353,17 @@ int32_t STORMAPI SFile::EnableDirectAccess(uint32_t access) {
     return 1;
 }
 
-bool STORMAPI SFile::FileGetIsLocalAmount(const char* name, int64_t& local, int64_t& total) {
+bool STORMAPI SFile::FileGetIsLocalAmount(FileKey file, int64_t& local, int64_t& total) {
     Casc::CatalogueEntry stored;
 
-    if (StorageFiles::FindStored(name, stored)) {
+    if (StorageFiles::FindStored(file, stored)) {
         local += stored.size;
         total += stored.size;
         return true;
     }
 
-    return Blizzard::Mopaq::SFileGetIsLocalAmount(name, local, total);
+    const char* const name = SFile::Identify(file).name;
+    return name && Blizzard::Mopaq::SFileGetIsLocalAmount(name, local, total);
 }
 
 int32_t STORMAPI SFile::GetActualFileName(SFileImpl* file, char* buffer, uint32_t size) {
@@ -648,17 +744,16 @@ int32_t STORMAPI SFileCloseArchive(SArchive* archive) {
     return Blizzard::Mopaq::SFileCloseArchive(reinterpret_cast<System_SFile::ARCHIVEREC*>(archive));
 }
 
-int32_t STORMAPI SFile::FileExistsInArchives(const char* name) {
-    char other[SFile::NAME_RESOLVER_SIZE];
-    const char* asked = name;
-    name = ResolveName(name, other);
+int32_t STORMAPI SFile::FileExistsInArchives(FileKey file) {
+    const WantedFile wanted(file);
 
-    if (AskProvider(asked, name, nullptr)) {
+    if (wanted.IsProvided(nullptr)) {
         return 1;
     }
 
     StorageFiles::Place place;
-    int32_t result = Blizzard::Mopaq::SFileFileExists(nullptr, name, 0, nullptr) || StorageFiles::Find(name, place);
+    const char* const name = wanted.GetName();
+    int32_t result = (name && Blizzard::Mopaq::SFileFileExists(nullptr, name, 0, nullptr)) || StorageFiles::Find(wanted.GetText(), place);
 
     if (result) {
         SErrSetLastError(STORM_ERROR_FILE_NOT_FOUND);
@@ -708,6 +803,7 @@ SFileImpl::SFileImpl(SFILE_TYPE type) {
     this->m_stream = nullptr;
     this->m_archive = nullptr;
     this->m_name = nullptr;
+    this->m_number = 0;
     this->m_data = nullptr;
     this->m_file = nullptr;
     this->unused_0024 = 0;
@@ -999,7 +1095,7 @@ void System_SFile2::BuildFileSystemHash() {
     Blizzard::Log::Flush(0);
 }
 
-bool System_SFile2::FindFile(const char* name, char* path, uint32_t size, uint32_t flags, SFILE_TYPE* type, System_SFile::ARCHIVEREC** archive, StorageFiles::Place* place) {
+bool System_SFile2::FindNamedFile(const char* name, char* path, uint32_t size, uint32_t flags, SFILE_TYPE* type, System_SFile::ARCHIVEREC** archive, StorageFiles::Place* place) {
     if (System_SFile::ArchivesOnly() && !IsArchiveName(name)) {
         return false;
     }
@@ -1080,53 +1176,33 @@ bool System_SFile2::FindFile(const char* name, char* path, uint32_t size, uint32
         return true;
     }
 
-    StorageFiles::Place stored;
-
-    if (StorageFiles::Find(name, stored)) {
-        const bool isLoose = !stored.loosePath.empty();
-        Blizzard::String::Copy(path, isLoose ? stored.loosePath.c_str() : name, size);
-        *type = isLoose ? SFILE_PLAIN : SFILE_STORAGE;
-
-        if (place) {
-            *place = std::move(stored);
-        }
-
-        return true;
-    }
-
-    return false;
+    return WantedFile::FindStored(name, path, size, type, place);
 }
 
-int32_t STORMAPI SFile::FileExistsEx(const char* name, uint32_t flags) {
-    char other[SFile::NAME_RESOLVER_SIZE];
-    const char* asked = name;
-    name = ResolveName(name, other);
+int32_t STORMAPI SFile::FileExistsEx(FileKey file, uint32_t flags) {
+    const WantedFile wanted(file);
     char path[260];
     SFILE_TYPE type;
 
-    return AskProvider(asked, name, nullptr) || System_SFile2::FindFile(name, path, sizeof(path), flags, &type, nullptr, nullptr);
+    return wanted.IsProvided(nullptr) || wanted.Find(path, sizeof(path), flags, &type, nullptr, nullptr);
 }
 
 bool SFile::WasUnreadable() {
     return s_wasUnreadable;
 }
 
-int32_t STORMAPI SFile::OpenEx(SArchive* archive, const char* name, uint32_t flags, SFileImpl** result) {
-    char other[SFile::NAME_RESOLVER_SIZE];
+int32_t STORMAPI SFile::OpenEx(SArchive* archive, FileKey file, uint32_t flags, SFileImpl** result) {
+    const WantedFile wanted(file, !archive);
+    const char* const name = wanted.GetText();
+    ProvidedFile provided;
 
-    if (!archive) {
-        const char* asked = name;
-        name = ResolveName(name, other);
-        ProvidedFile provided;
-
-        if (AskProvider(asked, name, &provided)) {
-            *result = new (0u, __FILE__, __LINE__) SFileImpl(SFILE_MEMORY);
-            (*result)->m_name = Blizzard::String::Duplicate(name);
-            (*result)->m_data = provided.m_data;
-            (*result)->m_size = provided.m_size;
-            (*result)->m_position = 0;
-            return 1;
-        }
+    if (!archive && wanted.IsProvided(&provided)) {
+        *result = new (0u, __FILE__, __LINE__) SFileImpl(SFILE_MEMORY);
+        (*result)->m_name = Blizzard::String::Duplicate(name);
+        (*result)->m_data = provided.m_data;
+        (*result)->m_size = provided.m_size;
+        (*result)->m_position = 0;
+        return 1;
     }
 
     Blizzard::File::SetLastErrorStack(nullptr);
@@ -1159,7 +1235,7 @@ int32_t STORMAPI SFile::OpenEx(SArchive* archive, const char* name, uint32_t fla
     StorageFiles::Place place;
 
     if (!archive) {
-        if (!System_SFile2::FindFile(name, path, sizeof(path), flags, &type, &handle, &place)) {
+        if (!wanted.Find(path, sizeof(path), flags, &type, &handle, &place)) {
             SErrSetLastError(STORM_ERROR_FILE_NOT_FOUND);
             return 0;
         }
@@ -1175,6 +1251,7 @@ int32_t STORMAPI SFile::OpenEx(SArchive* archive, const char* name, uint32_t fla
 
     int32_t opened = 0;
     *result = new (0u, __FILE__, __LINE__) SFileImpl(type);
+    (*result)->m_number = place.number;
 
     switch (type) {
         case SFILE_PLAIN: {
@@ -1256,19 +1333,13 @@ fail:
     return 0;
 }
 
-int32_t STORMAPI SFile::FileExists(const char* name) {
-    char other[SFile::NAME_RESOLVER_SIZE];
-    const char* asked = name;
-    name = ResolveName(name, other);
-    char path[260];
-    SFILE_TYPE type;
-
-    return AskProvider(asked, name, nullptr) || System_SFile2::FindFile(name, path, sizeof(path), 0, &type, nullptr, nullptr);
+int32_t STORMAPI SFile::FileExists(FileKey file) {
+    return SFile::FileExistsEx(file, 0);
 }
 
-int32_t STORMAPI SFile::ReadFile(SArchive* archive, const char* name, void** data, uint32_t* size, uint32_t extra, uint32_t flags, SOVERLAPPED* overlapped) {
+int32_t STORMAPI SFile::ReadFile(SArchive* archive, FileKey asked, void** data, uint32_t* size, uint32_t extra, uint32_t flags, SOVERLAPPED* overlapped) {
     SFileImpl* file;
-    int32_t result = SFile::OpenEx(archive, name, flags, &file);
+    int32_t result = SFile::OpenEx(archive, asked, flags, &file);
 
     if (!result) {
         return result;
@@ -1528,7 +1599,7 @@ bool SFile::ListFolder(const char* folder, void (*callback)(const char* name, bo
         char path[260];
         SFILE_TYPE type;
         std::string name = names.m_prefix + it->second.m_name;
-        bool there = it->second.m_isFolder ? IsArchiveName(name.c_str()) : System_SFile2::FindFile(name.c_str(), path, sizeof(path), 0, &type, nullptr, nullptr);
+        bool there = it->second.m_isFolder ? IsArchiveName(name.c_str()) : System_SFile2::FindNamedFile(name.c_str(), path, sizeof(path), 0, &type, nullptr, nullptr);
         it = there ? std::next(it) : names.m_entries.erase(it);
     }
 
@@ -1541,24 +1612,27 @@ bool SFile::ListFolder(const char* folder, void (*callback)(const char* name, bo
     return true;
 }
 
-int32_t STORMAPI SFile::LoadFile(const char* filename, void** buffer, uint32_t* bytes, uint32_t extraBytes, SOVERLAPPED* overlapped) {
-    return SFile::ReadFile(nullptr, filename, buffer, bytes, extraBytes, 0, overlapped);
+int32_t STORMAPI SFile::LoadFile(FileKey file, void** buffer, uint32_t* bytes, uint32_t extraBytes, SOVERLAPPED* overlapped) {
+    return SFile::ReadFile(nullptr, file, buffer, bytes, extraBytes, 0, overlapped);
 }
 
-int32_t STORMAPI SFileOpenFile(const char* name, SFileImpl** result) {
-    return SFile::OpenEx(nullptr, name, 0, result);
+int32_t STORMAPI SFileOpenFile(FileKey file, SFileImpl** result) {
+    return SFile::OpenEx(nullptr, file, 0, result);
 }
 
-int32_t STORMAPI SFile::FileIsLocal(const char* name, int32_t flags) {
-    return Blizzard::Mopaq::SFileFileIsLocal(name, flags);
+int32_t STORMAPI SFile::FileIsLocal(FileKey file, int32_t flags) {
+    const char* const name = SFile::Identify(file).name;
+    return name ? Blizzard::Mopaq::SFileFileIsLocal(name, flags) : static_cast<int32_t>(SFILE_LOCAL_YES);
 }
 
 int32_t STORMAPI SFile::FileIsLocal(SFileImpl* file, int32_t flags) {
     return Blizzard::Mopaq::SFileFileIsLocal(file->m_file, flags);
 }
 
-int32_t STORMAPI SFile::MakeFileLocal(const char* name, int32_t priority, bool wait) {
-    return Blizzard::Mopaq::SFileMakeFileLocal(name, priority, wait);
+int32_t STORMAPI SFile::MakeFileLocal(FileKey file, int32_t priority, bool wait) {
+    // A file by its number alone is in no archive that is streamed.
+    const char* const name = SFile::Identify(file).name;
+    return name && Blizzard::Mopaq::SFileMakeFileLocal(name, priority, wait);
 }
 
 int32_t STORMAPI SFile::MakeFileLocal(SFileImpl* file, int32_t priority, bool wait) {

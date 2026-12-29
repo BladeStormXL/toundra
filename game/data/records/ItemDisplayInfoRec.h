@@ -31,7 +31,7 @@ class ItemDisplayInfoRec {
     int32_t m_spellVisualID;
     int32_t m_groupSoundIndex;
     int32_t m_helmetGeosetVisID [2];
-    const char* m_texture [8]; // max 126 bytes as Item\TextureComponents\<section>\<name>_U.blp (TextureCacheCreateTexture asserts): name max 79 in the Torso sections, 81 in Arm and Leg, 85 in Hand and Foot
+    const char* m_texture [8]; // as Item\TextureComponents\<section>\<name>_U.blp in a 260-byte path
     int32_t m_itemVisual;
     int32_t m_particleColorID;
 

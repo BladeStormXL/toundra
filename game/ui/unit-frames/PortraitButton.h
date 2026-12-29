@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include "engine/blizzard-core/files/FileKey.h"
 #include "engine/storm/stpl.h"
 #include "game/entities/objects/Object_C.h"
 #include "engine/math/CImVector.h"
@@ -54,7 +55,13 @@ void __fastcall UpdateAllPortraits();
 void PortraitInitialize();
 void PortraitShutdown();
 void UpdatePendingPortraits();
-void SetPortraitTexture(CSimpleTexture* texture, const char* fileName);
+/**
+ * Shows a picture of 64 pixels a side, cut round.
+ *
+ * @param file    without its extension when it is a name
+ * @return        false: there is no such picture
+ */
+bool SetPortraitTexture(CSimpleTexture* texture, FileKey file);
 void SetPortraitTexture(CSimpleTexture* texture, uint32_t race, uint32_t sex, WOWGUID guid);
 void SetPortraitTexture(CSimpleTexture* texture, uint32_t displayId, CGPartyPetState* petState);
 void RenderPortraitTexture(CSimpleTexture* texture, Unit unit);

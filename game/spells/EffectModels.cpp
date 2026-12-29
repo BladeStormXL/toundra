@@ -24,7 +24,7 @@ CM2Model* OfCreature(uint32_t displayId, float* size) {
         return nullptr;
     }
 
-    CM2Model* const model = World::s_m2Scene->CreateModel(look.model->modelName, 0);
+    CM2Model* const model = World::s_m2Scene->CreateModel(look.model->File(), 0);
 
     if (model) {
         CCharacterComponent::ApplyMonsterGeosets(model, look.display);

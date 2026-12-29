@@ -10,7 +10,6 @@
 #include "engine/math/crandom.h"
 #include <deque>
 #include <string>
-#include "engine/services/WorldFileNames.h"
 #include "game/data/Tables.h"
 #include "game/data/db2/SpellVisualRows.h"
 #include "game/data/records/SoundEntriesAdvancedRec.h"
@@ -30,13 +29,6 @@ static TSGrowableArray<WorldStateZoneSoundOverride*> s_worldStateZoneSoundOverri
 static TSHashTable<ZONESOUNDOVERRIDELOOKUP, HASHKEY_STRI> s_zoneSoundOverrides;
 
 SOUNDKITDEF::~SOUNDKITDEF() {
-    for (int32_t i = 0; i < 10; i++) {
-        if (this->m_files[i]) {
-            free(this->m_files[i]);
-            this->m_files[i] = nullptr;
-        }
-    }
-
     STORM_ASSERT(this->m_pInitialSoundGroup == 0);
     STORM_ASSERT(this->m_pSoundGroup == 0);
 }
@@ -52,10 +44,6 @@ SOUNDKITDEF::SOUNDKITDEF() {
     this->m_advancedId = 0;
 
     for (int32_t i = 0; i < 10; i++) {
-        this->m_files[i] = nullptr;
-    }
-
-    for (int32_t i = 0; i < 10; i++) {
         this->m_weights[i] = 0;
     }
 
@@ -64,13 +52,13 @@ SOUNDKITDEF::SOUNDKITDEF() {
     this->m_downloadPending = 0;
 }
 
-const char* SOUNDKITDEF::SelectFile(SE2_FILE_SELECT_MODE mode, int32_t* index, int32_t fileIndex, int32_t priority) {
+FileKey SOUNDKITDEF::SelectFile(SE2_FILE_SELECT_MODE mode, int32_t* index, int32_t fileIndex, int32_t priority) {
     if (static_cast<uint32_t>(mode) > SE2_FILE_SELECT_WEIGHTED_CYCLE) {
-        return nullptr;
+        return {};
     }
 
     if (this->m_numFiles <= 0) {
-        return nullptr;
+        return {};
     }
 
     if (this->m_downloadPending) {
@@ -115,7 +103,7 @@ const char* SOUNDKITDEF::SelectFile(SE2_FILE_SELECT_MODE mode, int32_t* index, i
         if (pass == 2) {
             this->m_lastIndex = -1;
         } else if (pass >= 3) {
-            return nullptr;
+            return {};
         }
 
         for (int32_t i = 0; i < this->m_numFiles; i++) {
@@ -498,11 +486,7 @@ static void AddNewerSoundKits() {
             continue;
         }
 
-        char path[MAX_PATH];
-        WorldFileNames::Find(entry.file, "ogg", path, sizeof(path));
-        const size_t length = strlen(path) + 1;
-        def->m_files[def->m_numFiles] = static_cast<char*>(calloc(1, length));
-        memcpy(def->m_files[def->m_numFiles], path, length);
+        def->m_files[def->m_numFiles] = FileKey(entry.file);
         def->m_frequencies[def->m_numFiles] = static_cast<int32_t>(entry.frequency);
         def->m_numFiles++;
     }
@@ -551,25 +535,13 @@ void SI2::InitSoundKitLookup() {
                 break;
             }
 
-            size_t length = strlen(file) + 1;
+            std::string path = rec.m_DirectoryBase;
 
-            if (*rec.m_DirectoryBase) {
-                length += strlen(rec.m_DirectoryBase) + 1;
+            if (!path.empty() && path.back() != '\\') {
+                path += '\\';
             }
 
-            def->m_files[j] = static_cast<char*>(calloc(1, length));
-
-            if (*rec.m_DirectoryBase) {
-                bool slash = rec.m_DirectoryBase[strlen(rec.m_DirectoryBase) - 1] == '\\';
-                sprintf(def->m_files[j], "%s", rec.m_DirectoryBase);
-
-                if (!slash) {
-                    strcat(def->m_files[j], "\\");
-                }
-            }
-
-            strcat(def->m_files[j], rec.m_file[j]);
-
+            def->m_files[j] = FileKey(path + file);
             def->m_numFiles++;
             def->m_frequencies[j] = rec.m_Freq[j];
         }

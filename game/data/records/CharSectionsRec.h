@@ -37,7 +37,7 @@ class CharSectionsRec {
     int32_t m_raceID;
     int32_t m_sexID;
     COMPONENT_VARIATIONS m_baseSection;
-    const char* m_textureName [TEXTURE_INDEX::COUNT]; // max 126 bytes: TextureCacheCreateTexture asserts on a longer name (128-byte buffer)
+    const char* m_textureName [TEXTURE_INDEX::COUNT];
     SECTION_FLAGS m_flags;
     int32_t m_variationIndex;
     int32_t m_colorIndex;

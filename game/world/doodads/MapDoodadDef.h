@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <windows.h>
+#include "engine/blizzard-core/files/FileKey.h"
 #include "engine/math/C44Matrix.h"
 #include "engine/math/geometry/CAaBox.h"
 #include "engine/storm/stpl.h"
@@ -17,7 +18,7 @@ class CMapObjDef;
 class CMapDoodadDef : public CMapStaticEntity, public TSHashObject<CMapDoodadDef, HASHKEY_DWORD> {
     public:
     ~CMapDoodadDef() override;
-    static void CreateModel(const char* fileName, CMapDoodadDef* doodadDef, BOOL waitForLoad, BOOL initializeOnDemand);
+    static void CreateModel(FileKey file, CMapDoodadDef* doodadDef, BOOL waitForLoad, BOOL initializeOnDemand);
     static void ExtendBounds(CMapDoodadDef* doodadDef, CMapBaseObj* parent);
     static void Purge(CMapDoodadDef* doodadDef);
 

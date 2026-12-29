@@ -182,9 +182,9 @@ static void MinimapSetMapObjName(CMapEntity* entity) {
     World::QueryMapObjFileName(entity, &wmoName);
 
     if (wmoName) {
+        // The pictures of a building are found by its name: one that is known by its number alone has none.
         static const char kWorld[] = "World\\";
-        STORM_ASSERT(SStrCmpI(wmoName, kWorld, STORM_MAX_STR));
-        wmoName += SStrLen(kWorld);
+        wmoName += SStrCmpI(wmoName, kWorld, SStrLen(kWorld)) ? 0 : SStrLen(kWorld);
         SStrCopy(s_mapObjName, wmoName, sizeof(s_mapObjName));
     } else {
         SStrCopy(s_mapObjName, "Dont Crash!", sizeof(s_mapObjName));

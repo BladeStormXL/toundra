@@ -19,7 +19,6 @@
 #include "game/world/map/CMap.h"
 #include "game/world/buildings/CMapObj.h"
 #include "game/world/buildings/MapObjGroup.h"
-#include "engine/services/WorldFileNames.h"
 #include "game/world/liquid/KnownLiquidType.h"
 #include "engine/console/IConsole.h"
 
@@ -137,18 +136,16 @@ static void LogLampsLeftOut(const char* fileName, const Holder& holder) {
 }
 
 /**
- * The name of a texture of a material: the text its root has for it, or the name of its number. A texture named by
- * number that the archives do not have is no texture.
+ * The file of a texture of a material: the text its root has for it, or its number. A number that is not there is no texture.
  *
- * @return    an empty text for none
+ * @return    empty for none
  */
-static const char* TextureName(const BuildingRoot& root, const FileRef& file, char* buffer, size_t bufferSize) {
+static FileKey TextureFile(const BuildingRoot& root, const FileRef& file) {
     if (!file.id) {
         return root.Name(file.name);
     }
 
-    WorldFileNames::Find(file.id, "blp", buffer, bufferSize);
-    return SFile::FileExists(buffer) ? buffer : "";
+    return SFile::FileExists(FileKey(file.id)) ? FileKey(file.id) : FileKey();
 }
 
 void BuildingGroupFileName(const char* rootName, uint32_t group, uint32_t level, char* out, size_t outSize) {
@@ -213,12 +210,10 @@ void CMapObj::CreateMaterial(uint16_t materialId) {
         return;
     }
 
-    char name1[260];
-    char name2[260];
-    const char* texture1 = TextureName(*this->root, material.textureFiles[BuildingMaterial::MAPID_DIFFUSE], name1, sizeof(name1));
-    const char* texture2 = TextureName(*this->root, material.textureFiles[BuildingMaterial::MAPID_ENV], name2, sizeof(name2));
+    FileKey texture1 = TextureFile(*this->root, material.textureFiles[BuildingMaterial::MAPID_DIFFUSE]);
+    FileKey texture2 = TextureFile(*this->root, material.textureFiles[BuildingMaterial::MAPID_ENV]);
 
-    if (!*texture1) {
+    if (texture1.IsEmpty()) {
         texture1 = "createcrappygreentexture.blp";
 
         // Its first texture is not a layer but what it reflects, and it may reflect nothing: the green one shows only where the
@@ -229,26 +224,27 @@ void CMapObj::CreateMaterial(uint16_t materialId) {
     }
 
     if (!CShaderEffect::s_enableShaders) {
-        texture2 = "";
+        texture2 = FileKey();
     }
+
+    bool hasTexture2 = false;
 
     switch (material.shader) {
         case CMapObj::SHADER_TYPE::ENVIRONMENT:
         case CMapObj::SHADER_TYPE::ENVIRONMENT_METAL:
         case CMapObj::SHADER_TYPE::COMPOSITE:
-            if (*texture2) {
-                break;
+            hasTexture2 = !texture2.IsEmpty();
+
+            if (!hasTexture2) {
+                material.shader = CMapObj::SHADER_TYPE::OPAQUE_EFFECT;
             }
 
-            material.shader = CMapObj::SHADER_TYPE::OPAQUE_EFFECT;
-            texture2 = nullptr;
             break;
 
         case CMapObj::SHADER_TYPE::DIFFUSE:
         case CMapObj::SHADER_TYPE::SPECULAR:
         case CMapObj::SHADER_TYPE::METAL:
         case CMapObj::SHADER_TYPE::OPAQUE_EFFECT:
-            texture2 = nullptr;
             break;
 
         default:
@@ -258,11 +254,7 @@ void CMapObj::CreateMaterial(uint16_t materialId) {
 
     material.textures[BuildingMaterial::MAPID_DIFFUSE] = CMap::LoadTexture(texture1);
 
-    if (texture2) {
-        material.textures[BuildingMaterial::MAPID_ENV] = CMap::LoadTexture(texture2);
-    } else {
-        material.textures[BuildingMaterial::MAPID_ENV] = nullptr;
-    }
+    material.textures[BuildingMaterial::MAPID_ENV] = hasTexture2 ? CMap::LoadTexture(texture2) : nullptr;
 
     if (!this->root->filesByNumber) {
         return;
@@ -271,8 +263,8 @@ void CMapObj::CreateMaterial(uint16_t materialId) {
     // The programs of the newer buildings read others too, for the shader the file names.
     for (uint32_t i = BuildingMaterial::MAPID_ENV; i < BuildingTextureCount(material.fileShader); i++) {
         if (!material.textures[i]) {
-            const char* const texture = TextureName(*this->root, material.textureFiles[i], name2, sizeof(name2));
-            material.textures[i] = *texture ? CMap::LoadTexture(texture) : nullptr;
+            const FileKey texture = TextureFile(*this->root, material.textureFiles[i]);
+            material.textures[i] = texture.IsEmpty() ? nullptr : CMap::LoadTexture(texture);
         }
     }
 }
@@ -395,22 +387,26 @@ void CMapObj::PostloadCallback(void* arg) {
     mapObj->AttachRoot(std::move(load->root));
 }
 
-bool CMapObj::Read(char* fileName) {
-    SStrCopy(this->wmoName, fileName, STORM_MAX_STR);
-
+SFileImpl* CMapObj::OpenFile(const char*& fileName) {
     SFileImpl* file = nullptr;
 
-    if (CMap::SafeOpen(fileName, &file)) {
-        SStrCopy(this->wmoName, fileName, STORM_MAX_STR);
-    } else if (SFile::WasUnreadable()) {
+    if (!CMap::SafeOpen(fileName, &file) && !SFile::WasUnreadable()) {
+        fileName = "world\\wmo\\Dungeon\\test\\missingwmo.wmo";
+        CMap::SafeOpen(fileName, &file);
+    }
+
+    return file;
+}
+
+void CMapObj::Read(const char* fileName, SFileImpl* file) {
+    SStrCopy(this->wmoName, fileName, STORM_MAX_STR);
+
+    if (!file) {
         ReadReport report;
         report.reason = "the file could not be opened";
         LogReport(fileName, report);
         this->AttachRoot(nullptr);
-        return true;
-    } else {
-        CMap::SafeOpen("world\\wmo\\Dungeon\\test\\missingwmo.wmo", &file);
-        SStrCopy(this->wmoName, "world\\wmo\\Dungeon\\test\\missingwmo.wmo", STORM_MAX_STR);
+        return;
     }
 
     this->load = new BuildingRootLoad();
@@ -431,8 +427,6 @@ bool CMapObj::Read(char* fileName) {
     AsyncFileReadObject(this->asyncObject, 0);
 
     CMapObj::s_asyncLoadQueue.LinkToTail(this);
-
-    return true;
 }
 
 void CMapObjGroup::HandleAntiportal() {
@@ -712,20 +706,19 @@ void CMapObj::ReadGroup(uint32_t index) {
     STORM_ASSERT(group->load == nullptr);
     STORM_ASSERT(group->asyncObject == nullptr);
 
-    char fileName[sizeof(this->wmoName) + 16];
-    const uint32_t fileId = this->root->GroupFile(index, 0).id;
+    char groupName[sizeof(this->wmoName) + 16];
+    FileKey fileKey(this->root->GroupFile(index, 0).id);
     SFileImpl* file = nullptr;
 
-    if (fileId) {
-        WorldFileNames::Find(fileId, "wmo", fileName, sizeof(fileName));
-    } else {
-        BuildingGroupFileName(this->wmoName, index, 0, fileName, sizeof(fileName));
+    if (fileKey.IsEmpty()) {
+        BuildingGroupFileName(this->wmoName, index, 0, groupName, sizeof(groupName));
+        fileKey = groupName;
     }
 
-    // A group of a newer building that the archives do not have is an empty group, as a refused one is. SafeOpen comes back without
-    // one for a file that is there and cannot be read.
-    if (this->root->filesByNumber ? !SFileOpenFile(fileName, &file) : !CMap::SafeOpen(fileName, &file)) {
-        ConsoleWriteA("Building file %s: %s", ERROR_COLOR, SFile::WasUnreadable() ? "that cannot be read" : "missing", fileName);
+    // A group of a newer building that is not there is an empty group, as a refused one is; so is one that only the name of a building
+    // asked for by its number would tell. SafeOpen comes back without one for a file that is there and cannot be read.
+    if (this->root->filesByNumber || FileKey(this->wmoName).IsNumber() ? !SFileOpenFile(fileKey, &file) : !CMap::SafeOpen(FileText(fileKey).Get(), &file)) {
+        ConsoleWriteA("Building file %s: %s", ERROR_COLOR, SFile::WasUnreadable() ? "that cannot be read" : "missing", FileText(fileKey).Get());
         group->parent = this;
         group->Attach(nullptr);
         return;
@@ -792,14 +785,12 @@ uint32_t CMapObj::AskGroupLevel(uint32_t index, uint32_t wanted, uint32_t shown)
         std::unique_ptr<CMapObjGroup>& level = group->levels[number - 1];
 
         if (!level) {
-            char fileName[260];
             SFileImpl* file = nullptr;
-            WorldFileNames::Find(fileId, "wmo", fileName, sizeof(fileName));
             level = std::make_unique<CMapObjGroup>();
             level->whole = group;
             level->parent = this;
 
-            if (SFileOpenFile(fileName, &file)) {
+            if (SFileOpenFile(FileKey(fileId), &file)) {
                 this->StartRead(*level, file, static_cast<uint8_t>(number));
             } else {
                 level->AttachLevel(nullptr);

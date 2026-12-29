@@ -176,7 +176,6 @@ const SkeletonData* Check::SkeletonOf(uint32_t id) {
 
 std::unique_ptr<ModelData> Check::Read(const std::string& name, Bytes file, const ModelFileFacts& facts) {
     ModelReadContext context;
-    context.names = &m_names;
     ReadReport report;
     report.file = name;
 

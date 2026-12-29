@@ -2,8 +2,8 @@
 
 #include <cstdint>
 #include <memory>
-#include <string>
 #include <vector>
+#include "engine/blizzard-core/files/FileKey.h"
 
 struct SkeletonData;
 
@@ -11,8 +11,8 @@ struct SkeletonData;
 struct ExtraModelTexture {
     /// ModelTexture::kind.
     uint32_t kind = 0;
-    /// The path of its file. Empty: the look has none for this kind, and it is `plain` all over.
-    std::string file;
+    /// Empty: the look has none for this kind, and it is `plain` all over.
+    KeptFileKey file;
     /// All channels of the texture, without a file: 0 where the model adds it, 128 where it multiplies twice by it, 255 where it multiplies by
     /// it leaves what it is laid over as it is.
     uint8_t plain = 0;
@@ -24,7 +24,7 @@ struct ExtraModelTexture {
  * A model that the look of a character adds to its body: horns, a blindfold, a piece of armour. The bones of the body move it.
  */
 struct ExtraModel {
-    /// The number of its file: WorldFileNames.
+    /// The number of its file.
     uint32_t file = 0;
     /// The sections it shows, by ModelSection::id. The others are hidden; one the file does not have shows nothing.
     std::vector<uint32_t> sections;

@@ -1749,7 +1749,7 @@ int32_t CEffect::LoadMountTransitionModel() {
         return 0;
     }
 
-    this->m_model = World::s_m2Scene->CreateModel(modelData->modelName, 0);
+    this->m_model = World::s_m2Scene->CreateModel(modelData->File(), 0);
     STORM_ASSERT(m_model);
     this->m_model->SetSequenceCallback(&MountTransitionSequenceCB, reinterpret_cast<uintptr_t>(this));
     this->m_model->SetEventCallback(&CEffect::EffectEvent, reinterpret_cast<uintptr_t>(this));

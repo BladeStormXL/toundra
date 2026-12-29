@@ -153,12 +153,12 @@ static const CreatureModelRow* OwnBodyOf(Unit unit) {
 
 /// A row, or null when a script gave the frame the model of another file.
 static const CreatureModelRow* RowOfModel(const CreatureModelRow* body, const CM2Model& model) {
-    return body && CharacterLooks::IsFileOf(*body, model.m_shared->m_fileName) ? body : nullptr;
+    return body && model.m_shared->IsFile(body->File()) ? body : nullptr;
 }
 
 CM2Model* CGDressUpModelFrame::GetDuplicateUnitCharacterModel(Unit unit) {
     const CreatureModelRow* body = unit ? OwnBodyOf(unit) : nullptr;
-    return body && body->modelName && *body->modelName ? this->GetScene()->CreateModel(body->modelName, 0) : nullptr;
+    return body && !body->File().IsEmpty() ? this->GetScene()->CreateModel(body->File(), 0) : nullptr;
 }
 
 void CGDressUpModelFrame::TryOn(int32_t itemId, const uint32_t* enchants, int32_t hand) {

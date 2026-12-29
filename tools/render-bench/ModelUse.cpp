@@ -675,7 +675,6 @@ bool ModelReadDamaged(const ModelSample& sample, ModelRandom& random, bool& acce
     switch (sample.kind) {
         case ModelSample::MODEL: {
             ModelReadContext context;
-            context.names = sample.names;
             context.skeleton = sample.skeleton;
             context.notes = &notes;
             ModelFileFacts facts;

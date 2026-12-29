@@ -930,8 +930,8 @@ int32_t CBLPFile::Lock2(const char* fileName, PIXEL_FORMAT format, uint32_t mipL
     }
 }
 
-int32_t CBLPFile::Open(const char* fileName, int32_t flags) {
-    if (!fileName) {
+int32_t CBLPFile::Open(FileKey fileKey, int32_t flags) {
+    if (fileKey.IsEmpty()) {
         DebugValidate("filename");
         SErrSetLastError(STORM_ERROR_INVALID_PARAMETER);
         return 0;
@@ -940,10 +940,25 @@ int32_t CBLPFile::Open(const char* fileName, int32_t flags) {
     this->Close();
 
     SFileImpl* file;
-    if (!SFile::OpenEx(nullptr, fileName, flags != 0, &file)) {
+    if (!SFile::OpenEx(nullptr, fileKey, flags != 0, &file)) {
         return 0;
     }
 
+    return this->Open(file, FileText(fileKey).Get());
+}
+
+bool CBLPFile::IsPicture(const void* data, size_t bytes) {
+    uint32_t magic;
+
+    if (bytes < sizeof(magic)) {
+        return false;
+    }
+
+    memcpy(&magic, data, sizeof(magic));
+    return magic == BLP_MAGIC_BLP2;
+}
+
+int32_t CBLPFile::Open(SFileImpl* file, const char* fileName) {
     const uint32_t bytes = SFileGetFileSize(file, nullptr);
 
     if (!CBLPFile::IsFileSizeValid(bytes)) {

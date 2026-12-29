@@ -42,7 +42,8 @@ void TablesOfData(const std::wstring& data);
 /// The table "spells", while the tables serve and the client has read no table of the game. It leaves categories of tools
 /// from the number 100 on.
 void SpellsCases();
-/// The buttons of the mouse and the sliders in the table "widgets", while the tables serve.
+/// The buttons of the mouse and the sliders in the table "widgets", and textures by the number of their file, while the tables serve. It
+/// leaves no storage.
 void WidgetsCases();
 /// The table "stages", while the tables serve, on frames whose models are in no file. It leaves no stage.
 void StagesCases();

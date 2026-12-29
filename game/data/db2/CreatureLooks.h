@@ -5,6 +5,7 @@
 #include <span>
 #include <string>
 #include <vector>
+#include "engine/blizzard-core/files/FileKey.h"
 #include "game/data/db2/CharacterRows.h"
 #include "game/data/db2/CreatureRows.h"
 
@@ -36,10 +37,9 @@ class CM2Model;
  * groups of meshes, then goes with the model it was made for. Only a model the set of the look has no row for is taken
  * from the other set: it is a model of its own there.
  *
- * A row of the newer file names its files by number. Load works out the path of the model of each such row once, from
- * the tables of file names, into CreatureModelRow::modelName, and the name of the portrait of a look. A model with no
- * name, with a path longer than the 259 bytes the client keeps, or that no archive holds, has no path: a look that
- * names it is not given by Find. The textures of a look are asked for with TexturePath when its model is made.
+ * A row of the newer file names its files by number. Load asks once whether the model of each such row is there, and
+ * its portrait: a look that names a model that is not there is not given by Find. The textures of a look are asked for
+ * with TextureOf when its model is made.
  *
  * A look whose row names a row of CreatureDisplayInfoExtra is a creature made like the character of a player. That row
  * is of the same file as the look (ExtraOf). A newer look whose row the newer file lacks, or whose race has no newer
@@ -155,14 +155,16 @@ const CreatureDisplayRow* Stock(const CreatureDisplayRow* display);
 const CreatureModelRow* Stock(const CreatureDisplayRow* display, const CreatureModelRow* model);
 
 /**
- * The path of a texture a look gives its model.
+ * A texture a look gives its model. A look of the 3.3.5 file names one inside the folder of its model, without its
+ * extension; a look of the newer file by its number.
  *
  * @param index    0 to TEXTURES - 1; a look of the 3.3.5 file has three
- * @param path     at least 260 bytes. A look of the 3.3.5 file names a texture inside the folder of its model, without
- *                 its extension; a look of the newer file names a file by number, and the path is its whole name
- * @return         false when the look has no such texture, or when its file has no name that fits
+ * @return         empty when the look has no such texture, or its path is longer than the client keeps
  */
-bool TexturePath(const CreatureDisplayRow& display, const CreatureModelRow& model, uint32_t index, char* path, size_t pathSize);
+KeptFileKey TextureOf(const CreatureDisplayRow& display, const CreatureModelRow& model, uint32_t index);
+
+/** The picture shown for a look in place of its model, without its extension when it has a name. Empty: none. */
+KeptFileKey PortraitOf(const CreatureDisplayRow& display);
 
 /**
  * The groups of meshes a look shows: the rows of CreatureDisplayInfoGeosetData for a look of the newer file, the

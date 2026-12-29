@@ -5,6 +5,7 @@
 #include <span>
 #include <windows.h>
 #include "engine/base/Handle.h"
+#include "engine/blizzard-core/files/FileKey.h"
 #include "engine/graphics/device/Types.h"
 #include "engine/math/C2Vector.h"
 #include "engine/math/C3Vector.h"
@@ -300,7 +301,7 @@ namespace DayNight {
     void BlendColors(CurrentLight* dst, const CurrentLight* src, float t);
     const LightParamsRow* GetLightParams(const LightRow* light, int32_t param);
     void SetLightColors();
-    DNOverrideSky* GetOverrideSky(const char* path, uint32_t flags);
+    DNOverrideSky* GetOverrideSky(FileKey file, uint32_t flags);
     void LoadMap(int32_t mapId);
     void LightLoad(TSGrowableArray<LightRef>& lights, int32_t mapId);
     void ColorLerpBytes(CImVector* out, const CImVector* a, const CImVector* b, float t);

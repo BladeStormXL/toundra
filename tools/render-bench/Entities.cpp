@@ -67,10 +67,10 @@ bool EntitiesCreate(const std::vector<Creature>& creatures) {
         }
 
         Entity entity = { creature, creature.scale * display->modelScale * data->modelScale, data->collisionHeight, nullptr, nullptr, false };
-        entity.model = World::s_m2Scene->CreateModel(data->modelName, 0);
+        entity.model = World::s_m2Scene->CreateModel(data->File(), 0);
 
         if (!entity.model) {
-            printf("no model %s\n", data->modelName);
+            printf("no model %s\n", FileText(data->File()).Get());
             return false;
         }
 

@@ -12,7 +12,6 @@
 #include "game/world/lighting/DayNight.h"
 #include "game/world/lighting/DayNight__DNInfo.h"
 #include "game/world/lighting/LightState.h"
-#include "engine/services/WorldFileNames.h"
 #include "game/data/Tables.h"
 #include "game/data/db2/LightRows.h"
 #include "game/data/records/LightFloatBandRec.h"
@@ -37,7 +36,7 @@ std::vector<Stamp> s_stamps;
 /** The maps that have a light whose set of clear weather, above or under water, has LightData rows, in order. */
 std::vector<int32_t> s_newerMaps;
 /** The model of each skybox of the newer file that was asked for, an empty text for none. */
-std::unordered_map<const LightSkyboxRow*, std::string> s_models;
+std::unordered_map<const LightSkyboxRow*, FileKey> s_models;
 /** The lights the console was told are left out, in order. */
 std::vector<uint32_t> s_leftOut;
 /** The sets the console was told keep the light of the 3.3.5 bands, in order. */
@@ -405,17 +404,6 @@ bool IsModelPath(const char* name) {
     return length > 3 && (!SStrCmpI(name + length - 3, ".m2", 3) || (length > 4 && (!SStrCmpI(name + length - 4, ".mdx", 4) || !SStrCmpI(name + length - 4, ".mdl", 4))));
 }
 
-bool Exists(const char* path) {
-    SFileImpl* file = nullptr;
-
-    if (!SFileOpenFile(path, &file)) {
-        return false;
-    }
-
-    SFileCloseFile(file);
-    return true;
-}
-
 } // namespace
 
 void DayNight::IndexLightData() {
@@ -520,34 +508,23 @@ const LightSkyboxRow* DayNight::SkyboxOfParams(const LightParamsRow& params) {
     return g_table<LightSkyboxRow>.Find(params.lightSkyboxId);
 }
 
-void DayNight::SkyboxModel(const LightSkyboxRow& skybox, char* out, size_t outSize) {
-    out[0] = '\0';
-
+FileKey DayNight::SkyboxModel(const LightSkyboxRow& skybox) {
     if (!g_table<LightSkyboxRow>.IsNewer(skybox)) {
-        SStrCopy(out, skybox.name, outSize);
-        return;
+        return skybox.name;
     }
 
-    // The sky asks on every frame: the archives are searched once for a row.
-    const auto known = s_models.find(&skybox);
+    // The sky asks on every frame: the file is looked for once for a row.
+    const auto [known, isNew] = s_models.try_emplace(&skybox);
 
-    if (known != s_models.end()) {
-        SStrCopy(out, known->second.c_str(), outSize);
-        return;
-    }
-
-    char path[MAX_PATH] = "";
-
-    if (!(skybox.model && WorldFileNames::Find(skybox.model, "m2", path, sizeof(path)) && Exists(path))) {
-        path[0] = '\0';
-
-        if (IsModelPath(skybox.name) && Exists(skybox.name)) {
-            SStrCopy(path, skybox.name, sizeof(path));
+    if (isNew) {
+        if (const FileKey file(skybox.model); !file.IsEmpty() && SFile::FileExists(file)) {
+            known->second = file;
+        } else if (IsModelPath(skybox.name) && SFile::FileExists(skybox.name)) {
+            known->second = skybox.name;
         }
     }
 
-    s_models.emplace(&skybox, path);
-    SStrCopy(out, path, outSize);
+    return known->second;
 }
 
 uint64_t DayNight::GivenColumns(const LightDataRow& row) {

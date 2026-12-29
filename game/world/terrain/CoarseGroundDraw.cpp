@@ -50,8 +50,8 @@ struct Mesh {
     std::mutex mutex;
     /// Null once the tile is gone.
     const CoarseGround* ground = nullptr;
-    std::string colours;
-    std::string normals;
+    KeptFileKey colours;
+    KeptFileKey normals;
     std::vector<C3Vector> places;
     bool hasPictures = false;
     std::atomic<bool> isDone = false;
@@ -188,12 +188,12 @@ void TakeNotes() {
     s_notes.clear();
 }
 
-bool IsThere(const std::string& name) {
+bool IsThere(FileKey key) {
     // A damaged archive costs this tile its coarse ground, and nothing more.
     const SFileFailingReads failing;
     SFileImpl* file = nullptr;
 
-    if (!SFileOpenFile(name.c_str(), &file)) {
+    if (!SFileOpenFile(key, &file)) {
         return false;
     }
 
@@ -235,12 +235,12 @@ void Make(Mesh& mesh) {
 }
 
 void Ask(Tile& tile) {
-    char colours[256];
-    char normals[256];
     const int32_t column = static_cast<int32_t>(tile.number % TERRAIN_TILES_PER_SIDE);
     const int32_t row = static_cast<int32_t>(tile.number / TERRAIN_TILES_PER_SIDE);
+    const KeptFileKey colours = CMap::TileFile(column, row, CMap::TILE_FILE_FAR_PICTURE);
+    const KeptFileKey normals = CMap::TileFile(column, row, CMap::TILE_FILE_FAR_NORMALS);
 
-    if (!CMap::TileFileName(column, row, CMap::TILE_FILE_FAR_PICTURE, colours, sizeof(colours)) || !CMap::TileFileName(column, row, CMap::TILE_FILE_FAR_NORMALS, normals, sizeof(normals))) {
+    if (colours.IsEmpty() || normals.IsEmpty()) {
         tile.isRefused = true;
         return;
     }
@@ -253,9 +253,9 @@ void Ask(Tile& tile) {
 }
 
 /// Each covers its tile once.
-HTEXTURE OpenPicture(const std::string& name) {
+HTEXTURE OpenPicture(FileKey file) {
     CStatus status;
-    const HTEXTURE texture = TextureCreate(name.c_str(), CGxTexFlags(GxTex_LinearMipLinear, 0, 0, 0, 0, 0, 1), &status, 0);
+    const HTEXTURE texture = TextureCreate(file, CGxTexFlags(GxTex_LinearMipLinear, 0, 0, 0, 0, 0, 1), &status, 0);
     SysMsgAdd(&status);
     return texture;
 }

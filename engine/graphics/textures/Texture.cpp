@@ -5,6 +5,8 @@
 #include "engine/math/Color.h"
 #include <cstdint>
 #include <cstring>
+#include <unordered_map>
+#include <utility>
 #include "engine/blizzard-core/files/SFile2-Core.h"
 #include "engine/graphics/images/blp.h"
 #include "engine/event/Event.h"
@@ -95,17 +97,21 @@ static constexpr uint32_t ASYNC_LOAD_BYTES = 4u << 20;
 
 static TSHashTableReuse<CTexture, HASHKEY_TEXTUREFILE> s_textureCache;
 
+/// Those of the cache whose file has a number, by it.
+static std::unordered_multimap<uint32_t, CTexture*> s_texturesOfFiles;
+
 static TSExplicitList<CGxTexCache, &CGxTexCache::link> s_gxTexCache[6][6];
 
 static TSExplicitList<CMipBitsCache, &CMipBitsCache::m_link> s_mipBitsCache[6][6][2];
 
 HASHKEY_TEXTUREFILE::HASHKEY_TEXTUREFILE() {
     this->m_filename = nullptr;
+    this->m_number = 0;
     this->m_anyTexFlags = 0;
 }
 
 bool HASHKEY_TEXTUREFILE::operator==(const HASHKEY_TEXTUREFILE& key) const {
-    return !SStrCmpI(this->m_filename, key.m_filename, 260) && (this->m_anyTexFlags || key.m_anyTexFlags || this->m_texFlags == key.m_texFlags);
+    return this->m_number == key.m_number && !SStrCmpI(this->m_filename, key.m_filename, 260) && (this->m_anyTexFlags || key.m_anyTexFlags || this->m_texFlags == key.m_texFlags);
 }
 
 CGxTexCache::CGxTexCache() {
@@ -272,11 +278,11 @@ void AsyncTextureFailureCallback(CTexture* texture) {
     texture->asyncObject = nullptr;
 }
 
-SFileImpl* TextureCreateOpenFile(const char* fileName, int32_t flags) {
+SFileImpl* TextureCreateOpenFile(FileKey fileKey, int32_t flags) {
     SFileImpl* file = nullptr;
     SErrSetLastError(0);
 
-    if (SFile::OpenEx(nullptr, fileName, flags != 0, &file)) {
+    if (SFile::OpenEx(nullptr, fileKey, flags != 0, &file)) {
         return file;
     }
 
@@ -287,15 +293,33 @@ SFileImpl* TextureCreateOpenFile(const char* fileName, int32_t flags) {
     return nullptr;
 }
 
+/** The file of a texture: its number, or its name with this extension. */
+class TextureFile {
+    public:
+    TextureFile(const CTexture* texture, const char* extension) : m_number(texture->number) {
+        SStrPrintf(this->m_name, sizeof(this->m_name), "%s%s", texture->filename, extension);
+    }
+
+    FileKey Get() const { return this->m_number ? FileKey(this->m_number) : FileKey(this->m_name); }
+
+    private:
+    char m_name[sizeof(CTexture::filename) + 4];
+    uint32_t m_number;
+};
+
 void TextureEnableAtlas(BOOL enable) {
     s_atlasEnable = enable;
 }
 
-int32_t TextureIsSame(HTEXTURE texture, const char* fileName) {
+int32_t TextureIsSame(HTEXTURE texture, FileKey file) {
     CTexture* textureptr = reinterpret_cast<CTexture*>(texture);
 
+    if (file.IsNumber()) {
+        return textureptr && textureptr->number == file.GetNumber();
+    }
+
     char name[260];
-    uint32_t length = SStrCopy(name, fileName, sizeof(name));
+    uint32_t length = SStrCopy(name, file.GetName(), sizeof(name));
 
     if (length >= 4 && name[length - 4] == '.') {
         length -= 4;
@@ -313,7 +337,7 @@ int32_t TextureIsSame(HTEXTURE texture, const char* fileName) {
         return 0;
     }
 
-    return SStrCmpI(name, textureptr->filename, sizeof(textureptr->filename)) == 0;
+    return !textureptr->number && SStrCmpI(name, textureptr->filename, sizeof(textureptr->filename)) == 0;
 }
 
 void TextureSetUserData(HTEXTURE texture, GxTexUserFunc userFunc, void* userArg) {
@@ -476,6 +500,11 @@ static const CTexture* TextureOf(HTEXTURE texture) {
     return reinterpret_cast<const CTexture*>(texture);
 }
 
+/** A new handle to a texture, which holds it. */
+static HTEXTURE HandleTo(CTexture* texture) {
+    return reinterpret_cast<HTEXTURE>(HandleCreate(texture, "HTEXTURE"));
+}
+
 int32_t TextureIsLoaded(HTEXTURE texture) {
     const CTexture* object = TextureOf(texture);
     return object && !object->asyncObject;
@@ -517,16 +546,12 @@ int32_t TextureUnloadBlob(const char* fileName) {
 void TextureComputeLoadProgress(HTEXTURE texture, int64_t& loaded, int64_t& total) {
     CTexture* textureptr = reinterpret_cast<CTexture*>(texture);
 
-    char* extension = textureptr->filename + SStrLen(textureptr->filename);
-    strcpy(extension, ".blp");
-    SFile::FileGetIsLocalAmount(textureptr->filename, loaded, total);
+    SFile::FileGetIsLocalAmount(TextureFile(textureptr, ".blp").Get(), loaded, total);
     total++;
 
     if (!textureptr->asyncObject) {
         loaded++;
     }
-
-    *extension = '\0';
 }
 
 int32_t TextureIsBlob(HTEXTURE texture) {
@@ -653,16 +678,10 @@ void RequestImageDimensions(uint32_t* width, uint32_t* height, uint32_t* bestMip
     }
 }
 
-int32_t TextureLoadBlpMips(char* fileName, char* extension, int32_t flags, MipBits** images, uint32_t* width, uint32_t* height, EGxTexFormat* gxTexFormat, int32_t* opaque, uint32_t* alphaBits, PIXEL_FORMAT* pixelFormat) {
-    STORM_ASSERT(fileName);
-
-    if (extension) {
-        SStrCopy(extension, ".blp", STORM_MAX_STR);
-    }
-
+int32_t TextureLoadBlpMips(FileKey file, int32_t flags, MipBits** images, uint32_t* width, uint32_t* height, EGxTexFormat* gxTexFormat, int32_t* opaque, uint32_t* alphaBits, PIXEL_FORMAT* pixelFormat) {
     CBLPFile image;
 
-    if (!image.Open(fileName, flags)) {
+    if (!image.Open(file, flags)) {
         return 0;
     }
 
@@ -743,23 +762,16 @@ int32_t TextureLoadBlpMips(char* fileName, char* extension, int32_t flags, MipBi
     return 1;
 }
 
-int32_t LoadBlpWithAlias(char* fileName, int32_t flags, MipBits** images) {
+int32_t LoadBlpWithAlias(const CTexture* texture, MipBits** images) {
     char buffer[260];
-    char* extension = &fileName[SStrLen(fileName)];
-    extension[0] = '.';
-    extension[1] = 'b';
-    extension[2] = 'l';
-    extension[3] = 'p';
-    extension[4] = '\0';
+    const TextureFile own(texture, ".blp");
+    FileKey file = own.Get();
 
-    if (TextureBuildAliasPath(buffer, fileName)) {
-        fileName = buffer;
+    if (!file.IsNumber() && TextureBuildAliasPath(buffer, file.GetName())) {
+        file = buffer;
     }
 
-    int32_t result = TextureLoadBlpMips(fileName, nullptr, flags, images, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr);
-    *extension = '\0';
-
-    return result;
+    return TextureLoadBlpMips(file, texture->flags & CTexture::FLAGS::UNKNOWN_2, images, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr);
 }
 
 void UpdateBlpTextureAsync(EGxTexCommand command, uint32_t width, uint32_t h, uint32_t d, uint32_t mipLevel, void* userArg, uint32_t& texelStrideInBytes, const void*& texels) {
@@ -767,7 +779,7 @@ void UpdateBlpTextureAsync(EGxTexCommand command, uint32_t width, uint32_t h, ui
 
     switch (command) {
         case GxTex_Lock:
-            if (!s_pumping && !LoadBlpWithAlias(texture->filename, texture->flags & CTexture::FLAGS::UNKNOWN_2, &s_mipBits)) {
+            if (!s_pumping && !LoadBlpWithAlias(texture, &s_mipBits)) {
                 GetDefaultTexture(texture->gxTexTarget, width, h);
                 GetGlobalStatusObj().Add(STATUS_ERROR, "Texture %s not loaded -- replaced with default.\n", texture->filename);
             }
@@ -1025,7 +1037,7 @@ void CTextureAtlas::Reload() {
         s_pumping = 1;
         STORM_ASSERT(s_mipBits);
 
-        if (!LoadBlpWithAlias(texture->filename, texture->flags & CTexture::FLAGS::UNKNOWN_2, &s_mipBits)) {
+        if (!LoadBlpWithAlias(texture, &s_mipBits)) {
             GetGlobalStatusObj().Add(STATUS_ERROR, "Texture %s not loaded.\n", texture->filename);
         }
 
@@ -1399,7 +1411,7 @@ HTEXTURE TextureCacheGetTexture(const char* fileName) {
         return nullptr;
     }
 
-    return reinterpret_cast<HTEXTURE>(HandleCreate(texture, "HTEXTURE"));
+    return HandleTo(texture);
 }
 
 HTEXTURE TextureCacheGetTexture(char* fileName, char* extension, CGxTexFlags texFlags) {
@@ -1423,7 +1435,7 @@ HTEXTURE TextureCacheGetTexture(char* fileName, char* extension, CGxTexFlags tex
         return nullptr;
     }
 
-    return reinterpret_cast<HTEXTURE>(HandleCreate(texture, "HTEXTURE"));
+    return HandleTo(texture);
 }
 
 HTEXTURE TextureCacheGetTexture(const CImVector& color) {
@@ -1437,7 +1449,7 @@ HTEXTURE TextureCacheGetTexture(const CImVector& color) {
         return nullptr;
     }
 
-    return reinterpret_cast<HTEXTURE>(HandleCreate(texture, "HTEXTURE"));
+    return HandleTo(texture);
 }
 
 void TextureFreeGxTex(CGxTex* gxTex, const char* name) {
@@ -1642,16 +1654,10 @@ CTextureAtlas* CTextureAtlas::Get(CTexture* texture) {
     return atlas;
 }
 
-int32_t LoadTgaMips(char* fileName, char* extension, int32_t flags, MipBits** images, uint32_t* width, uint32_t* height, EGxTexFormat* gxTexFormat, int32_t* opaque, uint32_t* alphaBits, PIXEL_FORMAT* pixelFormat) {
-    STORM_ASSERT(fileName);
-
-    if (extension) {
-        strcpy(extension, ".tga");
-    }
-
+int32_t LoadTgaMips(SFileImpl* file, const char* fileName, int32_t flags, MipBits** images, uint32_t* width, uint32_t* height, EGxTexFormat* gxTexFormat, int32_t* opaque, uint32_t* alphaBits, PIXEL_FORMAT* pixelFormat) {
     CTgaFile image;
 
-    if (!image.Open(fileName, flags)) {
+    if (!image.Open(file) || !image.IsPicture()) {
         return 0;
     }
 
@@ -1693,16 +1699,15 @@ int32_t LoadTgaMips(char* fileName, char* extension, int32_t flags, MipBits** im
 
     image.Close();
 
-    char mipName[260];
-    SStrCopy(mipName, fileName, sizeof(mipName));
-    char* dot = SStrChrR(mipName, '.');
+    uint32_t predrawn = 1;
 
-    if (dot) {
-        *dot = '\0';
+    if (fileName) {
+        char mipName[260];
+        SStrCopy(mipName, fileName, sizeof(mipName));
+        SStrPack(mipName, "_mip%d.tga", sizeof(mipName));
+        predrawn = LoadPredrawnMips(&image, mipName, flags, *images);
     }
 
-    SStrPack(mipName, "_mip%d.tga", sizeof(mipName));
-    uint32_t predrawn = LoadPredrawnMips(&image, mipName, flags, *images);
     TextureGenerateMips(image.Width(), image.Height(), predrawn, mipCount, *images);
 
     if (width) {
@@ -1734,11 +1739,10 @@ void UpdateTgaTexture(EGxTexCommand command, uint32_t width, uint32_t height, ui
     switch (command) {
         case GxTex_Lock:
             if (!s_pumping) {
-                char* extension = texture->filename + SStrLen(texture->filename);
-                int32_t result = LoadTgaMips(texture->filename, extension, texture->flags & CTexture::FLAGS::UNKNOWN_2, &s_mipBits, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr);
-                *extension = '\0';
+                const int32_t flags = texture->flags & CTexture::FLAGS::UNKNOWN_2;
+                SFileImpl* const file = TextureCreateOpenFile(TextureFile(texture, ".tga").Get(), flags);
 
-                if (!result) {
+                if (!file || !LoadTgaMips(file, texture->number ? nullptr : texture->filename, flags, &s_mipBits, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr)) {
                     GetDefaultTexture(texture->gxTexTarget, width, height);
                     GetGlobalStatusObj().Add(STATUS_ERROR, "Texture %s not loaded -- replaced with default.\n", texture->filename);
                 }
@@ -1915,8 +1919,59 @@ static void FillInUnreadable(CTexture* texture) {
     texture->flags |= CTexture::FLAGS::IS_UNREADABLE;
 }
 
+/** Gives a texture what a TGA is. Its picture is read when it is first used. */
+static bool SetTga(CTexture* texture, const CTgaFile& image) {
+    uint32_t width = image.Width();
+    const uint32_t height = image.Height();
+    EGxTexTarget target = GxTex_2d;
+
+    if (width == GxTexCubeFaces_Last * height) {
+        target = GxTex_CubeMap;
+        width /= GxTexCubeFaces_Last;
+    }
+
+    texture->alphaBits = image.AlphaBits();
+
+    if (!texture->alphaBits) {
+        texture->flags |= CTexture::FLAGS::IS_OPAQUE;
+    }
+
+    texture->flags &= ~CTexture::FLAGS::USE_ATLAS;
+    texture->m_gxTex = TextureAllocGxTex(target, width, height, 0, GxTex_Argb8888, texture->gxTexFlags, texture, UpdateTgaTexture, GxTex_Argb8888, texture->filename);
+
+    if (!texture->m_gxTex) {
+        return false;
+    }
+
+    texture->gxTexTarget = target;
+    texture->gxWidth = width;
+    texture->gxHeight = height;
+    return true;
+}
+
+static bool IsTgaLargeEnough(const CTgaFile& image) {
+    return image.Width() >= 8 && image.Height() >= 8;
+}
+
+/**
+ * Gives a texture the picture of its file. A number does not say of which kind that is: the file does.
+ *
+ * @param file it is null after, when it was needed
+ */
+static bool PumpFile(CTexture* texture, SFileImpl*& file, void* data, uint32_t bytes) {
+    if (texture->number && !CBLPFile::IsPicture(data, bytes) && SFile::SetFilePointer(file, 0, nullptr, 0) != -1) {
+        CTgaFile image;
+
+        if (image.Open(std::exchange(file, nullptr)) && image.IsPicture() && IsTgaLargeEnough(image)) {
+            return SetTga(texture, image);
+        }
+    }
+
+    return PumpBlpTextureAsync(texture, data, bytes);
+}
+
 void AsyncTextureSuccessCallback(CTexture* texture) {
-    if (!PumpBlpTextureAsync(texture, texture->asyncObject->buffer, texture->asyncObject->size)) {
+    if (!PumpFile(texture, texture->asyncObject->file, texture->asyncObject->buffer, texture->asyncObject->size)) {
         if (!texture->status.IsEmpty()) {
             SysMsgAdd(&texture->status);
         }
@@ -1924,8 +1979,11 @@ void AsyncTextureSuccessCallback(CTexture* texture) {
         FillInUnreadable(texture);
     }
 
-    SFileCloseFile(texture->asyncObject->file);
-    texture->asyncObject->file = nullptr;
+    if (texture->asyncObject->file) {
+        SFileCloseFile(texture->asyncObject->file);
+        texture->asyncObject->file = nullptr;
+    }
+
     AsyncTextureDestroyedCallback(texture->asyncObject);
     texture->asyncObject = nullptr;
 }
@@ -1998,12 +2056,10 @@ bool TextureReadLevels(CTexture* texture) {
         return false;
     }
 
-    char fileName[sizeof(texture->filename) + 4];
-    SStrPrintf(fileName, sizeof(fileName), "%s.blp", texture->filename);
-    SFileImpl* file = TextureCreateOpenFile(fileName, texture->flags & CTexture::FLAGS::UNKNOWN_2);
+    SFileImpl* file = TextureCreateOpenFile(TextureFile(texture, ".blp").Get(), texture->flags & CTexture::FLAGS::UNKNOWN_2);
     const uint32_t size = file ? SFileGetFileSize(file, nullptr) : 0;
 
-    if (!size || !TextureFileSizeIsValid(fileName, size)) {
+    if (!size || !TextureFileSizeIsValid(texture->filename, size)) {
         if (file) {
             SFileCloseFile(file);
         }
@@ -2065,14 +2121,10 @@ void TextureGxCacheFlush() {
     s_gxTexCacheFree.Clear();
 }
 
-int32_t LoadBlpMips(char* fileName, char* extension, int32_t flags, MipBits** images, uint32_t* width, uint32_t* height, int32_t* opaque, uint32_t* alphaBits, PIXEL_FORMAT* pixelFormat) {
-    if (extension) {
-        strcpy(extension, ".blp");
-    }
-
+int32_t LoadBlpMips(SFileImpl* file, const char* fileName, MipBits** images, uint32_t* width, uint32_t* height, int32_t* opaque, uint32_t* alphaBits, PIXEL_FORMAT* pixelFormat) {
     CBLPFile image;
 
-    if (!image.Open(fileName, flags)) {
+    if (!image.Open(file, fileName)) {
         return 0;
     }
 
@@ -2118,8 +2170,8 @@ int32_t LoadBlpMips(char* fileName, char* extension, int32_t flags, MipBits** im
     return 1;
 }
 
-MipBits* TextureLoadImage(const char* fileName, uint32_t* width, uint32_t* height, PIXEL_FORMAT* dataFormat, int32_t* opaque, CStatus* status, uint32_t* alphaBits, int32_t flags) {
-    if (!fileName) {
+MipBits* TextureLoadImage(FileKey fileKey, uint32_t* width, uint32_t* height, PIXEL_FORMAT* dataFormat, int32_t* opaque, CStatus* status, uint32_t* alphaBits, int32_t flags) {
+    if (fileKey.IsEmpty()) {
         DebugValidate("filename");
         SErrSetLastError(STORM_ERROR_INVALID_PARAMETER);
         return nullptr;
@@ -2143,32 +2195,45 @@ MipBits* TextureLoadImage(const char* fileName, uint32_t* width, uint32_t* heigh
         return nullptr;
     }
 
-    DebugLog("TextureLoadImage() blocking load: %s.\n", fileName);
+    const FileText text(fileKey);
+    DebugLog("TextureLoadImage() blocking load: %s.\n", text.Get());
 
     MipBits* images = nullptr;
-    char name[260];
-    strcpy(name, fileName);
-    char* extension = OsPathFindExtensionWithDot(name);
-    *extension = '\0';
 
-    int32_t type = 1;
+    if (fileKey.IsNumber()) {
+        if (SFileImpl* file = TextureCreateOpenFile(fileKey, flags)) {
+            uint32_t start = 0;
+            SFileReadFile(file, &start, sizeof(start), nullptr, nullptr, 0);
+            SFile::SetFilePointer(file, 0, nullptr, 0);
 
-    for (int32_t tries = 0; tries < 2; tries++) {
-        if (type == 0) {
-            LoadTgaMips(name, extension, flags, &images, width, height, nullptr, opaque, alphaBits, dataFormat);
-        } else if (type == 1) {
-            LoadBlpMips(name, extension, flags, &images, width, height, opaque, alphaBits, dataFormat);
+            if (CBLPFile::IsPicture(&start, sizeof(start))) {
+                LoadBlpMips(file, text.Get(), &images, width, height, opaque, alphaBits, dataFormat);
+            } else {
+                LoadTgaMips(file, nullptr, flags, &images, width, height, nullptr, opaque, alphaBits, dataFormat);
+            }
+        }
+    } else {
+        char name[260];
+        SStrCopy(name, fileKey.GetName(), sizeof(name));
+        *OsPathFindExtensionWithDot(name) = '\0';
+        char fileName[sizeof(name) + 4];
+        SStrPrintf(fileName, sizeof(fileName), "%s.blp", name);
+
+        if (SFileImpl* file = TextureCreateOpenFile(fileName, flags)) {
+            LoadBlpMips(file, fileName, &images, width, height, opaque, alphaBits, dataFormat);
         }
 
-        if (images) {
-            return images;
-        }
+        if (!images) {
+            SStrPrintf(fileName, sizeof(fileName), "%s.tga", name);
 
-        type = (type + 1) % 2;
+            if (SFileImpl* file = TextureCreateOpenFile(fileName, flags)) {
+                LoadTgaMips(file, name, flags, &images, width, height, nullptr, opaque, alphaBits, dataFormat);
+            }
+        }
     }
 
-    if (status) {
-        status->Add(STATUS_FATAL, "Error loading texure file \"%s\": unsupported image format\n", fileName);
+    if (!images && status) {
+        status->Add(STATUS_FATAL, "Error loading texure file \"%s\": unsupported image format\n", text.Get());
     }
 
     return images;
@@ -2228,6 +2293,8 @@ CTexture::CTexture() {
     this->atlas = nullptr;
     this->atlasBlockIndex = 0;
     this->filename[0] = '\0';
+    this->number = 0;
+    this->fileNumber = 0;
     s_textureList.LinkToTail(this);
 }
 
@@ -2240,6 +2307,15 @@ CTexture::~CTexture() {
 
     if (this->levels.read && AsyncFile::Cancel(this->levels.read, AsyncTextureDestroyedCallback)) {
         AsyncLoadRelease(this->levels.read);
+    }
+
+    if (this->fileNumber) {
+        const auto [first, last] = s_texturesOfFiles.equal_range(this->fileNumber);
+        const auto own = std::find_if(first, last, [this](const auto& entry) { return entry.second == this; });
+
+        if (own != last) {
+            s_texturesOfFiles.erase(own);
+        }
     }
 
     if (this->m_gxTex) {
@@ -2262,24 +2338,18 @@ CTexture::~CTexture() {
     }
 }
 
-CTexture* CreateBlpSync(const char* fileName, char* extension, uint32_t flags, CGxTexFlags texFlags) {
-    SFileImpl* file = nullptr;
-    SErrSetLastError(0);
-
-    if (!SFile::OpenEx(nullptr, fileName, (flags >> 1) & 1, &file)) {
-        if (!SErrGetLastError()) {
-            SErrSetLastError(STORM_ERROR_FILE_NOT_FOUND);
-        }
-
-        return nullptr;
-    }
-
-    if (!file) {
-        return nullptr;
-    }
-
+/** A texture that has its file and nothing of it yet. */
+static CTexture* NewFileTexture(const SFileImpl* file, FileKey name, CGxTexFlags texFlags) {
     CTexture* texture = new ("HTEXTURE", SLOG_OBJECT) CTexture;
     texture->gxTexFlags = texFlags;
+    texture->number = name.GetNumber();
+    texture->fileNumber = file->m_number;
+    SStrCopy(texture->filename, FileText(name).Get(), sizeof(texture->filename));
+    return texture;
+}
+
+CTexture* CreateBlpSync(SFileImpl* file, FileKey name, uint32_t flags, CGxTexFlags texFlags) {
+    CTexture* texture = NewFileTexture(file, name, texFlags);
 
     if (flags & 2) {
         texture->flags |= CTexture::FLAGS::UNKNOWN_2;
@@ -2289,14 +2359,9 @@ CTexture* CreateBlpSync(const char* fileName, char* extension, uint32_t flags, C
         texture->flags |= CTexture::FLAGS::USE_ATLAS;
     }
 
-    if (extension) {
-        *extension = '\0';
-    }
-
-    SStrCopy(texture->filename, fileName, STORM_MAX_STR);
     uint32_t size = SFileGetFileSize(file, nullptr);
 
-    if (!TextureFileSizeIsValid(fileName, size)) {
+    if (!TextureFileSizeIsValid(texture->filename, size)) {
         FillInUnreadable(texture);
         SFileCloseFile(file);
         return texture;
@@ -2306,44 +2371,28 @@ CTexture* CreateBlpSync(const char* fileName, char* extension, uint32_t flags, C
     uint32_t bytesRead = 0;
 
     if (!SFileReadFile(file, data, size, &bytesRead, nullptr, 0)) {
-        DebugLog("CreateBlpTexture() failed read: %s.\n", fileName);
+        DebugLog("CreateBlpTexture() failed read: %s.\n", texture->filename);
     }
 
-    if (!PumpBlpTextureAsync(texture, data, bytesRead)) {
+    if (!PumpFile(texture, file, data, bytesRead)) {
         FillInUnreadable(texture);
     }
 
-    SFileCloseFile(file);
+    if (file) {
+        SFileCloseFile(file);
+    }
+
     SMemFree(data, __FILE__, __LINE__, 0);
 
     return texture;
 }
 
-CTexture* CreateBlpAsync(char* extension, const char* fileName, uint32_t flags, CGxTexFlags texFlags) {
-    SFileImpl* file = nullptr;
-    SErrSetLastError(0);
-
-    if (!SFile::OpenEx(nullptr, fileName, (flags >> 1) & 1, &file)) {
-        if (!SErrGetLastError()) {
-            SErrSetLastError(STORM_ERROR_FILE_NOT_FOUND);
-        }
-
-        return nullptr;
-    }
-
-    if (!file) {
-        return nullptr;
-    }
-
-    if (extension) {
-        *extension = '\0';
-    }
-
+CTexture* CreateBlpAsync(SFileImpl* file, FileKey name, uint32_t flags, CGxTexFlags texFlags) {
+    CTexture* texture = NewFileTexture(file, name, texFlags);
     const uint32_t size = SFileGetFileSize(file, nullptr);
 
-    if (!TextureFileSizeIsValid(fileName, size)) {
+    if (!TextureFileSizeIsValid(texture->filename, size)) {
         // As a file found bad once it is read.
-        CTexture* texture = new ("HTEXTURE", SLOG_OBJECT) CTexture;
         FillInUnreadable(texture);
         SFileCloseFile(file);
         return texture;
@@ -2351,12 +2400,9 @@ CTexture* CreateBlpAsync(char* extension, const char* fileName, uint32_t flags, 
 
     CTextureBlobTexture* blobTexture = nullptr;
 
-    if (!(flags & 4)) {
-        blobTexture = CTextureBlob::GetTexture(fileName);
+    if (!(flags & 4) && !texture->number) {
+        blobTexture = CTextureBlob::GetTexture(texture->filename);
     }
-
-    CTexture* texture = new ("HTEXTURE", SLOG_OBJECT) CTexture;
-    texture->gxTexFlags = texFlags;
 
     if (flags & 2) {
         texture->flags |= CTexture::FLAGS::UNKNOWN_2;
@@ -2369,8 +2415,6 @@ CTexture* CreateBlpAsync(char* extension, const char* fileName, uint32_t flags, 
     if ((flags & 0x20) && SFile::IsStreamingMode()) {
         texture->flags |= CTexture::FLAGS::STREAMING_ASYNC;
     }
-
-    SStrCopy(texture->filename, fileName, STORM_MAX_STR);
 
     if (blobTexture) {
         CTextureBlob::CreateTexture(texture, blobTexture);
@@ -2405,27 +2449,48 @@ CTexture* CreateBlpAsync(char* extension, const char* fileName, uint32_t flags, 
     return texture;
 }
 
-HTEXTURE CreateBlpTexture(const char* fileName, char* extension, uint32_t flags, CGxTexFlags texFlags) {
+/** The texture that has this file already, whatever it was asked by. */
+static CTexture* FindByFile(uint32_t fileNumber, CGxTexFlags texFlags) {
+    if (!fileNumber) {
+        return nullptr;
+    }
+
+    const auto [first, last] = s_texturesOfFiles.equal_range(fileNumber);
+    const auto found = std::find_if(first, last, [&texFlags](const auto& entry) { return entry.second->m_key.m_texFlags == texFlags; });
+    return found != last ? found->second : nullptr;
+}
+
+HTEXTURE CreateBlpTexture(FileKey fileKey, char* extension, uint32_t flags, CGxTexFlags texFlags) {
     char buffer[260];
 
     if (extension) {
         SStrCopy(extension, ".blp", STORM_MAX_STR);
     }
 
-    const char* name = fileName;
-
-    if (TextureBuildAliasPath(buffer, fileName)) {
-        name = buffer;
+    if (!fileKey.IsNumber() && TextureBuildAliasPath(buffer, fileKey.GetName())) {
+        fileKey = buffer;
         extension = OsPathFindExtensionWithDot(buffer);
     }
 
-    CTexture* texture = s_createBlpAsync ? CreateBlpAsync(extension, name, flags, texFlags) : CreateBlpSync(name, extension, flags, texFlags);
+    SFileImpl* const file = TextureCreateOpenFile(fileKey, (flags >> 1) & 1);
 
-    if (!texture) {
+    if (!file) {
         return nullptr;
     }
 
-    return reinterpret_cast<HTEXTURE>(HandleCreate(texture, "HTEXTURE"));
+    CTexture* texture = FindByFile(file->m_number, texFlags);
+
+    if (texture) {
+        SFileCloseFile(file);
+        return HandleTo(texture);
+    }
+
+    if (extension) {
+        *extension = '\0';
+    }
+
+    texture = s_createBlpAsync ? CreateBlpAsync(file, fileKey, flags, texFlags) : CreateBlpSync(file, fileKey, flags, texFlags);
+    return HandleTo(texture);
 }
 
 HTEXTURE TextureCreate(EGxTexTarget target, uint32_t width, uint32_t height, uint32_t depth, EGxTexFormat format, EGxTexFormat dataFormat, CGxTexFlags texFlags, void* userArg, GxTexUserFunc userFunc, const char* name, int32_t defaultFilter) {
@@ -2447,7 +2512,7 @@ HTEXTURE TextureCreate(EGxTexTarget target, uint32_t width, uint32_t height, uin
     texture->asyncObject = nullptr;
     SStrCopy(texture->filename, name ? name : "UniqueTexture", sizeof(texture->filename));
 
-    return reinterpret_cast<HTEXTURE>(HandleCreate(texture, "HTEXTURE"));
+    return HandleTo(texture);
 }
 
 HTEXTURE TextureCreateBlob(char* fileName, CGxTexFlags texFlags, CStatus* status, int32_t defaultFilter) {
@@ -2488,7 +2553,7 @@ HTEXTURE TextureCreateBlob(char* fileName, CGxTexFlags texFlags, CStatus* status
         texture->gxTexFlags = texFlags;
         SStrCopy(texture->filename, fileName, STORM_MAX_STR);
         CTextureBlob::CreateTexture(texture, blobTexture);
-        handle = reinterpret_cast<HTEXTURE>(HandleCreate(texture, "HTEXTURE"));
+        handle = HandleTo(texture);
     }
 
     if (extension) {
@@ -2521,8 +2586,13 @@ void TextureCacheNewTexture(HTEXTURE texture, CGxTexFlags texFlags) {
     uint32_t hashval = SStrHashHT(textureptr->filename);
     HASHKEY_TEXTUREFILE key;
     key.m_filename = textureptr->filename;
+    key.m_number = textureptr->number;
     key.m_texFlags = texFlags;
     s_textureCache.Insert(textureptr, hashval, key);
+
+    if (textureptr->fileNumber) {
+        s_texturesOfFiles.emplace(textureptr->fileNumber, textureptr);
+    }
 }
 
 void TextureCacheNewTexture(HTEXTURE texture, const CImVector& color) {
@@ -2550,7 +2620,7 @@ HTEXTURE TextureCreateSolid(const CImVector& color) {
     }
 
     FillInSolidTexture(color, texture);
-    HTEXTURE handle = reinterpret_cast<HTEXTURE>(HandleCreate(texture, "HTEXTURE"));
+    HTEXTURE handle = HandleTo(texture);
     TextureCacheNewTexture(handle, color);
 
     return handle;
@@ -2567,30 +2637,19 @@ HTEXTURE CreateTgaTexture(const char* fileName, char* extension, int32_t flags, 
         return nullptr;
     }
 
-    uint32_t width = image.Width();
-    uint32_t height = image.Height();
-    EGxTexTarget target = GxTex_2d;
-
-    if (width == 6 * height) {
-        target = GxTex_CubeMap;
-        width /= 6;
-    }
-
-    if (width < 8 || height < 8) {
+    if (!IsTgaLargeEnough(image)) {
         status->Add(STATUS_FATAL, "Error loading file \"%s\": Texture size must be at least %dx%d\n", fileName, 8, 8);
         return TextureCreateSolid(s_defaultColor);
+    }
+
+    if (CTexture* known = FindByFile(image.m_file->m_number, texFlags)) {
+        return HandleTo(known);
     }
 
     CTexture* texture = new ("HTEXTURE", SLOG_OBJECT) CTexture;
 
     if (!texture) {
         return nullptr;
-    }
-
-    texture->alphaBits = image.AlphaBits();
-
-    if (!texture->alphaBits) {
-        texture->flags |= CTexture::FLAGS::IS_OPAQUE;
     }
 
     if (flags) {
@@ -2602,32 +2661,49 @@ HTEXTURE CreateTgaTexture(const char* fileName, char* extension, int32_t flags, 
     }
 
     SStrCopy(texture->filename, fileName, sizeof(texture->filename));
-    STORM_ASSERT(texture->atlas == NULL);
-    STORM_ASSERT(texture->m_gxTex == NULL);
-    texture->m_gxTex = TextureAllocGxTex(target, width, height, 0, GxTex_Argb8888, texFlags, texture, UpdateTgaTexture, GxTex_Argb8888, texture->filename);
+    texture->fileNumber = image.m_file->m_number;
+    texture->gxTexFlags = texFlags;
 
-    if (!texture->m_gxTex) {
+    if (!SetTga(texture, image)) {
         texture->~CTexture();
         SMemFree(texture, __FILE__, __LINE__, 0);
         return nullptr;
     }
 
-    texture->gxTexTarget = target;
-    texture->gxWidth = width;
-    texture->gxHeight = height;
-
-    return reinterpret_cast<HTEXTURE>(HandleCreate(texture, "HTEXTURE"));
+    return HandleTo(texture);
 }
 
-HTEXTURE TextureCreate(const char* fileName, CGxTexFlags texFlags, CStatus* status, uint32_t flags) {
-    if (!fileName) {
-        DebugValidate("fileName");
-        SErrSetLastError(STORM_ERROR_INVALID_PARAMETER);
-        return nullptr;
+/** Keeps a new texture to be found again; one that had its file already is kept. */
+static void KeepTexture(HTEXTURE texture, CGxTexFlags texFlags) {
+    if (!TextureOf(texture)->m_key.m_filename) {
+        TextureCacheNewTexture(texture, texFlags);
+    }
+}
+
+/** What TextureCreate does with a number: there is no extension to complete and no kind to try. */
+static HTEXTURE CreateOfNumber(uint32_t number, CGxTexFlags texFlags, uint32_t flags) {
+    const FileText text{ FileKey(number) };
+    HASHKEY_TEXTUREFILE key;
+    key.m_filename = const_cast<char*>(text.Get());
+    key.m_number = number;
+    key.m_texFlags = texFlags;
+
+    if (CTexture* texture = s_textureCache.Ptr(SStrHashHT(text.Get()), key)) {
+        return HandleTo(texture);
     }
 
-    if (!fileName[0]) {
-        DebugValidate("fileName[0]");
+    const HTEXTURE texture = CreateBlpTexture(FileKey(number), nullptr, flags, texFlags);
+
+    if (texture) {
+        KeepTexture(texture, texFlags);
+    }
+
+    return texture;
+}
+
+HTEXTURE TextureCreate(FileKey file, CGxTexFlags texFlags, CStatus* status, uint32_t flags) {
+    if (file.IsEmpty()) {
+        DebugValidate("fileName");
         SErrSetLastError(STORM_ERROR_INVALID_PARAMETER);
         return nullptr;
     }
@@ -2645,10 +2721,21 @@ HTEXTURE TextureCreate(const char* fileName, CGxTexFlags texFlags, CStatus* stat
     texFlags.m_maxAnisotropy = texFlags.m_filter == GxTex_Anisotropic ? s_maxAnisotropy : 1;
     CGxTexFlags requested = texFlags;
 
+    const FileIdentity identity = file.IsNumber() ? SFile::Identify(file) : FileIdentity{ file.GetName() };
+
+    if (!identity.name) {
+        if (const HTEXTURE texture = CreateOfNumber(file.GetNumber(), texFlags, flags)) {
+            return texture;
+        }
+
+        TextureReportLoadError("texture", FileText(file).Get(), status);
+        return TextureCreateSolid(s_defaultColor);
+    }
+
     int32_t tries = 2;
     int32_t type = 1;
     char name[260];
-    SStrCopy(name, fileName, 260);
+    SStrCopy(name, identity.name, 260);
     char* extension = OsPathFindExtensionWithDot(name);
 
     if ((flags & 8) && extension) {
@@ -2674,7 +2761,7 @@ HTEXTURE TextureCreate(const char* fileName, CGxTexFlags texFlags, CStatus* stat
         }
 
         if (texture) {
-            TextureCacheNewTexture(texture, requested);
+            KeepTexture(texture, requested);
             return texture;
         }
 
@@ -2682,7 +2769,7 @@ HTEXTURE TextureCreate(const char* fileName, CGxTexFlags texFlags, CStatus* stat
         type = (type + 1) % 2;
     }
 
-    TextureReportLoadError("texture", fileName, status);
+    TextureReportLoadError("texture", identity.name, status);
 
     return TextureCreateSolid(s_defaultColor);
 }

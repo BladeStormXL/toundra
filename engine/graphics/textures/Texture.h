@@ -5,6 +5,7 @@
 #include <windows.h>
 #include "engine/base/Handle.h"
 #include "engine/base/Status.h"
+#include "engine/blizzard-core/files/FileKey.h"
 #include "engine/graphics/images/Types.h"
 #include "engine/graphics/textures/TextureLevels.h"
 #include "engine/graphics/device/gpu-resources/CGxTex.h"
@@ -44,6 +45,8 @@ class CGxTexCache {
 class HASHKEY_TEXTUREFILE {
     public:
     char* m_filename;
+    /// The number of a texture that was asked for by one: a name of digits alone is another file.
+    uint32_t m_number;
     CGxTexFlags m_texFlags;
     uint32_t m_anyTexFlags : 1;
 
@@ -81,7 +84,12 @@ class CTexture : public CHandleObject, public TSHashObject<CTexture, HASHKEY_TEX
     int32_t atlasBlockIndex;
     TextureLevels levels;
     TSLink<CTexture> link;
+    /// Without its extension; the digits of `number` for one that was asked for by its number.
     char filename[260];
+    /// 0 for one that was asked for by its name.
+    uint32_t number;
+    /// Which file it came from, whatever it was asked by (SFileImpl::m_number); 0 when that is not known.
+    uint32_t fileNumber;
 
     ~CTexture() override;
     const char* GetObjectName() override;
@@ -124,16 +132,20 @@ void AsyncTextureProcess(CAsyncObject* object, BOOL immediate);
 int32_t AsyncTextureStatus();
 void AsyncTextureSuccessCallback(CTexture* texture);
 void AsyncTextureWait(CTexture* texture);
-CTexture* CreateBlpAsync(char* extension, const char* fileName, uint32_t flags, CGxTexFlags texFlags);
-CTexture* CreateBlpSync(const char* fileName, char* extension, uint32_t flags, CGxTexFlags texFlags);
-HTEXTURE CreateBlpTexture(const char* fileName, char* extension, uint32_t flags, CGxTexFlags texFlags);
+/** Both take the file, open: a TGA too when it is asked for by its number. @param name the file without its extension, or its number */
+CTexture* CreateBlpAsync(SFileImpl* file, FileKey name, uint32_t flags, CGxTexFlags texFlags);
+CTexture* CreateBlpSync(SFileImpl* file, FileKey name, uint32_t flags, CGxTexFlags texFlags);
+/** @param extension where the name has its own, or could; null when there is nothing to complete */
+HTEXTURE CreateBlpTexture(FileKey fileKey, char* extension, uint32_t flags, CGxTexFlags texFlags);
 HTEXTURE CreateTgaTexture(const char* fileName, char* extension, int32_t flags, CGxTexFlags texFlags, CStatus* status);
 void FillInSolidTexture(const CImVector& color, CTexture* texture);
 MipBits* GetDefaultTexture(EGxTexTarget target, uint32_t width, uint32_t height);
-int32_t LoadBlpMips(char* fileName, char* extension, int32_t flags, MipBits** images, uint32_t* width, uint32_t* height, int32_t* opaque, uint32_t* alphaBits, PIXEL_FORMAT* pixelFormat);
-int32_t LoadBlpWithAlias(char* fileName, int32_t flags, MipBits** images);
+/** Closes the file. @param fileName for the log */
+int32_t LoadBlpMips(SFileImpl* file, const char* fileName, MipBits** images, uint32_t* width, uint32_t* height, int32_t* opaque, uint32_t* alphaBits, PIXEL_FORMAT* pixelFormat);
+int32_t LoadBlpWithAlias(const CTexture* texture, MipBits** images);
 uint32_t LoadPredrawnMips(CTgaFile* image, const char* format, int32_t flags, MipBits* images);
-int32_t LoadTgaMips(char* fileName, char* extension, int32_t flags, MipBits** images, uint32_t* width, uint32_t* height, EGxTexFormat* gxTexFormat, int32_t* opaque, uint32_t* alphaBits, PIXEL_FORMAT* pixelFormat);
+/** Closes the file. @param fileName the start of the names of its levels, when they are files of their own; null for none */
+int32_t LoadTgaMips(SFileImpl* file, const char* fileName, int32_t flags, MipBits** images, uint32_t* width, uint32_t* height, EGxTexFormat* gxTexFormat, int32_t* opaque, uint32_t* alphaBits, PIXEL_FORMAT* pixelFormat);
 char* OsPathFindExtensionWithDot(const char* path);
 int32_t PumpBlpTextureAsync(CTexture* texture, void* data, uint32_t bytes);
 void GxTexNullUserFunc(EGxTexCommand command, uint32_t width, uint32_t height, uint32_t face, uint32_t level, void* userArg, uint32_t& texelStrideInBytes, const void*& texels);
@@ -156,11 +168,12 @@ int32_t TextureCanUpdate(HTEXTURE texture);
 /** Gives back a texture that was asked for or duplicated: the last one to do so frees it. */
 void TextureClose(HTEXTURE texture);
 void TextureComputeLoadProgress(HTEXTURE texture, int64_t& loaded, int64_t& total);
-HTEXTURE TextureCreate(const char* fileName, CGxTexFlags texFlags, CStatus* status, uint32_t flags);
+/** One texture stands for a file, whether it is asked for by its name or by its number, as far as the storage knows both. */
+HTEXTURE TextureCreate(FileKey file, CGxTexFlags texFlags, CStatus* status, uint32_t flags);
 HTEXTURE TextureCreate(EGxTexTarget target, uint32_t width, uint32_t height, uint32_t depth, EGxTexFormat format, EGxTexFormat dataFormat, CGxTexFlags texFlags, void* userArg, GxTexUserFunc userFunc, const char* name, int32_t defaultFilter);
 HTEXTURE TextureCreate(uint32_t width, uint32_t height, EGxTexFormat format, EGxTexFormat dataFormat, CGxTexFlags texFlags, void* userArg, GxTexUserFunc userFunc, const char* name, int32_t defaultFilter);
 HTEXTURE TextureCreateBlob(char* fileName, CGxTexFlags texFlags, CStatus* status, int32_t defaultFilter);
-SFileImpl* TextureCreateOpenFile(const char* fileName, int32_t flags);
+SFileImpl* TextureCreateOpenFile(FileKey fileKey, int32_t flags);
 HTEXTURE TextureCreateSolid(const CImVector& color);
 void TextureDestroy();
 TEXFILETYPE TextureDiscoverFileType(const char* fileName);
@@ -195,11 +208,11 @@ int32_t TextureIsLoaded(HTEXTURE texture);
 bool TextureIsUnreadable(HTEXTURE texture);
 int32_t TextureIsOpaque(HTEXTURE texture);
 int32_t TextureIsReadyNow(HTEXTURE texture);
-int32_t TextureIsSame(HTEXTURE texture, const char* fileName);
+int32_t TextureIsSame(HTEXTURE texture, FileKey file);
 void TextureInitialize();
 int32_t TextureLoadBlob(const char* fileName);
-int32_t TextureLoadBlpMips(char* fileName, char* extension, int32_t flags, MipBits** images, uint32_t* width, uint32_t* height, EGxTexFormat* gxTexFormat, int32_t* opaque, uint32_t* alphaBits, PIXEL_FORMAT* pixelFormat);
-MipBits* TextureLoadImage(const char* fileName, uint32_t* width, uint32_t* height, PIXEL_FORMAT* dataFormat, int32_t* opaque, CStatus* status, uint32_t* alphaBits, int32_t flags);
+int32_t TextureLoadBlpMips(FileKey file, int32_t flags, MipBits** images, uint32_t* width, uint32_t* height, EGxTexFormat* gxTexFormat, int32_t* opaque, uint32_t* alphaBits, PIXEL_FORMAT* pixelFormat);
+MipBits* TextureLoadImage(FileKey file, uint32_t* width, uint32_t* height, PIXEL_FORMAT* dataFormat, int32_t* opaque, CStatus* status, uint32_t* alphaBits, int32_t flags);
 void TextureNotifyGxRestart();
 int32_t TextureOnAtlas(HTEXTURE texture);
 TEXFILETYPE TexturePickAlternateFilename(const char* fileName, TEXFILETYPE type, char* newpath, uint32_t size);

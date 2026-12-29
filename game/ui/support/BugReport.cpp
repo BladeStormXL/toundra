@@ -307,12 +307,13 @@ static void ReportLooseOverrides(FILE* file, const std::filesystem::path& root) 
     fprintf(file, "  summary: %u loose file(s)\n\n", count);
 }
 
-static void ReportFile(FILE* file, const char* name, const char* stockMd5 = nullptr) {
-    if (!name || !name[0]) {
+static void ReportFile(FILE* file, FileKey asked, const char* stockMd5 = nullptr) {
+    if (asked.IsEmpty()) {
         return;
     }
 
-    std::string lookup = name;
+    const FileIdentity identity = SFile::Identify(asked);
+    std::string lookup = identity.name ? identity.name : FileText(asked).Get();
     std::string lower = ToLower(lookup);
 
     if (lower.size() > 4 && (lower.compare(lower.size() - 4, 4, ".mdx") == 0 || lower.compare(lower.size() - 4, 4, ".mdl") == 0)) {
@@ -322,10 +323,11 @@ static void ReportFile(FILE* file, const char* name, const char* stockMd5 = null
     fprintf(file, "  %s\n", lookup.c_str());
 
     char path[260];
-    SFILE_TYPE type = SFILE_PLAIN;
+    // A number without a name is only in the storage.
+    SFILE_TYPE type = SFILE_STORAGE;
     System_SFile::ARCHIVEREC* winner = nullptr;
 
-    if (!System_SFile2::FindFile(lookup.c_str(), path, sizeof(path), 0, &type, &winner, nullptr)) {
+    if (identity.name ? !System_SFile2::FindNamedFile(lookup.c_str(), path, sizeof(path), 0, &type, &winner, nullptr) : !SFile::FileExists(asked)) {
         fprintf(file, "    used: NOT FOUND\n");
         return;
     }
@@ -374,15 +376,10 @@ static void ReportFile(FILE* file, const char* name, const char* stockMd5 = null
     }
 }
 
-static const char* DisplayModelName(int32_t displayId) {
+static FileKey DisplayModelFile(int32_t displayId) {
     const CreatureDisplayRow* display = CreatureLooks::FindDisplay(displayId);
-
-    if (!display) {
-        return nullptr;
-    }
-
-    const CreatureModelRow* model = CreatureLooks::ModelOf(*display);
-    return model ? model->modelName : nullptr;
+    const CreatureModelRow* model = display ? CreatureLooks::ModelOf(*display) : nullptr;
+    return model ? model->File() : FileKey();
 }
 
 static void ReportUnit(FILE* file, const char* label, WOWGUID guid) {
@@ -396,17 +393,14 @@ static void ReportUnit(FILE* file, const char* label, WOWGUID guid) {
         return;
     }
 
-    const char* model = nullptr;
-    unit->GetModelFileName(&model);
-
     fprintf(file, "[%s]\n", label);
     fprintf(file, "  guid %016llx  display %u  native %u  mount display %u\n", static_cast<unsigned long long>(guid.m_guid), unit.Fields().unitFieldDisplayid, unit.Fields().unitFieldNativedisplayid, unit.Fields().unitFieldMountdisplayid);
-    ReportFile(file, model);
+    ReportFile(file, unit->GetModelFile());
 
     if (unit.Fields().unitFieldMountdisplayid) {
-        const char* mount = DisplayModelName(unit.Fields().unitFieldMountdisplayid);
+        const FileKey mount = DisplayModelFile(unit.Fields().unitFieldMountdisplayid);
 
-        if (mount) {
+        if (!mount.IsEmpty()) {
             ReportFile(file, mount);
         } else {
             fprintf(file, "  mount display %u has no CreatureDisplayInfo/CreatureModelData record\n", unit.Fields().unitFieldMountdisplayid);

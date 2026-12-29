@@ -52,7 +52,7 @@ struct TerrainTileLoad {
 
     struct Part {
         /// Empty for a part the map names no file for.
-        std::string name;
+        KeptFileKey key;
         std::unique_ptr<std::byte[]> bytes;
         uint32_t size = 0;
         /// The part has a name, and its file could not be opened or read.
@@ -62,11 +62,11 @@ struct TerrainTileLoad {
         void Read() {
             SFileImpl* file = nullptr;
 
-            if (this->name.empty()) {
+            if (this->key.IsEmpty()) {
                 return;
             }
 
-            if (!SFileOpenFile(this->name.c_str(), &file)) {
+            if (!SFileOpenFile(this->key, &file)) {
                 this->unread = true;
                 return;
             }
@@ -267,9 +267,9 @@ void CMapArea::LoadTerrainTexture(CMapAreaTexture& mapAreaTexture, int32_t textu
     const uint32_t flags = this->tile->textures[textureId].flags;
 
     if (this->tile->textures[textureId].name == TerrainTexture::NO_NAME) {
-        // A texture named by number is the file to draw, as it is. One no table names, or numbered 0, is drawn black.
-        if (mapAreaTexture.m_texName[0]) {
-            mapAreaTexture.m_texture = CMap::LoadTexture(mapAreaTexture.m_texName);
+        // A texture named by number is the file to draw, as it is. One that is not there, or numbered 0, is drawn black.
+        if (!mapAreaTexture.m_file.IsEmpty()) {
+            mapAreaTexture.m_texture = CMap::LoadTexture(mapAreaTexture.m_file);
         } else {
             CImVector color;
             color.b = 0x00;
@@ -285,7 +285,7 @@ void CMapArea::LoadTerrainTexture(CMapAreaTexture& mapAreaTexture, int32_t textu
     // Without its file of shine and without pixel shaders, a layer is drawn black.
     if ((flags & TerrainTexture::F_NO_SPECULAR) || !CMap::enableSpecularTerrain) {
         if (!(flags & TerrainTexture::F_NO_SPECULAR) || shaders) {
-            mapAreaTexture.m_texture = CMap::LoadTexture(mapAreaTexture.m_texName);
+            mapAreaTexture.m_texture = CMap::LoadTexture(mapAreaTexture.m_file);
         } else {
             CImVector color;
             color.b = 0x00;
@@ -296,8 +296,9 @@ void CMapArea::LoadTerrainTexture(CMapAreaTexture& mapAreaTexture, int32_t textu
         }
     } else {
         char fileName[256];
-        STORM_ASSERT((SStrLen(mapAreaTexture.m_texName) + 2) < sizeof(fileName));
-        SStrCopy(fileName, mapAreaTexture.m_texName, STORM_MAX_STR);
+        const char* const name = this->tile->Name(this->tile->textures[textureId].name);
+        STORM_ASSERT((SStrLen(name) + 2) < sizeof(fileName));
+        SStrCopy(fileName, name, STORM_MAX_STR);
         char* dot = SStrChrR(fileName, '.');
         STORM_ASSERT(dot);
         SStrCopy(dot, "_s.blp", STORM_MAX_STR);
@@ -315,11 +316,10 @@ HTEXTURE CMapArea::HeightTexture(uint32_t textureId) {
     if (!slot.asked) {
         slot.asked = true;
         const uint32_t file = this->tile->textures[textureId].heightFile;
-        char name[260];
 
         // A file that is not there would give a texture of one colour, which says nothing of heights.
-        if (file && CMap::PlacedFileName(*this->tile, file, TerrainTexture::NO_NAME, "blp", this, name, sizeof(name)) && SFile::FileExists(name)) {
-            slot.texture = CMap::LoadTexture(name);
+        if (const FileKey heights = CMap::PlacedFile(*this->tile, file, TerrainTexture::NO_NAME, this); !heights.IsEmpty() && SFile::FileExists(heights)) {
+            slot.texture = CMap::LoadTexture(heights);
         }
     }
 
@@ -503,28 +503,10 @@ void CMapArea::LoadTextures() {
 
     this->m_textures.m_chunk = 16;
 
-    // The names of the textures named by number are kept here: the list does not grow once it is filled, so the
-    // textures may point into it.
-    size_t byNumber = 0;
-
-    for (const TerrainTexture& texture : this->tile->textures) {
-        byNumber += texture.name == TerrainTexture::NO_NAME;
-    }
-
-    this->m_textureNames.clear();
-    this->m_textureNames.reserve(byNumber);
-
     for (const TerrainTexture& texture : this->tile->textures) {
         CMapAreaTexture* areaTexture = this->m_textures.New();
         areaTexture->m_texture = nullptr;
-
-        if (texture.name == TerrainTexture::NO_NAME) {
-            char name[260];
-            CMap::PlacedFileName(*this->tile, texture.file, TerrainTexture::NO_NAME, "blp", this, name, sizeof(name));
-            areaTexture->m_texName = this->m_textureNames.emplace_back(name).c_str();
-        } else {
-            areaTexture->m_texName = this->tile->Name(texture.name);
-        }
+        areaTexture->m_file = texture.name == TerrainTexture::NO_NAME ? CMap::PlacedFile(*this->tile, texture.file, TerrainTexture::NO_NAME, this) : FileKey(this->tile->Name(texture.name));
 
         if (!streaming) {
             this->LoadTerrainTexture(this->m_textures.m_data[this->m_textures.Count() - 1], this->m_textures.Count() - 1);
@@ -591,9 +573,7 @@ void CMapArea::PostloadCallback(void* param) {
         load->report.reason = "the file could not be read";
     }
 
-    char fileName[256];
-    CMap::TileFileName(area->index.x, area->index.y, CMap::TILE_FILE_ROOT, fileName, sizeof(fileName));
-    LogReport(fileName, load->report);
+    LogReport(CMap::TileFile(area->index.x, area->index.y, CMap::TILE_FILE_ROOT).GetText().c_str(), load->report);
 
     // The ground is shown without what a file that could not be read sets on it, and the console says so. On a map
     // that names its tiles by their place, a tile without the file of what is seen from far is usual.
@@ -601,7 +581,7 @@ void CMapArea::PostloadCallback(void* param) {
 
     for (uint32_t part = TerrainTileLoad::PART_OBJECTS; part < TerrainTileLoad::PART_COUNT; part++) {
         if (load->parts[part].unread && (part == TerrainTileLoad::PART_OBJECTS || load->partsByNumber)) {
-            ConsoleWriteA("Tile without its %s: %s could not be read", WARNING_COLOR, PART_TEXT[part], load->parts[part].name.c_str());
+            ConsoleWriteA("Tile without its %s: %s could not be read", WARNING_COLOR, PART_TEXT[part], load->parts[part].key.GetText().c_str());
         }
     }
 
@@ -620,12 +600,12 @@ CMapArea::CMapArea() {
     memset(this->chunkTable, 0, sizeof(this->chunkTable));
 }
 
-void CMapArea::Load(const char* fileName) {
+void CMapArea::Load(FileKey fileKey) {
     STORM_ASSERT(!this->IsRequested());
 
     // A tile that cannot be opened is a tile without ground: it never closes the client.
     SFileImpl* file = nullptr;
-    const uint32_t size = SFileOpenFile(fileName, &file) ? SFileGetFileSize(file, nullptr) : 0;
+    const uint32_t size = SFileOpenFile(fileKey, &file) ? SFileGetFileSize(file, nullptr) : 0;
 
     if (!size) {
         // Nothing to read: the file thread is not asked for it.
@@ -636,7 +616,7 @@ void CMapArea::Load(const char* fileName) {
             SFileCloseFile(file);
         }
 
-        LogReport(fileName, report);
+        LogReport(FileText(fileKey).Get(), report);
         this->Attach(nullptr, nullptr);
         return;
     }
@@ -650,15 +630,11 @@ void CMapArea::Load(const char* fileName) {
 
     this->load->partsByNumber = CMap::s_map.filesByNumber;
 
-    // The names of the other files, should the ground turn out to be that of a tile in several files.
+    // The other files, should the ground turn out to be that of a tile in several files.
     static constexpr CMap::TILE_FILE KINDS[TerrainTileLoad::PART_COUNT] = { CMap::TILE_FILE_TEXTURES, CMap::TILE_FILE_OBJECTS, CMap::TILE_FILE_FAR_OBJECTS };
 
     for (uint32_t part = 0; part < TerrainTileLoad::PART_COUNT; part++) {
-        char name[256];
-
-        if (CMap::TileFileName(this->index.x, this->index.y, KINDS[part], name, sizeof(name))) {
-            this->load->parts[part].name = name;
-        }
+        this->load->parts[part].key = CMap::TileFile(this->index.x, this->index.y, KINDS[part]);
     }
 
     this->load->size = size;

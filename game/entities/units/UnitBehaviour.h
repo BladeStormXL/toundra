@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <windows.h>
+#include "engine/blizzard-core/files/FileKey.h"
 #include "game/entities/objects/ObjectBehaviour.h"
 #include "game/entities/units/Types.h"
 #include "game/entities/units/Unit.h"
@@ -46,7 +47,7 @@ namespace UnitBase {
     void GetDefenseSkillRank(const CGObject_C& object, int32_t& rank, int32_t& bonus);
     void GetAttackSkillRank(const CGObject_C& object, int32_t hand, int32_t& rank, int32_t& bonus);
     BOOL ShouldFadeIn(const CGObject_C& object);
-    int32_t GetModelFileName(const CGObject_C& object, const char** name);
+    FileKey GetModelFile(const CGObject_C& object);
     const CGUnitVirtualItem* GetVirtualItem(const CGObject_C& object, VIRTUAL_MONSTER_SLOT slot, bool ignoreDisarm);
     C3Vector GetNamePosition(const CGObject_C& object);
     float GetRenderFacing(const CGObject_C& object);
@@ -129,7 +130,7 @@ constexpr UnitBehaviour::UnitBehaviour() {
     this->m_getTrueScale = &UnitBase::GetTrueScale;
     this->m_getMatrix = &UnitBase::GetMatrix;
     this->m_shouldFadeIn = &UnitBase::ShouldFadeIn;
-    this->m_getModelFileName = &UnitBase::GetModelFileName;
+    this->m_getModelFile = &UnitBase::GetModelFile;
     this->m_getNamePosition = &UnitBase::GetNamePosition;
     this->m_getRenderFacing = &UnitBase::GetRenderFacing;
     this->m_isTransport = &UnitBase::IsTransport;

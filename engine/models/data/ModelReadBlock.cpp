@@ -1,7 +1,6 @@
 #include <algorithm>
 #include <cmath>
 #include <vector>
-#include "engine/formats/names/FileNames.h"
 #include "engine/models/data/ModelReadParts.h"
 
 // The model block: what the stock files and the newer ones lay out the same way, but for two records.
@@ -73,6 +72,7 @@ class BlockReader {
     BlockReader(const Source& source, const BlockLayout& layout, const ModelChunks* chunks, const ModelReadContext& context, ModelReadNotes& notes, Arena& arena)
         : m_source(source), m_block(source.block), m_layout(layout), m_chunks(chunks), m_context(context), m_notes(notes), m_arena(arena), m_names(arena.Ceiling()) {}
 
+
     std::unique_ptr<ModelData> Read();
 
     private:
@@ -110,20 +110,6 @@ class BlockReader {
         const Bytes bytes = m_block.subspan(array.count ? array.offset : 0, array.count);
         const auto zero = std::find(bytes.begin(), bytes.end(), std::byte(0));
         return Formats::Characters(bytes.first(static_cast<size_t>(zero - bytes.begin())));
-    }
-
-    /// A file named by number, with its name when a table gives one.
-    ModelFile FileByNumber(uint32_t id) {
-        ModelFile file;
-        file.id = id;
-
-        if (id) {
-            const std::string_view name = m_context.names ? m_context.names->Find(id) : std::string_view();
-            file.name = m_names.Add(name);
-            m_notes.filesWithoutName += name.empty();
-        }
-
-        return file;
     }
 
     bool BoneExists(uint32_t bone) const {
@@ -231,7 +217,7 @@ bool BlockReader::ReadTextures() {
         if (!numbers.empty()) {
             const bool listed = static_cast<size_t>(i) * 4 + 4 <= numbers.size();
             m_notes.texturesWithoutNumber += !listed;
-            texture.file = this->FileByNumber(listed ? Load<uint32_t>(numbers, static_cast<size_t>(i) * 4) : 0);
+            texture.file = { .id = listed ? Load<uint32_t>(numbers, static_cast<size_t>(i) * 4) : 0 };
         } else {
             texture.file.name = m_names.Add(this->TextOf(nameAt));
         }
@@ -706,13 +692,13 @@ bool BlockReader::ReadEmitterChunks(std::span<ModelEmitter> emitters) {
         ModelEmitter& emitter = emitters[i];
 
         if (i * 4 + 4 <= chunks.emitterGeometry.size()) {
-            emitter.geometryModel = this->FileByNumber(Load<uint32_t>(chunks.emitterGeometry, i * 4));
+            emitter.geometryModel = { .id = Load<uint32_t>(chunks.emitterGeometry, i * 4) };
         } else {
             m_notes.emitterGeometryShort += !chunks.emitterGeometry.empty();
         }
 
         if (i * 4 + 4 <= chunks.emitterRecursion.size()) {
-            emitter.recursionModel = this->FileByNumber(Load<uint32_t>(chunks.emitterRecursion, i * 4));
+            emitter.recursionModel = { .id = Load<uint32_t>(chunks.emitterRecursion, i * 4) };
         } else {
             m_notes.emitterRecursionShort += !chunks.emitterRecursion.empty();
         }

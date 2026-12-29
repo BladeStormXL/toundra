@@ -4048,12 +4048,8 @@ static int32_t Script_SetPortraitTexture(lua_State* L) {
 
         if (object->m_obj->m_type & TYPE_CORPSE) {
             const Corpse corpse = Corpse::From(object);
-            const char* portrait = Corpses::GetPortraitTexture(corpse);
 
-            if (portrait && *portrait) {
-                char fileName[260];
-                SStrPrintf(fileName, sizeof(fileName), "interface\\icons\\%s", portrait);
-                SetPortraitTexture(texture, fileName);
+            if (SetPortraitTexture(texture, Corpses::GetPortraitFile(corpse))) {
                 lua_pushboolean(L, 1);
                 return 1;
             }

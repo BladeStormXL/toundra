@@ -31,6 +31,7 @@ class ModelKeysLoad {
         std::unique_ptr<const ModelSequenceKeys> skeleton;
     };
 
+    /// @param fileName  for the log
     ModelKeysLoad(std::string fileName, std::shared_ptr<const ModelData> model, std::shared_ptr<const ModelSkeletonFile> skeletonFile);
     ~ModelKeysLoad();
     ModelKeysLoad(const ModelKeysLoad&) = delete;

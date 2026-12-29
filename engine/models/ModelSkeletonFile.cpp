@@ -5,7 +5,6 @@
 #include <utility>
 #include "engine/models/ModelFileLoad.h"
 #include "engine/models/data/ModelRead.h"
-#include "engine/services/WorldFileNames.h"
 
 // See ModelSkeletonFile.h.
 
@@ -24,17 +23,15 @@ std::mutex s_lock;
 std::unordered_map<uint32_t, std::weak_ptr<Entry>> s_skeletons;
 
 void Read(ModelSkeletonFile& skeleton) {
-    char name[260];
-    WorldFileNames::Find(skeleton.file, "skel", name, sizeof(name));
     ModelFileBytes bytes;
 
-    if (!bytes.Read(name)) {
-        skeleton.refusal = std::string(name) + ": the file is not there, or could not be read";
+    if (!bytes.Read(FileKey(skeleton.file))) {
+        skeleton.refusal = std::to_string(skeleton.file) + ": the file is not there, or could not be read";
         return;
     }
 
     Formats::ReadReport report;
-    report.file = name;
+    report.file = std::to_string(skeleton.file);
     skeleton.own = ReadSkeleton(bytes.All(), report);
 
     if (!skeleton.own) {

@@ -6,7 +6,6 @@
 #include "engine/models/ModelGeometry.h"
 #include "engine/models/ModelSkeletonFile.h"
 #include "engine/models/data/ModelRead.h"
-#include "engine/services/WorldFileNames.h"
 
 // See ModelFileLoad.h.
 
@@ -45,10 +44,10 @@ bool ModelFileBytes::Make(uint32_t count) {
     return this->bytes != nullptr;
 }
 
-bool ModelFileBytes::Read(const char* fileName) {
+bool ModelFileBytes::Read(FileKey fileKey) {
     SFileImpl* file = nullptr;
 
-    if (!SFileOpenFile(fileName, &file)) {
+    if (!SFileOpenFile(fileKey, &file)) {
         return false;
     }
 
@@ -94,8 +93,6 @@ void ModelFileLoad::ReadModelFile() {
         }
     }
 
-    // Only a file made of chunks names others by number.
-    context.names = facts.chunked ? &WorldFileNames::All() : nullptr;
     this->model = ReadModel(this->modelFile.All(), context, report);
 
     if (!this->model) {
@@ -113,19 +110,17 @@ void ModelFileLoad::ReadModelFile() {
     }
 
     if (skinNumber < this->model->skinFiles.size()) {
-        char name[260];
-        WorldFileNames::Find(this->model->skinFiles[skinNumber], "skin", name, sizeof(name));
-        this->skinFileName = name;
+        this->skinFileKey = FileKey(this->model->skinFiles[skinNumber]);
     } else {
         char number[16];
         snprintf(number, sizeof(number), "%02u.skin", skinNumber);
-        this->skinFileName = BaseOf(this->fileName) + number;
+        this->skinFileKey = FileKey(BaseOf(this->fileName) + number);
     }
 }
 
 void ModelFileLoad::ReadSkinFile() {
     Formats::ReadReport report;
-    report.file = this->skinFileName;
+    report.file = this->skinFileKey.GetText();
     this->geometry = MakeModelGeometry(this->fileName.c_str());
     this->skin = ReadModelSkin(this->skinFile.All(), this->modelFile.All(), *this->model, this->geometry.get(), report);
 
@@ -151,7 +146,7 @@ void ModelLevelLoad::Read(void* load) {
     }
 
     Formats::ReadReport report;
-    report.file = level.skinFileName;
+    report.file = level.skinFileKey.GetText();
     level.geometry = MakeModelGeometry(level.fileName.c_str());
     level.skin = ReadModelSkin(level.skinFile.All(), modelFile.All(), *level.model, level.geometry.get(), report);
 

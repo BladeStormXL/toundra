@@ -158,10 +158,8 @@ void CGObject_C::ModelLoaded(CM2Model* model) {
 
 void CGObject_C::AddWorldObject() {
     if (!this->m_worldModel) {
-        const char* fileName;
-
-        if (this->GetModelFileName(&fileName)) {
-            CM2Model* model = World::s_m2Scene->CreateModel(fileName, 0);
+        if (const FileKey file = this->GetModelFile(); !file.IsEmpty()) {
+            CM2Model* model = World::s_m2Scene->CreateModel(file, 0);
 
             STORM_ASSERT(model);
 
@@ -471,8 +469,8 @@ void CGObject_C::UpdateInteractIconAttach() {
     this->m_behaviour->m_updateInteractIconAttach(*this);
 }
 
-int32_t CGObject_C::GetModelFileName(const char** name) const {
-    return this->m_behaviour->m_getModelFileName(*this, name);
+FileKey CGObject_C::GetModelFile() const {
+    return this->m_behaviour->m_getModelFile(*this);
 }
 
 void ObjectBase::ScaleChangeUpdate(CGObject_C& object) {

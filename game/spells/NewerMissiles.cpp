@@ -12,10 +12,10 @@
 #include "game/entities/units/UnitWeapons.h"
 #include "game/world/World.h"
 
-std::shared_ptr<CM2Model> NewerMissiles::Hold(Unit caster, int32_t attachment, const SpellVisualEffectNameRow& name, const char* file) {
+std::shared_ptr<CM2Model> NewerMissiles::Hold(Unit caster, int32_t attachment, const SpellVisualEffectNameRow& name, FileKey file) {
     CM2Model* const body = caster->GetObjectModel();
 
-    if (attachment < 0 || !file || !body || !body->IsLoaded(0, 0) || !body->HasAttachment(static_cast<uint32_t>(attachment))) {
+    if (attachment < 0 || file.IsEmpty() || !body || !body->IsLoaded(0, 0) || !body->HasAttachment(static_cast<uint32_t>(attachment))) {
         return nullptr;
     }
 

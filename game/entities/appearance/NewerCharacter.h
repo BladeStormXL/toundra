@@ -40,8 +40,8 @@ struct NewerCharacter {
         /// CharacterTexture::type.
         uint32_t type = 0;
         HTEXTURE texture = nullptr;
-        /// As the look of an item names it; empty for a choice.
-        std::string path;
+        /// As the look of an item names it; 0 for a choice.
+        uint32_t file = 0;
     };
 
     /// A model of an item that is laid at a point of the body.
@@ -58,7 +58,6 @@ struct NewerCharacter {
     /// its file and its textures read, for it to be there in the frame the body changes.
     struct Piece {
         CharacterExtraModel part;
-        std::string path;
         CM2Model* file = nullptr;
         std::vector<Picture> pictures;
     };

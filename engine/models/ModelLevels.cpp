@@ -21,7 +21,6 @@
 #include "engine/models/ModelGeometry.h"
 #include "engine/models/data/ModelData.h"
 #include "engine/services/AsyncFile.h"
-#include "engine/services/WorldFileNames.h"
 
 // See ModelLevels.h.
 
@@ -113,24 +112,17 @@ uint32_t LowerLevelCount(const ModelData& model) {
     return static_cast<uint32_t>(std::min<size_t>(count, MOST_LOWER_LEVELS));
 }
 
-std::string CM2Shared::LevelFileName(uint32_t level) const {
+KeptFileKey CM2Shared::LevelFile(uint32_t level) const {
     const ModelData& model = this->Model();
-    char name[260];
 
     if (!model.skinFiles.empty()) {
-        const uint32_t number = model.skinFiles[model.skinCount + level - 1];
-
-        if (!number) {
-            return {};
-        }
-
-        WorldFileNames::Find(number, "skin", name, sizeof(name));
-        return name;
+        return FileKey(model.skinFiles[model.skinCount + level - 1]);
     }
 
+    char end[32];
     const std::string_view fileName = this->m_fileName;
-    snprintf(name, sizeof(name), "_lod%02u.skin", level);
-    return std::string(fileName.substr(0, fileName.rfind('.'))) + name;
+    snprintf(end, sizeof(end), "_lod%02u.skin", level);
+    return FileKey(std::string(fileName.substr(0, fileName.rfind('.'))) + end);
 }
 
 CM2Shared* CM2Shared::AskLevel(uint32_t wanted) {
@@ -164,12 +156,12 @@ void CM2Shared::LoadLevel(uint32_t number) {
     load->shared = this;
     load->level = number;
     load->fileName = this->m_fileName;
-    load->skinFileName = this->LevelFileName(number);
+    load->skinFileKey = this->LevelFile(number);
     load->model = this->m_model;
     load->skeletonFile = this->m_skeletonFile;
     SFileImpl* file;
 
-    if (load->skinFileName.empty() || !SFile::OpenEx(nullptr, load->skinFileName.c_str(), (this->m_flags & SHARED_FLAGS::FLAG_DIRECT_ACCESS) >> 2, &file)) {
+    if (load->skinFileKey.IsEmpty() || !SFile::OpenEx(nullptr, load->skinFileKey, (this->m_flags & SHARED_FLAGS::FLAG_DIRECT_ACCESS) >> 2, &file)) {
         DebugLog("Model2: %s has no file for its level of detail %u\n", this->m_fileName, number);
         return;
     }
@@ -213,13 +205,13 @@ void CM2Shared::FinishLoadingLevel(uint32_t number) {
     level.state = ModelLevel::State::Refused;
 
     if (failed || !load->refusal.empty()) {
-        CGxDevice::Log("Model level refused: %s", failed ? (load->skinFileName + ": the file could not be read").c_str() : load->refusal.c_str());
+        CGxDevice::Log("Model level refused: %s", failed ? (load->skinFileKey.GetText() + ": the file could not be read").c_str() : load->refusal.c_str());
         return;
     }
 
     // What the models show of the file is said section by section. A few trees have fewer of them far away.
     if (!std::ranges::equal(load->skin->sections, this->m_skin->sections, {}, &ModelSection::id, &ModelSection::id)) {
-        CGxDevice::Log("Model level refused: %s: its sections are not those of the whole model", load->skinFileName.c_str());
+        CGxDevice::Log("Model level refused: %s: its sections are not those of the whole model", load->skinFileKey.GetText().c_str());
         return;
     }
 
@@ -230,6 +222,7 @@ void CM2Shared::FinishLoadingLevel(uint32_t number) {
     file->m_flags = (this->m_flags & (SHARED_FLAGS::FLAG_DIRECT_ACCESS | SHARED_FLAGS::FLAG_TEXTURE_PRIORITY_AND_DEFERRED_CANCEL)) | SHARED_FLAGS::FLAG_MODEL_LOADED | SHARED_FLAGS::FLAG_SKIN_LOADED;
     strcpy(file->m_fileName, this->m_fileName);
     file->m_fileNameWithoutPath = file->m_fileName + (this->m_fileNameWithoutPath - this->m_fileName);
+    file->m_fileNumber = this->m_fileNumber;
     file->m_pathHash = this->m_pathHash;
     // Beside the file, in an order of its own: GetSortKey.
     file->m_fileNameHash = this->m_fileNameHash + number;

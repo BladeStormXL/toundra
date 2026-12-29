@@ -1,4 +1,5 @@
 #include "tools/scripted-world/ScriptedWorld.h"
+#include "tools/scripted-world/NamedFiles.h"
 
 #include <algorithm>
 #include <cctype>
@@ -27,7 +28,6 @@
 #include "engine/models/M2Shared.h"
 #include "engine/models/ModelGeometry.h"
 #include "engine/models/data/ModelData.h"
-#include "engine/services/WorldFileNames.h"
 #include "game/data/Tables.h"
 #include "game/data/records/ItemRec.h"
 #include "game/data/db2/CharacterLooks.h"
@@ -223,7 +223,7 @@ static std::vector<ExtraModel> ExtraModelsOf(const char* option, const CCharacte
             ExtraModel& model = models.emplace_back(ExtraModel{ one.file, one.geosets, {} });
 
             for (const CharacterExtraTexture& texture : one.textures) {
-                model.textures.push_back({ texture.type, texture.file });
+                model.textures.push_back({ texture.type, FileKey(texture.file) });
             }
         }
 
@@ -239,9 +239,7 @@ static std::vector<ExtraModel> ExtraModelsOf(const char* option, const CCharacte
             const uint32_t number = strtoul(end + 1, &end, 10);
 
             if (*end == '=') {
-                char name[260];
-                WorldFileNames::Find(strtoul(end + 1, &end, 10), "blp", name, sizeof(name));
-                model.textures.push_back({ number, name });
+                model.textures.push_back({ number, FileKey(strtoul(end + 1, &end, 10)) });
             } else {
                 model.sections.push_back(number);
             }
@@ -404,9 +402,7 @@ static std::string BoneSetsOf(const CCharacterComponent& component) {
     std::string text;
 
     for (const uint32_t file : parts ? parts->boneSets : std::vector<uint32_t>()) {
-        char name[260];
-        WorldFileNames::Find(file, "bone", name, sizeof(name));
-        text += std::string(" ") + name;
+        text += " " + NameOf(FileKey(file));
     }
 
     return text.empty() ? " none" : text;
@@ -470,7 +466,7 @@ static void TraceWorn(const char* name, const CCharacterComponent& component) {
         const uint32_t display = component.GetItemDisplay(static_cast<ITEM_SLOT>(slot));
 
         if (const ItemLook* look = component.GetNewerModel() ? ItemLooks::Of(display, who.m_raceID, who.m_sexID, who.m_classId) : nullptr) {
-            newer += " " + std::to_string(slot) + ":" + std::to_string(display) + ">" + std::to_string(look->row->id) + "(" + std::to_string(std::ranges::count_if(look->sections, [](const std::string& path) { return !path.empty(); })) + ")";
+            newer += " " + std::to_string(slot) + ":" + std::to_string(display) + ">" + std::to_string(look->row->id) + "(" + std::to_string(std::ranges::count_if(look->sections, [](uint32_t file) { return file != 0; })) + ")";
             const uint32_t points = static_cast<uint32_t>(std::ranges::count_if(look->models, [](const ItemModel& model) { return !model.isPiece; }));
             helmets += slot == ITEMSLOT_HEAD ? std::min(points, 1u) : 0;
             shoulders += slot == ITEMSLOT_SHOULDER ? points : 0;
@@ -497,15 +493,14 @@ static void TraceWorn(const char* name, const CCharacterComponent& component) {
     const CharacterParts* parts = component.GetParts(version);
 
     for (const CharacterExtraModel& model : parts ? parts->models : std::vector<CharacterExtraModel>()) {
-        char file[260];
+        const std::string file = NameOf(FileKey(model.file));
         std::string meshes;
-        WorldFileNames::Find(model.file, "m2", file, sizeof(file));
 
         for (const uint32_t mesh : model.geosets) {
             meshes += " " + std::to_string(mesh);
         }
 
-        Trace("%s: moves with it %s; meshes%s", name, file, meshes.c_str());
+        Trace("%s: moves with it %s; meshes%s", name, file.c_str(), meshes.c_str());
     }
 }
 
@@ -966,7 +961,7 @@ void Become(const std::vector<GivenChoice>& choices, uint32_t hairColor) {
     for (const CharacterTexture& texture : look.textures) {
         for (const CharacterLayer& layer : texture.layers) {
             if (texture.type == M2TEX_SKIN) {
-                s_skinPictures.push_back(CharacterPicture::Of(layer.file));
+                s_skinPictures.push_back(CharacterPicture::Of(FileKey(layer.file)));
                 s_skinPictures.back()->IsReady(true);
             }
         }
@@ -976,16 +971,12 @@ void Become(const std::vector<GivenChoice>& choices, uint32_t hairColor) {
     const std::span<const TextureFileRow> files = g_table<TextureFileRow>.Rows();
 
     for (uint32_t opened = 0; opened < 1200 && s_next < files.size(); s_next += 7) {
-        char path[260];
+        CStatus status;
+        const CGxTexFlags flags(GxTex_LinearMipLinear, 1, 1, 0, 0, 0, 1);
 
-        if (WorldFileNames::Find(files[s_next].id, "blp", path, sizeof(path))) {
-            CStatus status;
-            const CGxTexFlags flags(GxTex_LinearMipLinear, 1, 1, 0, 0, 0, 1);
-
-            if (HTEXTURE texture = TextureCreate(path, flags, &status, 0)) {
-                s_before.push_back(texture);
-                opened++;
-            }
+        if (HTEXTURE texture = TextureCreate(FileKey(files[s_next].id), flags, &status, 0)) {
+            s_before.push_back(texture);
+            opened++;
         }
     }
 
@@ -1050,7 +1041,7 @@ std::string PathKeyOf(const char* file) {
 void CheckBodies() {
     std::map<std::string, const CreatureModelRow*> bodies;
     uint32_t newer = 0, shared = 0, wrong = 0;
-    const auto pathOf = [](const CreatureModelRow& row) { return PathKeyOf(row.modelName); };
+    const auto pathOf = [](const CreatureModelRow& row) { return PathKeyOf(NameOf(row.File()).c_str()); };
 
     for (const CreatureModelRow& row : g_table<CreatureModelRow>.NewerRows()) {
         if (CharacterLooks::OfBody(&row)) {

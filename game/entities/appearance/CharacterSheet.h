@@ -7,6 +7,7 @@
 #include <memory>
 #include <string>
 #include <vector>
+#include "engine/blizzard-core/files/FileKey.h"
 #include "engine/graphics/device/Types.h"
 #include "engine/graphics/images/Types.h"
 #include "engine/services/Types.h"
@@ -39,13 +40,14 @@ struct CharacterPictureBytes {
 /// A picture file. The characters that wait for the same one share it.
 class CharacterPicture {
     public:
-    /** The picture of a path. It starts to be read here, unless another character has it. */
-    static std::shared_ptr<CharacterPicture> Of(const std::string& path);
+    /** The picture of a file. It starts to be read here, unless another character has it. */
+    static std::shared_ptr<CharacterPicture> Of(FileKey file);
 
     /** The picture a texture of the 3.3.5 files holds, whose bytes both have. Null when it was not read or cannot be. */
     static std::shared_ptr<CharacterPicture> Of(HTEXTURECACHE texture);
 
-    explicit CharacterPicture(std::string path);
+    /** @param isKnown    whether it is one of those that are read here, which who asks for the same file is given */
+    CharacterPicture(FileKey file, bool isKnown);
     ~CharacterPicture();
     CharacterPicture(const CharacterPicture&) = delete;
     CharacterPicture& operator=(const CharacterPicture&) = delete;
@@ -53,8 +55,9 @@ class CharacterPicture {
     /** Whether it is read, or cannot be. */
     bool IsReady(bool wait);
 
-    const std::string& Path() const {
-        return this->m_path;
+    /** Another text for each picture: FileText, with a star in front of one of the 3.3.5 files. */
+    std::string Text() const {
+        return (this->m_isKnown ? "" : "*") + this->m_file.GetText();
     }
 
     /** None until it is ready, and when the file cannot be read. */
@@ -66,7 +69,8 @@ class CharacterPicture {
     static void Read(void* param);
     void Start();
 
-    std::string m_path;
+    KeptFileKey m_file;
+    bool m_isKnown;
     CAsyncObject* m_reading = nullptr;
     CharacterPictureBytes m_bytes;
 };

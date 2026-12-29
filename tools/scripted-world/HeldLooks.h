@@ -6,6 +6,7 @@
 #include "game/data/db2/ItemLooks.h"
 #include "game/data/db2/ItemRows.h"
 #include "game/data/records/ItemDisplayInfoRec.h"
+#include "tools/scripted-world/NamedFiles.h"
 
 // The displays the scenes put in a hand on data with the newer files.
 
@@ -13,7 +14,7 @@
 inline std::string NewerHeldFile(uint32_t display) {
     const ItemLook* const look = ItemLooks::Of(display, 0, 0, 0);
     const ItemModel* const held = look ? look->Held() : nullptr;
-    return held && !held->textures.empty() ? held->path : std::string();
+    return held && !held->textures.empty() ? NameOf(FileKey(held->file)) : std::string();
 }
 
 /// A path as one way to write it: small letters, one kind of stroke, no ending.

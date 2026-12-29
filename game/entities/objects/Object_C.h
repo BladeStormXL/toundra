@@ -4,6 +4,7 @@
 #include <cstdint>
 #include "game/entities/units/Types.h"
 #include <windows.h>
+#include "engine/blizzard-core/files/FileKey.h"
 #include "engine/storm/stpl.h"
 #include "game/entities/objects/Object.h"
 #include "game/entities/objects/WGUID.h"
@@ -249,7 +250,7 @@ class CGObject_C : public CGObject, public TSHashObject<CGObject_C, CHashKeyGUID
     void UpdateInteractIcon();
     void UpdateInteractIconAttach();
     void UpdateInteractIconScale();
-    int32_t GetModelFileName(const char** name) const;
+    FileKey GetModelFile() const;
     void ScaleChangeUpdate();
     void ScaleChangeFinished();
     void RenderTargetSelection() const;

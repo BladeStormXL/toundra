@@ -5,6 +5,7 @@
 #include <memory>
 #include <string>
 #include <vector>
+#include "engine/blizzard-core/files/FileKey.h"
 #include "engine/math/C3Vector.h"
 #include "engine/math/geometry/CAaBox.h"
 #include "engine/math/geometry/CiRect.h"
@@ -51,8 +52,6 @@ class CMapArea : public CMapBaseObj {
     C2iVector tileChunkIndex;
     /// One for each texture of the tile, in its order.
     TSGrowableArray<CMapAreaTexture> m_textures;
-    /// The names of those of them the tile names by number.
-    std::vector<std::string> m_textureNames;
     /// The texture with the heights of a texture of the tile.
     struct HeightTextureSlot {
         HTEXTURE texture = nullptr;
@@ -87,7 +86,7 @@ class CMapArea : public CMapBaseObj {
     bool IsRequested() const {
         return this->tile || this->asyncObject;
     }
-    void Load(const char* fileName);
+    void Load(FileKey fileKey);
     void CancelLoad();
     /**
      * Has the squares made of the chunks the view is about to cover, and drops those of the chunks far from it. Once the

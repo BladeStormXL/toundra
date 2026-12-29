@@ -1,18 +1,17 @@
 #include "game/data/db2/CharacterLooks.h"
 #include <algorithm>
 #include <cctype>
-#include <cstring>
 #include <span>
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 #include "engine/blizzard-core/files/SFile2-Core.h"
 #include "engine/console/ConsoleVar.h"
 #include "engine/console/IConsole.h"
-#include "engine/formats/names/FileNames.h"
-#include "engine/services/WorldFileNames.h"
+#include "engine/models/M2Shared.h"
 #include "game/data/Tables.h"
 #include "game/data/db2/CharacterRows.h"
 #include "game/data/db2/CreatureLooks.h"
@@ -27,8 +26,8 @@ namespace {
 /// The setting that gives the races the models of the newer files.
 constexpr const char* SETTING = "hdPlayerModels";
 
-/// The longest path the client keeps for a texture, without the zero that ends it.
-constexpr size_t LONGEST_PATH = 259;
+/// The folder the 3.3.5 files have the bodies of the characters in, as PathKey writes it.
+constexpr std::string_view BODIES = "character\\";
 /// The group of the meshes of the glow of the eyes.
 constexpr uint32_t EYE_GLOW = 17;
 constexpr uint32_t GROUP_SIZE = 100;
@@ -42,8 +41,8 @@ std::unordered_map<uint32_t, std::vector<const CharacterChoiceRow*>> s_choicesBy
 std::unordered_map<uint32_t, std::vector<const CharacterOptionRow*>> s_optionsByModel;
 /// Every mesh the options of a model can show, sorted.
 std::unordered_map<uint32_t, std::vector<uint32_t>> s_meshesByModel;
-/// The file of the colours of each material that was asked for; empty when no archive holds it.
-std::unordered_map<uint32_t, std::string> s_pathByMaterial;
+/// The file of the colours of each material that was asked for; 0 when it is not there.
+std::unordered_map<uint32_t, uint32_t> s_foundByMaterial;
 RowsBy s_elementsByChoice;
 RowsBy s_layersByLayout;
 RowsBy s_requiredByRequirement;
@@ -56,7 +55,9 @@ std::unordered_map<uint32_t, CharacterLayout> s_layouts;
 /// The looks the 3.3.5 file of races names, with the row of the newer file that shows the same character. Sorted.
 std::vector<std::pair<uint32_t, const CreatureDisplayRow*>> s_raceDisplays;
 bool s_racesAreNewer = true;
-/// The model of the path of a newer body, in small letters and without its extension: several rows may name one file.
+/// The model of the file of a newer body, by its number: several rows may name one file.
+std::unordered_map<uint32_t, const CharacterModelRow*> s_modelByFile;
+/// The same for the bodies asked for by a path that leads to one of these files, as PathKey writes it.
 std::unordered_map<std::string, const CharacterModelRow*> s_modelByPath;
 /// The numbers of the models that have a choice of another body.
 std::vector<uint32_t> s_modelsWithBodies;
@@ -66,6 +67,7 @@ uint32_t Pair(uint32_t raceId, uint32_t sexId) {
     return raceId << 8 | (sexId & 0xFF);
 }
 
+/// A path in small letters and without its extension.
 std::string PathKey(std::string_view path) {
     const size_t dot = path.rfind('.');
     const size_t cut = path.find_last_of("\\/");
@@ -78,77 +80,95 @@ std::string PathKey(std::string_view path) {
     return key;
 }
 
-std::string_view NameOf(std::string_view path) {
-    const size_t cut = path.find_last_of("\\/");
-    return cut == std::string_view::npos ? path : path.substr(cut + 1);
-}
+/// Notes the file of a newer body. False: another row had it.
+bool AddBody(const CreatureModelRow& body, const CharacterModelRow& model) {
+    const bool isNew = s_modelByFile.emplace(body.file, &model).second;
 
-/// The size of a file and how it starts: the start of a model has the counts and the places of all it is made of. An
-/// empty text for one no archive holds.
-std::string StartOf(const char* path) {
-    constexpr uint32_t START = 0x4000;
-    SFileImpl* file = nullptr;
-
-    if (!SFileOpenFile(path, &file)) {
-        return {};
+    if (const char* name = SFile::Identify(body.File()).name) {
+        s_modelByPath.emplace(PathKey(name), &model);
     }
 
-    const uint32_t size = SFileGetFileSize(file, nullptr);
-    std::string start(std::min(size, START), '\0');
-    const bool read = !start.empty() && SFileReadFile(file, start.data(), static_cast<uint32_t>(start.size()), nullptr, nullptr, 0);
-    SFileCloseFile(file);
-    return read ? std::to_string(size) + ':' + start : std::string();
+    return isNew;
 }
 
-/// The data may have the file of a newer body at the path of the 3.3.5 model of the race too: whoever asks for that one
-/// is given the newer body all the same.
-void FindCopies() {
-    std::unordered_map<std::string, std::string> starts;
-    std::vector<std::pair<std::string, const CharacterModelRow*>> copies;
-    std::unordered_map<std::string_view, std::vector<const std::string*>> bodies;
-    const auto startOf = [&starts](const std::string& path) -> const std::string& {
-        const auto [at, isNew] = starts.try_emplace(path);
+/// A file to compare with others: its size, and how it starts once that is asked. The start of a model has the counts and the places of
+/// all it is made of.
+class ComparedFile {
+    public:
+    explicit ComparedFile(FileKey key) {
+        if (SFile::OpenEx(nullptr, key, 0, &this->m_file)) {
+            this->m_size = SFileGetFileSize(this->m_file, nullptr);
+        }
+    }
 
-        if (isNew) {
-            at->second = StartOf((path + ".m2").c_str());
+    ComparedFile(ComparedFile&& other) noexcept : m_file(std::exchange(other.m_file, nullptr)), m_size(other.m_size), m_start(std::move(other.m_start)) {}
+    ComparedFile& operator=(ComparedFile&&) = delete;
+
+    ~ComparedFile() {
+        if (this->m_file) {
+            SFileCloseFile(this->m_file);
+        }
+    }
+
+    /** Two files that are not there are not the same. */
+    bool IsSame(ComparedFile& other) {
+        return this->m_size && this->m_size == other.m_size && !this->Start().empty() && this->Start() == other.Start();
+    }
+
+    private:
+    const std::string& Start() {
+        if (this->m_file && this->m_start.empty()) {
+            this->m_start.resize(std::min<size_t>(this->m_size, 0x4000));
+
+            if (!SFileReadFile(this->m_file, this->m_start.data(), static_cast<uint32_t>(this->m_start.size()), nullptr, nullptr, 0)) {
+                this->m_start.clear();
+            }
+
+            SFileCloseFile(std::exchange(this->m_file, nullptr));
         }
 
-        return at->second;
-    };
+        return this->m_start;
+    }
 
-    for (const auto& [path, model] : s_modelByPath) {
-        bodies[NameOf(path)].push_back(&path);
+    SFileImpl* m_file = nullptr;
+    uint32_t m_size = 0;
+    std::string m_start;
+};
+
+/// The 3.3.5 file may name a newer body, and the data may have one at the path of the 3.3.5 model of the race too: whoever asks for that one
+/// is given the newer body all the same.
+void FindCopies() {
+    std::vector<std::pair<ComparedFile, const CharacterModelRow*>> bodies;
+    std::unordered_set<std::string> asked;
+
+    for (const auto& [file, model] : s_modelByFile) {
+        bodies.emplace_back(ComparedFile(FileKey(file)), model);
     }
 
     for (const CreatureModelRow& row : g_table<CreatureModelRow>.StockRows()) {
         const std::string path = PathKey(row.modelName);
-        const auto same = bodies.find(NameOf(path));
 
-        if (path.empty() || same == bodies.end() || s_modelByPath.contains(path)) {
+        if (bodies.empty() || !path.starts_with(BODIES) || s_modelByPath.contains(path) || !asked.insert(path).second) {
             continue;
         }
 
-        for (const std::string* body : same->second) {
-            if (const std::string& start = startOf(path); !start.empty() && start == startOf(*body)) {
-                copies.emplace_back(path, s_modelByPath.at(*body));
-                break;
-            }
+        ComparedFile stock{ FileKey(path + ".m2") };
+        const auto same = std::ranges::find_if(bodies, [&stock](auto& body) { return stock.IsSame(body.first); });
+
+        if (same != bodies.end()) {
+            s_modelByPath.emplace(path, same->second);
         }
     }
-
-    s_modelByPath.insert(copies.begin(), copies.end());
 }
 
-/// The path of the colours of a material, or an empty text when no archive holds them.
-const std::string& MaterialFile(uint32_t material) {
-    const auto [known, isNew] = s_pathByMaterial.try_emplace(material);
+/// The file of the colours of a material, or 0 when it is not there.
+uint32_t MaterialFile(uint32_t material) {
+    const auto [known, isNew] = s_foundByMaterial.try_emplace(material);
 
     if (isNew) {
         for (const auto& [key, file] : Of(s_fileByMaterial, material)) {
-            std::string path(WorldFileNames::All().Find(file));
-
-            if (!path.empty() && path.size() <= LONGEST_PATH && SFile::FileExists(path.c_str())) {
-                known->second = std::move(path);
+            if (file && SFile::FileExists(FileKey(file))) {
+                known->second = file;
                 break;
             }
         }
@@ -491,9 +511,9 @@ CharacterLook LookOf(const CharacterModelRow& model, const std::vector<Taken>& t
 
     for (const CharacterLayerRow* layer : layers) {
         const auto material = materials.find(layer->targets[0]);
-        const std::string file = material == materials.end() ? std::string() : MaterialFile(material->second);
+        const uint32_t file = material == materials.end() ? 0 : MaterialFile(material->second);
 
-        if (file.empty()) {
+        if (!file) {
             continue;
         }
 
@@ -530,9 +550,10 @@ void CharacterLooks::Load() {
     List(g_table<CreatureChoiceRow>, s_creatureChoicesByExtra, [](const CreatureChoiceRow& row) { return row.extraId; });
     List(g_table<HelmetGeosetRow>, s_helmetsById, [](const HelmetGeosetRow& row) { return row.helmetId; });
     s_layouts.clear();
+    s_modelByFile.clear();
     s_modelByPath.clear();
     s_fileByMaterial.clear();
-    s_pathByMaterial.clear();
+    s_foundByMaterial.clear();
     s_raceDisplays.clear();
 
     for (const TextureFileRow& row : g_table<TextureFileRow>.Rows()) {
@@ -592,7 +613,7 @@ void CharacterLooks::FinishModels() {
         const CreatureModelRow* model = display ? CreatureLooks::ModelOf(*display) : nullptr;
 
         if (model && CreatureLooks::IsNewer(*model)) {
-            models += s_modelByPath.emplace(PathKey(model->modelName), &row).second ? 1 : 0;
+            models += AddBody(*model, row) ? 1 : 0;
         } else {
             ConsoleWriteA("Characters: the model %u has no file that can be opened: its race keeps its 3.3.5 model", WARNING_COLOR, row.id);
         }
@@ -613,7 +634,7 @@ void CharacterLooks::FinishModels() {
         const CharacterModelRow* model = option ? g_table<CharacterModelRow>.Find(option->modelId) : nullptr;
 
         if (model) {
-            s_modelByPath.emplace(PathKey(body->modelName), model);
+            AddBody(*body, *model);
             s_modelsWithBodies.push_back(model->id);
         }
     }
@@ -668,20 +689,21 @@ uint32_t CharacterLooks::StockDisplayOf(const CharacterModelRow& model) {
 }
 
 const CharacterModelRow* CharacterLooks::OfBody(const CreatureModelRow* body) {
-    if (!body || s_modelByPath.empty() || !body->modelName) {
+    if (!body) {
         return nullptr;
     }
 
-    const auto found = s_modelByPath.find(PathKey(body->modelName));
+    if (body->file) {
+        const auto found = s_modelByFile.find(body->file);
+        return found == s_modelByFile.end() ? nullptr : found->second;
+    }
+
+    const auto found = s_modelByPath.empty() ? s_modelByPath.end() : s_modelByPath.find(PathKey(body->modelName));
     return found == s_modelByPath.end() ? nullptr : found->second;
 }
 
-bool CharacterLooks::IsFileOf(const CreatureModelRow& body, const char* path) {
-    return path && body.modelName && PathKey(body.modelName) == PathKey(path);
-}
-
-bool CharacterLooks::IsBodyFile(const char* path) {
-    return path && !s_modelByPath.empty() && s_modelByPath.contains(PathKey(path));
+bool CharacterLooks::IsBody(const CM2Shared& model) {
+    return s_modelByFile.contains(model.m_fileNumber) || (!s_modelByPath.empty() && s_modelByPath.contains(PathKey(model.m_fileName)));
 }
 
 namespace {
@@ -804,17 +826,14 @@ CharacterLook CharacterLooks::ChooseCreature(const CharacterModelRow& model, con
     return LookOf(model, taken);
 }
 
-bool CharacterLooks::BakedSkin(const CreatureExtraRow& extra, char* path, size_t pathSize) {
+uint32_t CharacterLooks::BakedSkin(const CreatureExtraRow& extra) {
     for (const uint32_t material : { extra.bakeMaterialHD, extra.bakeMaterial }) {
-        const std::string file = material ? MaterialFile(material) : std::string();
-
-        if (!file.empty() && file.size() < pathSize) {
-            memcpy(path, file.c_str(), file.size() + 1);
-            return true;
+        if (const uint32_t file = material ? MaterialFile(material) : 0) {
+            return file;
         }
     }
 
-    return false;
+    return 0;
 }
 
 std::span<const std::pair<uint32_t, uint32_t>> CharacterLooks::FilesOfMaterial(uint32_t material) {

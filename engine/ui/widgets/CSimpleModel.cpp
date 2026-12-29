@@ -1,6 +1,8 @@
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <string>
 #include "engine/ui/widgets/CSimpleModel.h"
 #include "engine/base/Coordinate.h"
 #include "engine/base/Handle.h"
@@ -272,6 +274,31 @@ void CSimpleModel::LoadXML(XMLNode* node, CStatus* status) {
     }
 }
 
+const char* CSimpleModel::GetModelName() const {
+    if (!this->m_model) {
+        return nullptr;
+    }
+
+    return this->m_askedName.empty() ? this->m_model->m_shared->m_fileName : this->m_askedName.c_str();
+}
+
+void CSimpleModel::KeepAskedName(FileKey file) {
+    if (file.IsNumber()) {
+        this->m_askedName = FileText(file).Get();
+        return;
+    }
+
+    std::string name = file.GetName();
+    SStrLower(name.data());
+    std::replace(name.begin(), name.end(), '/', '\\');
+    name.replace(std::min(name.rfind('.'), name.size()), std::string::npos, ".m2");
+
+    // Not for a model that is shown in place of another file.
+    if (name != this->m_model->m_shared->m_fileName && this->m_model->m_shared->IsFile(name)) {
+        this->m_askedName = std::move(name);
+    }
+}
+
 void CSimpleModel::SetModel(const char* fileName) {
     CM2Model* model = nullptr;
 
@@ -282,6 +309,7 @@ void CSimpleModel::SetModel(const char* fileName) {
     this->SetModel(model);
 
     if (model) {
+        this->KeepAskedName(fileName);
         model->Release();
     }
 }
@@ -509,6 +537,8 @@ void CSimpleModel::LightingCallback(CM2Model* model, CM2Lighting* lighting, void
 }
 
 void CSimpleModel::SetModel(CM2Model* model) {
+    this->m_askedName.clear();
+
     if (model) {
         model->m_refCount++;
     }

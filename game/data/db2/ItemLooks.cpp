@@ -8,8 +8,6 @@
 #include <utility>
 #include "engine/blizzard-core/files/SFile2-Core.h"
 #include "engine/console/IConsole.h"
-#include "engine/formats/names/FileNames.h"
-#include "engine/services/WorldFileNames.h"
 #include "game/data/Tables.h"
 #include "game/data/db2/ItemRows.h"
 #include "game/data/db2/RowLists.h"
@@ -22,8 +20,6 @@ namespace {
 
 using RowLists::RowsBy;
 
-/// The longest path the cache of the textures of characters keeps, without the zero that ends it.
-constexpr size_t LONGEST_PATH = 126;
 /// The texture an item gives a model, and a cape the body: M2TEX_OBJECT_SKIN.
 constexpr uint32_t OBJECT_SKIN = 2;
 /// The middle of a model that is laid at a point is lower than this, in yards. Feet, the lowest of the body, are not.
@@ -38,7 +34,7 @@ RowsBy s_displaysByModel;
 /// The newer look of each 3.3.5 one its items lead to. Sorted.
 RowsBy s_displayByStock;
 /// The files that are there and cannot be read.
-std::unordered_set<std::string> s_damaged;
+std::unordered_set<uint32_t> s_damaged;
 
 struct Wearer {
     uint32_t raceId;
@@ -65,15 +61,9 @@ std::unordered_map<Key, std::shared_ptr<const ItemLook>, HashKey> s_looks;
 std::unordered_map<uint32_t, std::shared_ptr<const ItemLook>> s_itemLooks;
 uint32_t s_revision = 0;
 
-/// The path of a file, or an empty text when no archive holds it.
-std::string PathOf(uint32_t file) {
-    std::string path(WorldFileNames::All().Find(file));
-
-    if (path.empty() || path.size() > LONGEST_PATH || s_damaged.contains(path) || !SFile::FileExists(path.c_str())) {
-        return {};
-    }
-
-    return path;
+/// The file itself, or 0 when it is not there or cannot be read.
+uint32_t UsableFile(uint32_t file) {
+    return file && !s_damaged.contains(file) && SFile::FileExists(FileKey(file)) ? file : 0;
 }
 
 /// Whether the 3.3.5 row of a look shows anything.
@@ -194,12 +184,10 @@ std::vector<CharacterExtraTexture> TexturesOf(const ItemDisplayRow& row, uint32_
             return;
         }
 
-        std::string path = PathOf(TextureFor(material, wearer));
-
-        if (path.empty()) {
-            whole = false;
+        if (const uint32_t file = UsableFile(TextureFor(material, wearer))) {
+            textures.push_back({ type, file });
         } else {
-            textures.push_back({ type, std::move(path) });
+            whole = false;
         }
     };
 
@@ -227,8 +215,8 @@ void AddSkinOfModel(ItemModel& model, uint32_t number, const Wearer& wearer) {
     for (const auto& [key, at] : RowLists::Of(s_displaysByModel, number)) {
         const uint32_t material = g_table<ItemDisplayRow>.Rows()[at].materials[0];
 
-        if (std::string path = material ? PathOf(TextureFor(material, wearer)) : std::string(); !path.empty()) {
-            model.textures.push_back({ OBJECT_SKIN, std::move(path) });
+        if (const uint32_t file = material ? UsableFile(TextureFor(material, wearer)) : 0) {
+            model.textures.push_back({ OBJECT_SKIN, file });
             return;
         }
     }
@@ -244,9 +232,9 @@ std::unique_ptr<ItemLook> Join(const ItemDisplayRow& row, const Wearer& wearer, 
 
         // A part of the body with nothing on it for this wearer: the rest of the look is whole.
         if (texture.section < ItemLook::SECTIONS && texture.material && !IsForOtherSex(texture.material, wearer)) {
-            std::string& path = look->sections[texture.section];
-            path = PathOf(TextureFor(texture.material, wearer));
-            whole &= !path.empty();
+            uint32_t& painted = look->sections[texture.section];
+            painted = UsableFile(TextureFor(texture.material, wearer));
+            whole &= painted != 0;
         }
     }
 
@@ -267,8 +255,7 @@ std::unique_ptr<ItemLook> Join(const ItemDisplayRow& row, const Wearer& wearer, 
 
         ItemModel model;
         model.place = place;
-        model.file = file->file;
-        model.path = PathOf(file->file);
+        model.file = UsableFile(file->file);
         model.isPiece = isPiece;
         model.isOfRace = isOfRace;
         // The helmet of another race is worn when the 3.3.5 file has none either.
@@ -280,7 +267,7 @@ std::unique_ptr<ItemLook> Join(const ItemDisplayRow& row, const Wearer& wearer, 
             AddSkinOfModel(model, row.models[place], wearer);
         }
 
-        if (model.path.empty()) {
+        if (!model.file) {
             whole = false;
         } else {
             look->models.push_back(std::move(model));
@@ -394,7 +381,7 @@ const std::shared_ptr<const ItemLook>* Find(uint32_t displayId, const Wearer& we
 
     bool whole = true;
     std::shared_ptr<const ItemLook> look = Join(*row, wearer, whole);
-    const bool shows = !look->models.empty() || !look->textures.empty() || std::ranges::any_of(look->sections, [](const std::string& path) { return !path.empty(); }) || std::ranges::any_of(row->groups, [](int32_t group) { return group != 0; });
+    const bool shows = !look->models.empty() || !look->textures.empty() || std::ranges::any_of(look->sections, [](uint32_t file) { return file != 0; }) || std::ranges::any_of(row->groups, [](int32_t group) { return group != 0; });
 
     // Of a look with a hole, the 3.3.5 one is worn when there is one.
     if (!(whole && shows) && StockShows(displayId)) {
@@ -445,12 +432,12 @@ std::shared_ptr<const ItemLook> ItemLooks::OfItem(uint32_t itemId) {
     return s_itemLooks.emplace(itemId, std::move(look)).first->second;
 }
 
-bool ItemLooks::GiveUp(const std::string& path) {
-    if (!s_damaged.insert(path).second) {
+bool ItemLooks::GiveUp(uint32_t file) {
+    if (!s_damaged.insert(file).second) {
         return false;
     }
 
-    ConsoleWriteA("Items: %s cannot be read: what has it is worn as the 3.3.5 file has it", WARNING_COLOR, path.c_str());
+    ConsoleWriteA("Items: the file %u cannot be read: what has it is worn as the 3.3.5 file has it", WARNING_COLOR, file);
     s_looks.clear();
     s_itemLooks.clear();
     s_revision++;
