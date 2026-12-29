@@ -1,6 +1,6 @@
 #include "engine/graphics/device/vulkan/GameFile.h"
 #include <algorithm>
-#include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/core/files/SFile2-Core.h"
 
 namespace GxVk {
 

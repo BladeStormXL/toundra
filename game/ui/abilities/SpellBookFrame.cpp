@@ -37,7 +37,7 @@
 #include "game/spells/Spell.h"
 #include "game/entities/units/AuraData.h"
 #include "game/data/records/SkillRaceClassInfoRec.h"
-#include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/core/files/SFile2-Core.h"
 #include "game/data/records/SpellVisualEffectNameRec.h"
 #include "game/data/records/SpellVisualKitRec.h"
 #include "game/data/records/SpellVisualRec.h"

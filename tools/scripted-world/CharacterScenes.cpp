@@ -549,7 +549,7 @@ static void MeasureFrames(Script& script) {
         times->startOfThread = ofThread();
     });
     script.When("enough of them", [times] {
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
         times->card += GxPerfCounter(GxPerf_GpuMicroseconds) / 1000.0;
         times->draws += GxPerfCounter(GxPerf_Batches);
 #endif

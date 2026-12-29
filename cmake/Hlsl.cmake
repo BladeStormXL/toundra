@@ -1,7 +1,7 @@
 # HLSL compiled to SPIR-V when the client is built, and embedded in it as arrays of words: nothing is compiled when the
 # game runs.
 #
-#   wowdecomp_add_hlsl(<target> <file.hlsl> ENTRY <entry> PROFILE <vs_6_6, ps_6_6, cs_6_6...> [NAME <name>]
+#   toundra_add_hlsl(<target> <file.hlsl> ENTRY <entry> PROFILE <vs_6_6, ps_6_6, cs_6_6...> [NAME <name>]
 #                      [DEFINITIONS <A=1>...])
 #
 # compiles one entry point into <Shaders/name.h> on the target's include path: "constexpr uint32_t GxVk::Shaders::<name>[]".
@@ -37,15 +37,15 @@ if (NOT _dxc_result EQUAL 0)
         "It says:\n${_dxc_output}")
 endif ()
 
-set(_WOWDECOMP_COMPILE_HLSL "${CMAKE_CURRENT_LIST_DIR}/CompileHlsl.cmake")
+set(_TOUNDRA_COMPILE_HLSL "${CMAKE_CURRENT_LIST_DIR}/CompileHlsl.cmake")
 
 # The dependency file has absolute paths: CMake translates them for the generator.
 cmake_policy(SET CMP0116 NEW)
 
-function(wowdecomp_add_hlsl target source)
+function(toundra_add_hlsl target source)
     cmake_parse_arguments(ARG "" "ENTRY;PROFILE;NAME" "DEFINITIONS" ${ARGN})
     if (NOT ARG_ENTRY OR NOT ARG_PROFILE)
-        message(FATAL_ERROR "wowdecomp_add_hlsl(${target} ${source}): ENTRY and PROFILE are needed.")
+        message(FATAL_ERROR "toundra_add_hlsl(${target} ${source}): ENTRY and PROFILE are needed.")
     endif ()
     if (NOT ARG_NAME)
         set(ARG_NAME ${ARG_ENTRY})
@@ -68,8 +68,8 @@ function(wowdecomp_add_hlsl target source)
             "-DINCLUDE_DIR=${CMAKE_SOURCE_DIR}"
             "-DHEADER=${header}"
             "-DDEPFILE=${depfile}"
-            -P "${_WOWDECOMP_COMPILE_HLSL}"
-        DEPENDS "${source}" "${_WOWDECOMP_COMPILE_HLSL}" "${DXC_EXECUTABLE}"
+            -P "${_TOUNDRA_COMPILE_HLSL}"
+        DEPENDS "${source}" "${_TOUNDRA_COMPILE_HLSL}" "${DXC_EXECUTABLE}"
         DEPFILE "${depfile}"
         COMMENT "Compiling HLSL ${ARG_NAME} (${ARG_PROFILE})"
         VERBATIM

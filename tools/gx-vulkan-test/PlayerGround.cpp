@@ -508,7 +508,7 @@ void CheckChange(Test& test, const Made& made) {
         "ours can be asked for alone, and the others come back without a translation");
 }
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
 /// The driver refuses the pipelines of the second view of each submission alone, which has a target of another format.
 void CheckRefusedLater(Test& test, const Made& made) {
     constexpr VkFormat OTHER = VK_FORMAT_R16G16B16A16_SFLOAT;
@@ -706,7 +706,7 @@ void CheckRefused(Test& test, const Made& made) {
     Expect(reasons, "a test can ask why");
     Expect(silent, "and the log says nothing of it");
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     Files files;
     made.Give(files);
     Scene scene(test);

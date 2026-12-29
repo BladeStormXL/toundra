@@ -6,7 +6,7 @@
 #include <span>
 #include <string>
 #include <vector>
-#include "engine/blizzard-core/files/FileKey.h"
+#include "engine/core/files/FileKey.h"
 #include "engine/models/Types.h"
 #include "engine/math/geometry/CAaBox.h"
 #include "engine/storm/stpl.h"

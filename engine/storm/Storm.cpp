@@ -2,7 +2,7 @@
 #include <cstdlib>
 #include <process.h>
 #include <windows.h>
-#include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/core/files/SFile2-Core.h"
 #include "engine/storm/storm.h"
 
 static int32_t s_exitcode;

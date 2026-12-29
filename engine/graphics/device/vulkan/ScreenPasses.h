@@ -129,7 +129,7 @@ class ScreenPasses {
     const ModernPrograms::PassSettings& Settings() const { return this->m_settings; }
 
     VkDeviceSize Bytes() const;
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     /// For the tools: copies a picture over an image of one sample, outside of a pass. Numbers above 1 show as 1.
     void CopyForTools(VkCommandBuffer commands, ModernPrograms::Picture picture, Image& to);
 #endif

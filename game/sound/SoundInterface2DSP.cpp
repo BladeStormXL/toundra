@@ -12,7 +12,7 @@
 #include <cstdio>
 #include <cstring>
 #include "engine/base/CmdLine.h"
-#include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/core/files/SFile2-Core.h"
 #include "engine/event/Event.h"
 #include "engine/ui/widgets/CSimpleMovieFrame.h"
 #include "engine/ui/script/FrameScript.h"

@@ -21,7 +21,7 @@ static_assert(MOST_THREADS < ListMarker::SLOTS);
  * WOW_VK_NO_GUESSES has no part made before a draw asks for it.
  */
 static bool IsAsked([[maybe_unused]] const char* variable) {
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     return getenv(variable) != nullptr;
 #else
     return false;

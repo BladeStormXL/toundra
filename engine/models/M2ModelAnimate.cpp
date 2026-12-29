@@ -1185,7 +1185,7 @@ void CM2Model::UpdateParticles(uint32_t index) {
     const ModelEmitter& emitterData = this->m_shared->Model().emitters[index];
     CParticleEmitter2* emitter = this->m_particleEmitters[index];
     C44Matrix transform = this->m_boneMatrices[emitterData.bone];
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
     // Assertion builds only: 12213 inlines this into AnimateST, hence the labels.
     CMath::checkfloats(reinterpret_cast<const float*>(&transform), 16, "AnimateST: m_boneMatrices[shared->boneIndex]", -9.9999996e24f, 9.9999996e24f);
     CMath::checkfloats(&emitterData.position.x, 3, "AnimateST: shared->position", -9.9999996e24f, 9.9999996e24f);
@@ -1196,7 +1196,7 @@ void CM2Model::UpdateParticles(uint32_t index) {
     static C44Matrix s_emitterRotation(0.0f, 1.0f, 0.0f, 0.0f, -1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f);
 
     transform = s_emitterRotation * transform;
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
     CMath::checkfloats(reinterpret_cast<const float*>(&transform), 16, "AnimateST: rotated matrix", -9.9999996e24f, 9.9999996e24f);
 #endif
     emitter->Update(this->m_emitterDelta, transform, *reinterpret_cast<const C3Vector*>(&this->m_scene->m_viewInv.d0), this->m_frameOfReference);
@@ -1206,7 +1206,7 @@ void CM2Model::UpdateParticles(uint32_t index) {
     for (uint32_t i = 0; i < modelCount; i++) {
         uint32_t modelIndex = i;
         CM2Model* model = emitter->GetParticleModelInternal(modelIndex);
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
         CMath::checkfloats(reinterpret_cast<const float*>(&this->m_scene->m_view), 16, "CM2Model::AnimateST: m_scene->m_view", -9.9999996e24f, 9.9999996e24f);
         CMath::checkfloats(reinterpret_cast<const float*>(&this->m_diffuseColor), 3, "CM2Model::AnimateST: m_currentDiffuse", -9.9999996e24f, 9.9999996e24f);
         CMath::checkfloats(reinterpret_cast<const float*>(&this->m_emissiveColor), 3, "CM2Model::AnimateST: m_currentEmissive", -9.9999996e24f, 9.9999996e24f);
@@ -1253,11 +1253,11 @@ void CM2Model::Animate() {
             const ModelAttachment& attachment = parent->m_shared->Model().skeleton->attachments[this->m_attachmentIndex];
             matrix = parent->m_boneMatrices[attachment.bone];
             C3Vector position = attachment.position;
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
             CMath::checkfloats(&position.x, 3, "CM2Model::Animate: position", -9.9999996e24f, 9.9999996e24f); // 12213
 #endif
             matrix.Translate(position);
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
             CMath::checkfloats(reinterpret_cast<const float*>(&matrix), 16, "CM2Model::Animate: matrix", -9.9999996e24f, 9.9999996e24f);
 #endif
             transform = &matrix;

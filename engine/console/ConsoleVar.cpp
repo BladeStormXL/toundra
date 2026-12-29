@@ -3,7 +3,7 @@
 #include <malloc.h>
 #include <string>
 #include "engine/console/ConsoleVar.h"
-#include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/core/files/SFile2-Core.h"
 #include "engine/console/ChangedVars.h"
 #include "engine/console/ConsoleCommand.h"
 #include "engine/console/DeclaredVars.h"

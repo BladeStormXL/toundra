@@ -2,7 +2,7 @@
 #include <cstddef>
 #include <cstdint>
 #include "engine/ui/regions/CSimpleTexture.h"
-#include "engine/blizzard-core/files/FileKey.h"
+#include "engine/core/files/FileKey.h"
 #include "engine/ui/frames/CScriptObject.h"
 #include "engine/ui/frames/CScriptRegion.h"
 #include "engine/ui/script/FrameScript.h"

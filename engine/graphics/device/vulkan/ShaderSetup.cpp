@@ -16,9 +16,9 @@
 #include <windows.h>
 #include <ankerl/unordered_dense.h>
 #include "engine/base/Processor.h"
-#include "engine/blizzard-core/files/SFile2-Core.h"
-#include "engine/blizzard-core/files/StorageFiles.h"
-#include "engine/blizzard-core/mpq/MPQGlobals.h"
+#include "engine/core/files/SFile2-Core.h"
+#include "engine/core/files/StorageFiles.h"
+#include "engine/core/mpq/MPQGlobals.h"
 #include "engine/graphics/device/CGxDevice.h"
 #include "engine/graphics/device/shader-translator/Interface.h"
 #include "engine/graphics/device/vulkan/PlayerProgramSetup.h"
@@ -126,7 +126,7 @@ static void ListShaders(ShaderNames& names) {
     std::vector<System_SFile::ARCHIVEREC*> archives;
 
     {
-        Blizzard::Lock::ScopedMutex lock(System_MPQGlobals::GetArchiveLock()->m_mutex);
+        Toundra::Lock::ScopedMutex lock(System_MPQGlobals::GetArchiveLock()->m_mutex);
         const System_MPQGlobals::ArchiveList* list = System_MPQGlobals::GetArchiveList();
         archives.assign(list->begin(), list->end());
     }

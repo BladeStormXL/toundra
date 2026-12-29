@@ -6,7 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include "engine/audio/Types.h"
-#include "engine/blizzard-core/files/FileKey.h"
+#include "engine/core/files/FileKey.h"
 #include "engine/math/C3Vector.h"
 #include "engine/math/CRange.h"
 

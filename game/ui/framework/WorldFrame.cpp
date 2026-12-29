@@ -1231,7 +1231,7 @@ CGWorldFrame::CGWorldFrame(CSimpleFrame* parent) : CSimpleFrame(parent) {
     CGWorldFrame::ffxEffectSwirlingFog = new (__FILE__, __LINE__) EffectSwirlingFog();
 
     CGWorldFrame::UpdateScreenEffect();
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     WorldFrameDebugInitialize();
 #endif
 }
@@ -1614,7 +1614,7 @@ void CGWorldFrame::OnWorldRender() {
         return;
     }
 
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
     const uint32_t rsStackOffset = GxRsStackOffset();
 #endif
     g_theGxDevicePtr->RsPush();
@@ -1672,7 +1672,7 @@ void CGWorldFrame::OnWorldRender() {
 
     CShaderEffect::UpdateProjMatrix();
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     // Debug feature: the world collision displays (showCollision / showAABoxes). 0.5.3 CWorldScene::RenderDoodads
     // passed these bits to every visible doodad each frame; see CM2Model::SetDebugWorldCollision.
     CM2Model::SetDebugWorldCollision((CWorld::enables & Enables::Enable_Collision) != 0, (CWorld::enables & Enables::Enable_AABoxes) != 0);
@@ -1740,7 +1740,7 @@ void CGWorldFrame::OnWorldRender() {
     SpellVisualsRender();
     Units::RenderMissileTrajectoryTargetingTexture();
     this->ClearTrackedObjects();
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     // Debug feature: the DebugTargetPath ground circles, projected like the selection circles just drawn.
     RenderDebugPathingCircles();
 #endif
@@ -1750,14 +1750,14 @@ void CGWorldFrame::OnWorldRender() {
     DayNight::RenderGlares();
     ModelFileParticles::DrawBends(World::SceneCamLiquidStatus(nullptr) != 0);
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     // Debug feature: world debug overlays (portal planes, query facets) and the collision info display, drawn after
     // the world, models and liquids like 0.5.3 OnWorldRender.
     WorldDebugRenderLate();
     RenderCollisionInfo();
 #endif
 
-#ifdef WOWDECOMP_GXU_DEBUG_DRAW
+#ifdef TOUNDRA_GXU_DEBUG_DRAW
     // Debug features: the Gxu debug-draw queue (shapes, lines, world and screen text, textures), drawn and
     // cleared once per frame on top of the world, relative to the camera origin the world view uses.
     GxuDebugDrawRender(CWorldScene::s_activeWorldView);

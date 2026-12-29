@@ -1,5 +1,5 @@
 #include "game/spells/SpellTextures.h"
-#include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/core/files/SFile2-Core.h"
 #include "engine/graphics/textures/Texture.h"
 #include "engine/storm/storm.h"
 

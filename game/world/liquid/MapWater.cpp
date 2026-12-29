@@ -64,7 +64,7 @@ static const float MD_RIVER_DEPTH_SCALE = 0.11111111f;
 #include <malloc.h>
 #include "engine/base/ObjectAlloc.h"
 #include "engine/base/RCString.h"
-#include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/core/files/SFile2-Core.h"
 #include "engine/graphics/device/gpu-resources/CGxVertexPC.h"
 #include "engine/graphics/util/GxuLight.h"
 #include "engine/models/M2Light.h"
@@ -110,7 +110,7 @@ static const float MD_RIVER_DEPTH_SCALE = 0.11111111f;
 #include <new>
 #include "game/world/queries/PolyClipper.h"
 #include "engine/memory/CDataAllocator.h"
-#include "engine/blizzard-core/mpq/SFile.h"
+#include "engine/core/mpq/SFile.h"
 #include "engine/graphics/device/CGxLight.h"
 #include "engine/graphics/device/gpu-resources/CGxTex.h"
 #include "engine/graphics/shader-effects/ShaderEffectManager.h"

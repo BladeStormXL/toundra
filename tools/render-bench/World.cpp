@@ -10,7 +10,7 @@
 #include <vector>
 #include <cstdlib>
 #include <cstring>
-#include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/core/files/SFile2-Core.h"
 #include "engine/console/ConsoleVar.h"
 #include "engine/console/IConsole.h"
 #include "engine/graphics/post-effects/FFX.h"
@@ -195,7 +195,7 @@ bool WorldOpen(int32_t mapId, const C3Vector& position, float yaw, float pitch, 
 }
 
 bool WorldSetPortals([[maybe_unused]] bool on) {
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     CWorld::SetNoPortalCulling(!on);
     return true;
 #else

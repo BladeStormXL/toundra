@@ -12,7 +12,7 @@
 #include <string_view>
 #include <vector>
 #include "engine/audio/Audio.h"
-#include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/core/files/SFile2-Core.h"
 #include "engine/platform/TimeManager.h"
 #include "engine/sound/SoundEngine.h"
 

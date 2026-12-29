@@ -15,7 +15,7 @@
 #include <span>
 #include <string>
 #include <vector>
-#include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/core/files/SFile2-Core.h"
 #include "game/world/buildings/BuildingChunks.h"
 #include "engine/math/C2Vector.h"
 #include "engine/math/NTempest.h"

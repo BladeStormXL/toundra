@@ -1,6 +1,6 @@
 #include "game/network/login/SRP6_Random.h"
 #include <cstring>
-#include "engine/blizzard-core/util/SHA1.h"
+#include "engine/core/util/SHA1.h"
 
 SRP6_Random::SRP6_Random(const void* seed, uint32_t seedLength) {
     SHA1_CONTEXT context;

@@ -9,8 +9,8 @@
 #include <thread>
 #include <vector>
 #include <windows.h>
-#include "engine/blizzard-core/files/SFile2-Core.h"
-#include "engine/blizzard-core/files/StorageFiles.h"
+#include "engine/core/files/SFile2-Core.h"
+#include "engine/core/files/StorageFiles.h"
 #include "engine/casc/Utf8Path.h"
 #include "engine/storm/storm.h"
 #include "tools/casc-test/BuiltStorage.h"

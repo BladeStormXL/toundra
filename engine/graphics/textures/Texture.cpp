@@ -6,7 +6,7 @@
 #include <cstring>
 #include <unordered_map>
 #include <utility>
-#include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/core/files/SFile2-Core.h"
 #include "engine/graphics/images/blp.h"
 #include "engine/event/Event.h"
 #include "engine/graphics/device/CGxDevice.h"

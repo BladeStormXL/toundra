@@ -61,7 +61,7 @@ class CMapRenderChunkLayer {
     float textureScale;
 
     CMapRenderChunkLayer();
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
     ~CMapRenderChunkLayer();
 #endif
 };

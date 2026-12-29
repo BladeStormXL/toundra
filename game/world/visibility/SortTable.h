@@ -32,7 +32,7 @@ class CSortTable {
 
     CSortTable();
     void Clear();
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
     void AssertEmpty();
 #endif
     void BuildPlanes(const C3Vector& dir, const C3Vector& origin);

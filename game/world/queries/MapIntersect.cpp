@@ -1,6 +1,6 @@
 #include "game/world/buildings/BuildingData.h"
 #include "game/world/map/CMap.h"
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
 #include "game/app/DebugFeatures.h"
 #endif
 #include "game/entities/units/Types.h"
@@ -15,7 +15,7 @@
 #include "engine/base/ObjectAlloc.h"
 #include "engine/base/RCString.h"
 #include "engine/base/Status.h"
-#include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/core/files/SFile2-Core.h"
 #include "engine/graphics/device/gpu-resources/CGxBuf.h"
 #include "engine/graphics/device/CGxDevice.h"
 #include "engine/graphics/device/gpu-resources/CGxPool.h"
@@ -166,7 +166,7 @@ void CMap::VectorIntersectDX(C3Vector& start, C3Vector& end, CiRect& sRect) {
 
     while (x != sRect.maxX + step) {
         if (CMap::cCount >= CMap::COLLIDE_LIST_SIZE - 4) {
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
             // Assertion builds only (12213 MapIntersect.cpp; the message spelling is the build's).
             SErrPrepareAppFatal(__FILE__, __LINE__);
             SErrDisplayAppFatal("CMap::VectorIntersectDX() to many iterations.  (%f,%f,%f) to (%f,%f,%f)", start.x, start.y, start.z, end.x, end.y, end.z);
@@ -217,7 +217,7 @@ void CMap::VectorIntersectDY(C3Vector& start, C3Vector& end, CiRect& sRect) {
 
     while (y != sRect.maxY + step) {
         if (CMap::cCount >= CMap::COLLIDE_LIST_SIZE - 4) {
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
             // Assertion builds only (12213 MapIntersect.cpp; the message spelling is the build's).
             SErrPrepareAppFatal(__FILE__, __LINE__);
             SErrDisplayAppFatal("CMap::VectorIntersectDY() too many iterations.  (%f,%f,%f) to (%f,%f,%f)", start.x, start.y, start.z, end.x, end.y, end.z);
@@ -284,7 +284,7 @@ static void AddHitDebugModel(World::HitTestDebug* hitInfo, int32_t depth, CM2Mod
 }
 
 void CMap::VectorIntersectDoodadDefs(TSList<CMapBaseObjLink, TSGetExplicitLink<CMapBaseObjLink> >* list, uint32_t flags) {
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     if (flags & WORLD_QUERY_VISIBLE_OPAQUE) {
         EntityFrameTraceTripwire("CMap::VectorIntersectDoodadDefs, WORLD_QUERY_VISIBLE_OPAQUE");
     }
@@ -333,7 +333,7 @@ void CMap::VectorIntersectDoodadDefs(TSList<CMapBaseObjLink, TSGetExplicitLink<C
 }
 
 void CMap::VectorIntersectEntitys(TSList<CMapBaseObjLink, TSGetExplicitLink<CMapBaseObjLink> >* list, uint32_t flags) {
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     if (flags & WORLD_QUERY_VISIBLE_OPAQUE) {
         EntityFrameTraceTripwire("CMap::VectorIntersectEntitys, WORLD_QUERY_VISIBLE_OPAQUE");
     }

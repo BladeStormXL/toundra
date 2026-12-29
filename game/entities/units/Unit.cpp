@@ -134,7 +134,7 @@ const uint32_t UnitFields::s_savedFields[UnitFields::NUM_SAVED_FIELDS] = {
 };
 
 uint32_t UnitFields::GetSavedIndexFromDataIndex(uint32_t fieldIndex, uint32_t count) {
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
     // Assertion builds only: the unitmirror.h checks, see MirrorCheck.h.
     const CGFieldDescriptor* names = &s_unitDescriptors[sizeof(CGObjectData) / sizeof(uint32_t)];
     const uint32_t numNames = ARRSIZE(s_unitDescriptors) - sizeof(CGObjectData) / sizeof(uint32_t);
@@ -142,14 +142,14 @@ uint32_t UnitFields::GetSavedIndexFromDataIndex(uint32_t fieldIndex, uint32_t co
 
     for (uint32_t i = 0; i < ARRSIZE(UnitFields::s_savedFields); i++) {
         if (UnitFields::s_savedFields[i] == fieldIndex) {
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
             MirrorCheckSavedRange(UnitFields::s_savedFields, ARRSIZE(UnitFields::s_savedFields), i, fieldIndex, count, "unitmirror.h", names, numNames, __FILE__, __LINE__);
 #endif
             return i;
         }
     }
 
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
     MirrorReportUnmarked("unitmirror.h", names, numNames, fieldIndex, __FILE__, __LINE__);
 #endif
     (void)count;

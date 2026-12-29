@@ -1,7 +1,7 @@
 #pragma once
 
 #include <cstdint>
-#include "engine/blizzard-core/files/Types.h"
+#include "engine/core/files/Types.h"
 
 struct HOSFILE__;
 using HOSFILE = HOSFILE__*;
@@ -29,7 +29,7 @@ struct OsFileList_Internal {
     int32_t m_includeHidden;
     const char* m_pattern;
 
-    static bool Callback(const Blizzard::File::ProcessDirParms& parms);
+    static bool Callback(const Toundra::File::ProcessDirParms& parms);
 };
 
 bool OsCloseFile(HOSFILE file);

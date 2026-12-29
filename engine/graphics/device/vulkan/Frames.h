@@ -151,7 +151,7 @@ class Frames {
         VkDeviceSize blockOffset = 0;
         /// For how many of its submissions in a row it had more of them than it keeps.
         uint32_t spared = 0;
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
         /// Timestamps: the start of the uploads, the start of the draws, their end.
         VkQueryPool times = VK_NULL_HANDLE;
         bool uploadsTimed = false;
@@ -173,7 +173,7 @@ class Frames {
     void Collect();
     /// Goes on after a call that waits or submits failed: see Lost.
     void Lose(VkResult result);
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     void CreateTimes(Slot& slot);
     /// Counts the GPU time of a submission that has run (GxPerf_GpuMicroseconds).
     void ReadTimes(Slot& slot);
@@ -196,7 +196,7 @@ class Frames {
     int64_t m_waited = 0;
     bool m_lost = false;
     bool m_isShort = false;
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     /// When the GPU ended the last submission counted: the next one is counted from there at the earliest.
     uint64_t m_timesEnd = 0;
 #endif

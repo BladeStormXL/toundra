@@ -309,7 +309,7 @@ void CheckHills(Test& test) {
     Expect(dark > 150 && bright > 5 && bright < 40, "a chunk without light hides the light behind it");
 }
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
 /// A card that has no memory for a while, for one thing after the other.
 void CheckNoRoom(Test& test) {
     std::string refused;
@@ -353,7 +353,7 @@ void CheckGroundLighting(Test& test) {
     CheckViews(test);
     CheckLostDevice(test);
     CheckHills(test);
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     CheckNoRoom(test);
 #endif
 }

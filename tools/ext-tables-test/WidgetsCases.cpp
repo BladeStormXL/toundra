@@ -10,7 +10,7 @@
 #include <thread>
 #include <vector>
 #include "engine/base/Coordinate.h"
-#include "engine/blizzard-core/files/StorageFiles.h"
+#include "engine/core/files/StorageFiles.h"
 #include "engine/event/CMouseEvent.h"
 #include "engine/event/Types.h"
 #include "engine/ui/frames/CSimpleFrame.h"

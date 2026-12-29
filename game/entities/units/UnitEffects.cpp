@@ -1054,7 +1054,7 @@ void Units::FootstepAnimEventHit(Unit unit, const C3Vector* position, int32_t le
         CGWorldFrame::GetActiveCamera()->AddShakeById(stockModel->footstepShakeSize, position);
     }
 
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
     if (distanceSquared <= FOOTSTEP_PARTICLE_MAX_DIST_SQ) {
         STORM_ASSERT(Units::s_showFootPrintParticles);
     }

@@ -95,7 +95,7 @@ void ScreenFogRendererVulkan::Draw() {
     this->m_fog.Draw(commands);
     this->m_device.IStateInvalidate();
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     GxPerfAdd(GxPerf_Batches, 1);
 #endif
 }

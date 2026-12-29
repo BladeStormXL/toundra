@@ -8,7 +8,7 @@
 #include "engine/storm/crypto/MD5.h"
 #include "game/network/login/SRP6_Random.h"
 #include "engine/storm/storm.h"
-#include "engine/blizzard-core/util/SHA1.h"
+#include "engine/core/util/SHA1.h"
 #include "game/app/Client.h"
 
 static Grunt::Command<Grunt::ClientLink> s_authCmds[] = {

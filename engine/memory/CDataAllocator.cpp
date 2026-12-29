@@ -12,7 +12,7 @@ CDataAllocator::CDataAllocator(uint32_t bytesPerData, uint32_t dataPerBlock) {
 }
 
 void CDataAllocator::Clear(const char* fileName, int32_t lineNumber, int32_t reportLeaks) {
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
     // Assertion builds only (12213 CDataAllocator.cpp:107): report data still allocated, without stopping.
     if (reportLeaks && this->m_dataUsed) {
         SErrDisplayErrorFmt(STORM_ERROR_MEM_NOT_FREED, __FILE__, __LINE__, 1, 1, "CDataAllocator@0x%08x: leaked %u: %s(%d) [%u][%u]", this, this->m_dataUsed, fileName ? fileName : __FILE__, fileName ? lineNumber : __LINE__, this->m_dataPerBlock, this->m_bytesPerData);

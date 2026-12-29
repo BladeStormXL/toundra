@@ -682,7 +682,7 @@ class CWorld {
     static float s_elapsedTimeSec;
     static uint32_t enables;
     static uint32_t enables2;
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     // Port: the debug build's own switches (DebugEnables in Types.h), set by the console commands.
     static uint32_t debugEnables;
     // DebugEnable_NoPortalCulling (the portalVis command): WMO groups draw
@@ -718,7 +718,7 @@ class CWorld {
     static void Update(C3Vector* camPos, C3Vector* camTarget, C3Vector* position
 );
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     // Debug features (World_Debug.cpp): 0.5.3 console commands and render modes, stripped from the 3.3.5 release build.
     static void DebugRegisterConsoleCommands();
     static int32_t ConsoleCommand_DebugBSP(const char* command, const char* arguments);

@@ -1,0 +1,131 @@
+#include <cstdint>
+#include <windows.h>
+#include "engine/core/files/File.h"
+#include "engine/core/text/Unicode.h"
+#include "engine/core/system/Version.h"
+
+using GETFILEVERSIONINFOSIZEAPROC = DWORD (WINAPI*)(LPCSTR filename, LPDWORD handle);
+using GETFILEVERSIONINFOAPROC = BOOL (WINAPI*)(LPCSTR filename, DWORD handle, DWORD size, LPVOID data);
+using VERQUERYVALUEAPROC = BOOL (WINAPI*)(LPCVOID block, LPCSTR subBlock, LPVOID* buffer, PUINT length);
+
+DWORD OsGetFileVersionInfoSizeA(LPCSTR filename, LPDWORD handle) {
+    HMODULE module = LoadLibraryA("version.dll");
+
+    if (!module) {
+        return 0;
+    }
+
+    DWORD result = 0;
+    GETFILEVERSIONINFOSIZEAPROC proc = reinterpret_cast<GETFILEVERSIONINFOSIZEAPROC>(GetProcAddress(module, "GetFileVersionInfoSizeA"));
+
+    if (proc) {
+        result = proc(filename, handle);
+    } else {
+        SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
+    }
+
+    FreeLibrary(module);
+    return result;
+}
+
+BOOL OsGetFileVersionInfoA(LPCSTR filename, DWORD handle, DWORD size, LPVOID data) {
+    HMODULE module = LoadLibraryA("version.dll");
+
+    if (!module) {
+        return FALSE;
+    }
+
+    BOOL result = FALSE;
+    GETFILEVERSIONINFOAPROC proc = reinterpret_cast<GETFILEVERSIONINFOAPROC>(GetProcAddress(module, "GetFileVersionInfoA"));
+
+    if (proc) {
+        result = proc(filename, handle, size, data);
+    } else {
+        SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
+    }
+
+    FreeLibrary(module);
+    return result;
+}
+
+BOOL OsVerQueryValueA(LPCVOID block, LPCSTR subBlock, LPVOID* buffer, PUINT length) {
+    HMODULE module = LoadLibraryA("version.dll");
+
+    if (!module) {
+        return FALSE;
+    }
+
+    BOOL result = FALSE;
+    VERQUERYVALUEAPROC proc = reinterpret_cast<VERQUERYVALUEAPROC>(GetProcAddress(module, "VerQueryValueA"));
+
+    if (proc) {
+        result = proc(block, subBlock, buffer, length);
+    } else {
+        SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
+    }
+
+    FreeLibrary(module);
+    return result;
+}
+
+static bool GetVersionInfo(const char* path, Toundra::Version::FileVersion& version, int32_t type) {
+    version.m_major = 0;
+    version.m_minor = 0;
+    version.m_build = 0;
+    version.m_revision = 0;
+
+    if (Toundra::File::Exists(path) != Toundra::File::EXISTENCE_FILE) {
+        return false;
+    }
+
+    Toundra::StringConversion_CodepageToUTF8::ToNative nativePath(path);
+
+    DWORD handle;
+    DWORD size = OsGetFileVersionInfoSizeA(nativePath.m_data, &handle);
+    uint8_t* data = nullptr;
+
+    if (size) {
+        data = new uint8_t[size];
+    }
+
+    if (!OsGetFileVersionInfoA(nativePath.m_data, 0, size, data)) {
+        if (data) {
+            delete[] data;
+        }
+
+        return false;
+    }
+
+    VS_FIXEDFILEINFO* info;
+    UINT length;
+
+    if (!OsVerQueryValueA(data, "\\", reinterpret_cast<LPVOID*>(&info), &length) || length < sizeof(VS_FIXEDFILEINFO)) {
+        if (data) {
+            delete[] data;
+        }
+
+        return false;
+    }
+
+    if (type == 0) {
+        version.m_major = HIWORD(info->dwProductVersionMS);
+        version.m_minor = LOWORD(info->dwProductVersionMS);
+        version.m_build = HIWORD(info->dwProductVersionLS);
+        version.m_revision = LOWORD(info->dwProductVersionLS);
+    } else if (type == 1) {
+        version.m_major = HIWORD(info->dwFileVersionMS);
+        version.m_minor = LOWORD(info->dwFileVersionMS);
+        version.m_build = HIWORD(info->dwFileVersionLS);
+        version.m_revision = LOWORD(info->dwFileVersionLS);
+    }
+
+    if (data) {
+        delete[] data;
+    }
+
+    return true;
+}
+
+bool Toundra::Version::GetFileVersion(const char* path, FileVersion& version) {
+    return GetVersionInfo(path, version, 1);
+}

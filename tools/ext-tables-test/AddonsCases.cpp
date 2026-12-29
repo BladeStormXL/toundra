@@ -11,7 +11,7 @@
 #include <vector>
 #include "engine/base/CDataStore.h"
 #include "engine/base/Status.h"
-#include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/core/files/SFile2-Core.h"
 #include "engine/ui/frames/CSimpleTop.h"
 #include "engine/ui/frames/SimpleFrameScript.h"
 #include "engine/ui/script/FrameScript.h"

@@ -46,7 +46,7 @@ static thread_local ObjectMgr* s_curMgr;
 
 // Port: counts the objects taken out of m_visibleObjects, for ClntObjMgrForEachVisible.
 static uint32_t s_visibleUnlinks;
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
 static thread_local uint32_t s_localPlayerUpdates;
 #endif
 
@@ -349,7 +349,7 @@ uint32_t ClntObjMgrVisibleUnlinkCount() {
     return s_visibleUnlinks;
 }
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
 // Debug feature: the object a walk is about to handle must be the one the original found by its GUID.
 void ClntObjMgrCheckVisible(CGObject_C* object) {
     WOWGUID guid = object->m_key.m_guid;
@@ -1282,7 +1282,7 @@ static int32_t PartialUpdateFromFullUpdate(CDataStore* msg) {
     SmartGUID guid;
     *msg >> guid;
 
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
     if (guid == ClntObjMgrGetActivePlayer()) {
         ++s_localPlayerUpdates;
     }
@@ -1534,7 +1534,7 @@ static int32_t Packet_SMSG_UPDATE_OBJECT(void* param, NETMESSAGE msgId, uint32_t
 
     int32_t result = 0;
 
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
     s_localPlayerUpdates = 0;
 #endif
     if (ObjectUpdateFirstPass(index, msg, time, count)) {

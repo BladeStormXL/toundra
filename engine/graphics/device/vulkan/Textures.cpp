@@ -606,7 +606,7 @@ CGxDeviceVulkan::Texture* CGxDeviceVulkan::ITexture(CGxTex* texId) {
         return nullptr;
     }
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     // Debug feature: the 0.5.3 performance counters (GxPerf.h; 0.5.3 CGxDevice::ITexBind).
     if (GxPerfTexBind(texId)) {
         GxPerfAdd(GxPerf_TexBindBytes, this->ITexBitsSize(texId, 0xFFFFFFFF, 0xFFFFFFFF));

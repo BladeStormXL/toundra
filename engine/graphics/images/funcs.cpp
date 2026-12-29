@@ -107,7 +107,7 @@ void MippedImgSet(uint32_t format, uint32_t width, uint32_t height, MipBits* bit
         offset += CalcLevelSize(i, width, height, format);
     }
 
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
     uint32_t levelDataSize = CalcLevelOffset(levelCount, width, height, format);
     STORM_ASSERT(offset == levelDataSize);
 #endif

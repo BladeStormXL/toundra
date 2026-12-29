@@ -12,8 +12,8 @@
 #include <vector>
 #include "engine/base/Handle.h"
 #include "engine/base/Status.h"
-#include "engine/blizzard-core/files/SFile2-Core.h"
-#include "engine/blizzard-core/streaming/Streaming.h"
+#include "engine/core/files/SFile2-Core.h"
+#include "engine/core/streaming/Streaming.h"
 #include "engine/graphics/device/CGxDevice.h"
 #include "engine/graphics/device/Gx.h"
 #include "engine/graphics/images/MippedImg.h"
@@ -481,8 +481,8 @@ bool Pass(uint32_t frames) {
         s_large = Ask("large-dxt5", 3);
     }
 
-    const bool streaming = Blizzard::Streaming::s_streamingReady;
-    Blizzard::Streaming::s_streamingReady = true;
+    const bool streaming = Toundra::Streaming::s_streamingReady;
+    Toundra::Streaming::s_streamingReady = true;
 
     for (HTEXTURE texture : s_stream) {
         if (!TextureIsLoaded(texture)) {
@@ -490,7 +490,7 @@ bool Pass(uint32_t frames) {
         }
     }
 
-    Blizzard::Streaming::s_streamingReady = streaming;
+    Toundra::Streaming::s_streamingReady = streaming;
     const bool loaded = TextureIsLoaded(s_large);
 
     if (!loaded && frames < PASS_LIMIT) {

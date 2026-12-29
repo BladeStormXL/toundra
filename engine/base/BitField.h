@@ -53,7 +53,7 @@ class TSBitField {
 
 template <class T>
 void TSBitField<T>::Load(const void* data, uint32_t byteCount, int32_t bitCount) {
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
     if (bitCount != -1) {
         STORM_ASSERT(byteCount == static_cast<uint32_t>(((bitCount - 1) / (sizeof(this->m_array.m_data[0]) * 8)) + 1) * sizeof(this->m_array.m_data[0]));
     }

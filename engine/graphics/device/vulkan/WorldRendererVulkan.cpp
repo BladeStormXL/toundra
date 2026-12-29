@@ -416,7 +416,7 @@ bool WorldRendererVulkan::DrawWorld(const WorldDraw& draw, uint32_t firstInstanc
     state.BindIndexBuffer(commands, indices.buffer, 0);
     vkCmdDrawIndexed(commands, draw.indexCount, count, static_cast<uint32_t>(indices.offset / sizeof(uint16_t)) + draw.firstIndex, static_cast<int32_t>(before) + draw.firstVertex, instance);
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     GxPerfAdd(GxPerf_Batches, 1);
     GxPerfAdd(GxPerf_Primitives, count * (draw.indexCount / 3));
 #endif
@@ -469,7 +469,7 @@ bool WorldRendererVulkan::DrawParticles(const ParticleDraw& draw, uint32_t first
         vkCmdDrawIndexedIndirect(commands, buffer, (command + first) * sizeof(ParticleCommand), draws, sizeof(ParticleCommand));
     }
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     GxPerfAdd(GxPerf_Batches, 1);
     GxPerfAdd(GxPerf_Primitives, draw.triangles);
 #endif

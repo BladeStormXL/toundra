@@ -1,7 +1,7 @@
 #include <cstddef>
 #include <cstdint>
 #include "engine/graphics/textures/TextureBlob.h"
-#include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/core/files/SFile2-Core.h"
 #include "engine/graphics/device/Gx.h"
 #include "engine/graphics/textures/Texture.h"
 #include "engine/storm/storm.h"

@@ -6,7 +6,7 @@
 #include <span>
 #include <string>
 #include "engine/base/SIMD.h"
-#include "engine/blizzard-core/files/FileKey.h"
+#include "engine/core/files/FileKey.h"
 
 class CM2Shared;
 class ModelGeometryStore;

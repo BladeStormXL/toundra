@@ -6,7 +6,7 @@
 #include "engine/models/M2Cache.h"
 #include "engine/base/Jobs.h"
 #include "engine/base/ObjectAlloc.h"
-#include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/core/files/SFile2-Core.h"
 #include "engine/console/ConsoleVar.h"
 #include "engine/console/IConsole.h"
 #include "engine/graphics/device/CGxDevice.h"

@@ -2,7 +2,7 @@
 #include "game/entities/manager/ObjectMgrClient.h"
 #include <cmath>
 #include <cstdlib>
-#include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/core/files/SFile2-Core.h"
 #include "engine/console/IConsole.h"
 #include "engine/ui/script/FrameScript.h"
 #include "engine/storm/storm.h"
@@ -1641,7 +1641,7 @@ static int32_t Script_IsZoomOutAvailable(lua_State* L) {
 }
 
 static int32_t Script_GetNumMapDebugObjects(lua_State* L) {
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     // TODO: debug-only, compiled out of the 3.3.5 release build (body folds into the shared push-0 stub).
     // No 0.5.3 reference.
 #endif
@@ -1650,7 +1650,7 @@ static int32_t Script_GetNumMapDebugObjects(lua_State* L) {
 }
 
 static int32_t Script_HasDebugZoneMap(lua_State* L) {
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     // TODO: debug-only, compiled out of the 3.3.5 release build (body folds into the shared return-0 stub).
     // No 0.5.3 reference.
 #endif
@@ -2395,7 +2395,7 @@ static int32_t Script_SetDungeonMapLevel(lua_State* L) {
 }
 
 static int32_t Script_GetMapDebugObjectInfo(lua_State* L) {
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     // TODO: debug-only, compiled out of the 3.3.5 release build (body folds into the shared return-0 stub).
     // No 0.5.3 reference.
 #endif
@@ -2403,7 +2403,7 @@ static int32_t Script_GetMapDebugObjectInfo(lua_State* L) {
 }
 
 static int32_t Script_TeleportToDebugObject(lua_State* L) {
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     // TODO: debug-only, compiled out of the 3.3.5 release build (body folds into the shared return-0 stub).
     // No 0.5.3 reference.
 #endif
@@ -2411,7 +2411,7 @@ static int32_t Script_TeleportToDebugObject(lua_State* L) {
 }
 
 static int32_t Script_GetDebugZoneMap(lua_State* L) {
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     // TODO: debug-only, compiled out of the 3.3.5 release build (body folds into the shared return-0 stub).
     // No 0.5.3 reference.
 #endif

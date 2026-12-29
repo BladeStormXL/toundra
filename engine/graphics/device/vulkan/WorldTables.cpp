@@ -194,7 +194,7 @@ void WorldTables::AddChanged(std::vector<uint32_t>& list, uint32_t number, size_
 }
 
 uint32_t WorldTables::Tagged(uint32_t number) const {
-#ifdef WOWDECOMP_ASSERTIONS
+#ifdef TOUNDRA_ASSERTIONS
     return number ? number | (this->m_frameNumber & FRAME_MASK) << FRAME_SHIFT : 0;
 #else
     return number;
@@ -202,7 +202,7 @@ uint32_t WorldTables::Tagged(uint32_t number) const {
 }
 
 uint32_t WorldTables::Resolve(uint32_t number) const {
-#ifdef WOWDECOMP_ASSERTIONS
+#ifdef TOUNDRA_ASSERTIONS
     const bool numberOfThisFrame = !number || number >> FRAME_SHIFT == (this->m_frameNumber & FRAME_MASK);
     STORM_ASSERT(numberOfThisFrame);
     return numberOfThisFrame ? number & ((1u << FRAME_SHIFT) - 1) : 0;
@@ -283,7 +283,7 @@ uint32_t WorldTables::AddLights(std::span<LightGpu> lights, std::span<const Loca
 }
 
 uint32_t WorldTables::AddObjects(std::span<const ObjectGpu> objects) {
-#ifdef WOWDECOMP_ASSERTIONS
+#ifdef TOUNDRA_ASSERTIONS
     std::vector<ObjectGpu> resolved(objects.begin(), objects.end());
 
     for (ObjectGpu& object : resolved) {
@@ -353,7 +353,7 @@ uint32_t WorldTables::AddInstances(std::span<const InstanceGpu> instances) {
         this->MarkMaterials(instances);
     }
 
-#ifdef WOWDECOMP_ASSERTIONS
+#ifdef TOUNDRA_ASSERTIONS
     std::vector<InstanceGpu> resolved(instances.begin(), instances.end());
 
     for (InstanceGpu& instance : resolved) {
@@ -409,7 +409,7 @@ void WorldTables::PlaceBonesEarly(GxBonePlace& place, const C44Matrix* bones, ui
 }
 
 uint32_t WorldTables::AddBoneInstances(std::span<const uint32_t> firstBones) {
-#ifdef WOWDECOMP_ASSERTIONS
+#ifdef TOUNDRA_ASSERTIONS
     std::vector<uint32_t> resolved(firstBones.begin(), firstBones.end());
 
     for (uint32_t& firstBone : resolved) {

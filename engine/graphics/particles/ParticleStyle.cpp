@@ -10,7 +10,7 @@ ParticleStyleNumber ParticleStyle::Get(const CParticleEmitter2& emitter) {
     if (!this->m_number.value) {
         this->m_number = renderer.CreateParticleStyle(ParticleRecords::MakeStyle(emitter));
     } else {
-#ifdef WOWDECOMP_ASSERTIONS
+#ifdef TOUNDRA_ASSERTIONS
         // Rows that are alike have one number: another one is a change that nobody told of.
         const ParticleStyleNumber now = renderer.CreateParticleStyle(ParticleRecords::MakeStyle(emitter));
         STORM_ASSERT(now.value == this->m_number.value);

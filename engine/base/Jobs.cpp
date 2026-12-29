@@ -87,7 +87,7 @@ namespace {
 
     Pool s_pool;
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     thread_local uint32_t s_inside;
 #endif
 
@@ -121,7 +121,7 @@ namespace {
 
     /** @return the time spent in the blocks */
     int64_t RunBlocks(Pool& pool) {
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
         s_inside++;
 #endif
 
@@ -138,7 +138,7 @@ namespace {
             pool.func(pool.context, begin, begin + std::min(count - begin, pool.grain));
         }
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
         s_inside--;
 #endif
 
@@ -259,7 +259,7 @@ namespace {
     }
 
     void RunAlone(uint32_t count, uint32_t grain, Jobs::RangeFunc func, void* context) {
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
         s_inside++;
 #endif
 
@@ -269,7 +269,7 @@ namespace {
             begin = end;
         }
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
         s_inside--;
 #endif
     }
@@ -397,7 +397,7 @@ void Jobs::ForRange(uint32_t count, uint32_t grain, RangeFunc func, void* contex
     pool.busy.store(false, std::memory_order_release);
 }
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
 void Jobs::AssertSerial(const char* filename, int32_t linenumber) {
     if (s_inside) {
         SErrDisplayError(STORM_ERROR_ASSERTION, filename, linenumber, "not inside a loop of Jobs", 0, 1, 0x11111111);

@@ -34,7 +34,7 @@
 #include <cmath>
 #include <cfloat>
 #include <cstring>
-#include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/core/files/SFile2-Core.h"
 #include "engine/ui/script/FrameScript.h"
 #include <cstdint>
 #include <windows.h>
@@ -886,7 +886,7 @@ static int32_t MinimapUpdatePosition(int32_t mapId, const C3Vector* pos, C2Vecto
 
     s_updateFlags &= ~MINIMAP_UPDATE_RELOAD;
     C3Vector origin(HALF_WORLD_SIZE - upperLeftArea[1] * MD_AREA_POLY_SIZE, s_mapOrigin - MD_AREA_POLY_SIZE * upperLeftArea[0], 0.0f);
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
     constexpr float CLOSEENOUGH = 0.013888889f;
     STORM_ASSERT((pos->x - CLOSEENOUGH) < origin.x);
     STORM_ASSERT((pos->x + CLOSEENOUGH) > origin.x - s_tileSize.x);

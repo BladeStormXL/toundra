@@ -13,7 +13,7 @@ CObjectHeap::CObjectHeap() {
     this->m_obj = nullptr;
     this->m_indexStack = nullptr;
     this->m_allocated = 0;
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
     this->m_bytes = 0;
 #endif
 }
@@ -24,7 +24,7 @@ CObjectHeap::CObjectHeap(const CObjectHeap& source) {
     const_cast<CObjectHeap&>(source).m_obj = nullptr;
     const_cast<CObjectHeap&>(source).m_indexStack = nullptr;
     this->m_allocated = source.m_allocated;
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
     this->m_bytes = source.m_bytes;
 #endif
 }
@@ -48,7 +48,7 @@ void CObjectHeap::Delete(uint32_t index, uint32_t objSize, uint32_t count) {
 void* CObjectHeap::Ptr(uint32_t index, uint32_t objSize, uint32_t count) const {
     STORM_ASSERT(m_obj != nullptr);
 
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
     // Assertion builds only: 3.0.2 ObjectAlloc.cpp:395/399, 4.1 ObjectAlloc.cpp:416/420.
     STORM_ASSERT_INT(index < count, index); // 3.0.2/4.1 text: "(index < heapObjects)"
     if (index * objSize >= this->m_bytes) {
@@ -83,7 +83,7 @@ bool CObjectHeap::Allocate(uint32_t objSize, uint32_t count, const char* name) {
     }
 
     this->m_indexStack = reinterpret_cast<uint32_t*>(static_cast<char*>(this->m_obj) + count * objSize);
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
     this->m_bytes = count * objSize;
 #endif
 

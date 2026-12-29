@@ -339,7 +339,7 @@ void CGDressUpModelFrame::TryOnWithVisual(int32_t itemId, int32_t visual, int32_
 
             CGUnitVirtualItem* handItem;
 
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
             if (suggestedWeaponSlot != -1) {
                 STORM_ASSERT(suggestedWeaponSlot == INVSLOT_MAINHAND || suggestedWeaponSlot == INVSLOT_OFFHAND);
             }

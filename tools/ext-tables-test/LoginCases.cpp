@@ -11,9 +11,9 @@
 #include <thread>
 #include <vector>
 #include "engine/base/Status.h"
-#include "engine/blizzard-core/files/SFile2-Core.h"
-#include "engine/blizzard-core/mpq/SFile.h"
-#include "engine/blizzard-core/mpq/SFileArchives.h"
+#include "engine/core/files/SFile2-Core.h"
+#include "engine/core/mpq/SFile.h"
+#include "engine/core/mpq/SFileArchives.h"
 #include "engine/storm/crypto/MD5.h"
 #include "engine/storm/storm.h"
 #include "engine/ui/frames/CSimpleTop.h"
@@ -1495,16 +1495,16 @@ static void MakeFiles() {
 /// An archive with its list, looked at after the folder.
 static System_SFile::ARCHIVEREC* MakeArchive() {
     System_SFile::ARCHIVEREC* archive = nullptr;
-    CHECK(Blizzard::Mopaq::SFileCreateArchive("listed.MPQ", 50, 0, &archive, nullptr) && archive);
+    CHECK(Toundra::Mopaq::SFileCreateArchive("listed.MPQ", 50, 0, &archive, nullptr) && archive);
 
     for (const char* name : { "Login\\BOTH.TXT", "Login\\InArchive.txt", "Login\\Sub\\Deep.txt", "View\\Login\\Viewed.txt", "View\\Login\\Seen\\Two.txt" }) {
         IOMopaqUnit* file = nullptr;
-        CHECK(Blizzard::Mopaq::SFileCreateFile(archive, name, 1, 0, &file) && file && Blizzard::Mopaq::SFileWriteFile(file, "a", 1) && Blizzard::Mopaq::SFileCloseFile(file));
+        CHECK(Toundra::Mopaq::SFileCreateFile(archive, name, 1, 0, &file) && file && Toundra::Mopaq::SFileWriteFile(file, "a", 1) && Toundra::Mopaq::SFileCloseFile(file));
     }
 
-    CHECK(Blizzard::Mopaq::SFileCloseArchive(archive));
+    CHECK(Toundra::Mopaq::SFileCloseArchive(archive));
     archive = nullptr;
-    CHECK(Blizzard::Mopaq::SFileOpenArchive("listed.MPQ", 50, 0, &archive) && archive);
+    CHECK(Toundra::Mopaq::SFileOpenArchive("listed.MPQ", 50, 0, &archive) && archive);
     return archive;
 }
 
@@ -1516,7 +1516,7 @@ void LoginCases(const std::wstring& folder) {
     MakeFiles();
     System_SFile::ARCHIVEREC* listed = MakeArchive();
     System_SFile::ARCHIVEREC* view = nullptr;
-    CHECK(Blizzard::Mopaq::SFileOpenArchiveView(listed, "View", 60, &view) && view);
+    CHECK(Toundra::Mopaq::SFileOpenArchiveView(listed, "View", 60, &view) && view);
     SArchive* packed = nullptr;
     CHECK(SFile::OpenArchive("login.MPQ", 200, 0, &packed) && packed);
     FrameXML_RegisterDefault();
@@ -1534,7 +1534,7 @@ void LoginCases(const std::wstring& folder) {
 
     FrameXML_ClearFactories();
     SFile::CloseArchive(packed);
-    Blizzard::Mopaq::SFileCloseArchive(view);
-    Blizzard::Mopaq::SFileCloseArchive(listed);
+    Toundra::Mopaq::SFileCloseArchive(view);
+    Toundra::Mopaq::SFileCloseArchive(listed);
     g_theGxDevicePtr = device;
 }

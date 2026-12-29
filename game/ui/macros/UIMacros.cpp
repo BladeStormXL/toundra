@@ -20,7 +20,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <malloc.h>
-#include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/core/files/SFile2-Core.h"
 #include "engine/ui/script/FrameScript.h"
 #include "engine/platform/OsFile.h"
 #include "third-party/lua-5.1/src/lua.h"

@@ -54,14 +54,14 @@ namespace Jobs {
         ForRange(count, grain, [](void* context, uint32_t begin, uint32_t end) { (*static_cast<Func*>(context))(begin, end); }, const_cast<void*>(static_cast<const void*>(&func)));
     }
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     /** Stops the client when the calling thread is inside a loop. */
     void AssertSerial(const char* filename, int32_t linenumber);
 #endif
 }
 
 /** Marks what the loops must never reach. Costs nothing without the debug features. */
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
 #define JOBS_ASSERT_SERIAL() Jobs::AssertSerial(__FILE__, __LINE__)
 #else
 #define JOBS_ASSERT_SERIAL() ((void)0)

@@ -1,7 +1,7 @@
 #pragma once
 
 #include <cstdint>
-#include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/core/files/SFile2-Core.h"
 #include "engine/storm/stpl.h"
 
 struct PrefetchNode : TSHashObject<PrefetchNode, HASHKEY_STRI> {

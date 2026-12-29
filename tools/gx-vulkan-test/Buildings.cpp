@@ -954,7 +954,7 @@ void CheckWrites(Test& test, const Files& files) {
     Expect(all && most.items >= 3000 && after && scene.m_buildings.InUse().items == 2, "thousands of walls have room, and give it back once they are out of sight");
 }
 
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
 void CheckRefused(Test& test, const Files& files) {
     {
         const uint32_t lines = s_logLines;
@@ -1405,7 +1405,7 @@ void CheckBuildings(Test& test, const char* folder) {
     CheckSunMaps(test, files);
     CheckBlends(test, files);
     CheckWrites(test, files);
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     CheckRefused(test, files);
 #endif
 

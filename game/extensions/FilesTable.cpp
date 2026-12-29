@@ -1,5 +1,5 @@
 #include "game/extensions/Common.h"
-#include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/core/files/SFile2-Core.h"
 #include "game/ecs/Ecs.h"
 #include <vector>
 

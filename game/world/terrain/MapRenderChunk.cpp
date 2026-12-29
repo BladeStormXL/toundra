@@ -394,7 +394,7 @@ void CMapRenderChunk::PurgeChunkBufBlocks() {
         CMapChunkBufBlock* block = &CMapRenderChunk::s_chunkBlockArray[i];
 
         if (block->m_link.IsLinked() || !block->m_bufs[0].m_link.IsLinked() || !block->m_bufs[1].m_link.IsLinked()) {
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
             if (block->m_link.IsLinked()) {
                 STORM_ASSERT(block->m_bufs[0].m_link.IsLinked() == 0);
                 STORM_ASSERT(block->m_bufs[1].m_link.IsLinked() == 0);
@@ -570,7 +570,7 @@ CMapRenderChunkLayer::CMapRenderChunkLayer() {
     this->textureScale = 1.0f;
 }
 
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
 CMapRenderChunkLayer::~CMapRenderChunkLayer() {
     STORM_ASSERT(blendTexture == 0);
     STORM_ASSERT(diffuseTexture == 0);
@@ -1234,7 +1234,7 @@ void CMapRenderChunk::UnpackAlphaBitsFixed8888Mip1(CImVector* dst, uint32_t size
 void CMapRenderChunk::UnpackAlphaBits(void* pixels, uint32_t size, SLayerAlpha* layerAlpha, const uint8_t* shadowMap, int32_t layerMode, int32_t bigAlpha) {
     STORM_ASSERT(pixels);
 
-#if defined(WOWDECOMP_ASSERTIONS)
+#if defined(TOUNDRA_ASSERTIONS)
     if (!bigAlpha) {
         STORM_ASSERT(layerAlpha->m_alpha);
     }
@@ -1639,7 +1639,7 @@ void CMapRenderChunk::AllocLayerTextures() {
 }
 
 void CMapRenderChunk::RenderZoneDebug() {
-#ifdef WOWDECOMP_DEBUG_FEATURES
+#ifdef TOUNDRA_DEBUG_FEATURES
     // Debug feature: the zone display (debugZones). The release body is the shared empty stub; CWorldScene::
     // RenderChunksZoneDebug calls it, after RenderSetup(0), for the chunks CWorldScene::CullChunks put in
     // ZONE_DEBUG_RENDER_LIST (chunks outside the player's zone while Enable_ZoneBounds is set).

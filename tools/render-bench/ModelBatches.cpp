@@ -8,7 +8,7 @@
 #include <memory>
 #include <string>
 #include <vector>
-#include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/core/files/SFile2-Core.h"
 #include "engine/formats/layouts/ModelChunks.h"
 #include "engine/formats/names/FileNames.h"
 #include "engine/graphics/device/ModelRenderer.h"
