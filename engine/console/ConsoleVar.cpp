@@ -1,12 +1,19 @@
+#include <algorithm>
+#include <charconv>
+#include <cmath>
 #include <cstdint>
 #include <cstring>
 #include <malloc.h>
+#include <optional>
 #include <string>
+#include <string_view>
+#include <system_error>
 #include "engine/console/ConsoleVar.h"
 #include "engine/blizzard-core/files/SFile2-Core.h"
 #include "engine/console/ChangedVars.h"
 #include "engine/console/ConsoleCommand.h"
 #include "engine/console/DeclaredVars.h"
+#include "engine/console/GraphicsQuality.h"
 #include "engine/console/IConsole.h"
 #include "engine/console/OldClientFile.h"
 #include "engine/platform/System.h"
@@ -105,6 +112,10 @@ static int32_t CvarCommandHandler(const char* command, const char* arguments) {
 
             if (cvar->m_latchedValue.m_str && SStrCmp(current, cvar->m_latchedValue.m_str, STORM_MAX_STR)) {
                 ConsolePrintf("  pending value \"%s\"", cvar->m_latchedValue.m_str);
+            }
+
+            if (cvar->m_limits) {
+                ConsolePrintf("  from %s to %s", GraphicsQuality::Text(cvar->m_limits->least).c_str(), GraphicsQuality::Text(cvar->m_limits->most).c_str());
             }
         }
 
@@ -346,6 +357,44 @@ void CVarIntListWrapper::AddNextValue(uint32_t val) {
     }
 }
 
+std::optional<std::string> CVarLimits::Corrected(const char* text) const {
+    const std::string_view all = text ? text : "";
+    const size_t from = all.find_first_not_of(' ');
+
+    if (from == std::string_view::npos) {
+        return std::nullopt;
+    }
+
+    const std::string_view number = all.substr(from, all.find_last_not_of(' ') + 1 - from);
+    double value = 0.0;
+    const auto [end, error] = std::from_chars(number.data(), number.data() + number.size(), value);
+
+    if (error != std::errc() || end != number.data() + number.size() || std::isnan(value)) {
+        return std::nullopt;
+    }
+
+    const double taken = std::clamp(this->isWhole ? std::trunc(value) : value, static_cast<double>(this->least), static_cast<double>(this->most));
+    return taken == value ? std::string(number) : GraphicsQuality::Text(static_cast<float>(taken));
+}
+
+/// Before who reads it sees anything: what a file gave it, when nobody knew how far it goes.
+void CVar::Limit(const CVarLimits& limits, const char* defaultValue) {
+    STORM_ASSERT(limits.least <= limits.most);
+    STORM_ASSERT(limits.Corrected(defaultValue) == defaultValue);
+    this->m_limits = limits;
+
+    for (RCString* const kept : { &this->m_resetValue, &this->m_latchedValue }) {
+        if (kept->m_str) {
+            const std::optional<std::string> corrected = limits.Corrected(kept->m_str);
+            kept->Copy(corrected ? corrected->c_str() : nullptr);
+        }
+    }
+
+    if (this->m_stringValue.m_str) {
+        this->InternalSet(limits.Corrected(this->m_stringValue.m_str).value_or(defaultValue).c_str(), true, false, false, true);
+    }
+}
+
 void CVar::InternalSet(const char* value, bool setValue, bool setReset, bool setDefault, bool setNeedsSave) {
     bool changed = false;
 
@@ -401,6 +450,17 @@ bool CVarArrayWrapper::RawGetValue(uint32_t index) const {
 
 bool CVar::Set(const char* value, bool setValue, bool setReset, bool setDefault, bool setNeedsSave) {
     STORM_ASSERT(value);
+    std::optional<std::string> corrected;
+
+    if (setValue && this->m_limits) {
+        corrected = this->m_limits->Corrected(value);
+
+        if (!corrected) {
+            return true;
+        }
+
+        value = corrected->c_str();
+    }
 
     if (setValue) {
         if (this->m_callback) {
@@ -809,7 +869,7 @@ CVar* CVar::LookupRegistered(const char* name) {
     return var;
 }
 
-CVar* CVar::Register(const char* name, const char* help, uint32_t flags, const char* value, bool (*callback)(CVar*, const char*, const char*, void*), uint32_t category, bool setCommand, void* arg, bool unk) {
+CVar* CVar::Register(const char* name, const char* help, uint32_t flags, const char* value, bool (*callback)(CVar*, const char*, const char*, void*), uint32_t category, bool setCommand, void* arg, bool unk, const std::optional<CVarLimits>& limits) {
     if (!name || !*name || !value) {
         return nullptr;
     }
@@ -831,6 +891,10 @@ CVar* CVar::Register(const char* name, const char* help, uint32_t flags, const c
         bool setDefault = var->m_defaultValue.m_str == nullptr;
         var->m_callback = callback;
         var->m_arg = arg;
+
+        if (limits) {
+            var->Limit(*limits, value);
+        }
 
         bool setValue = false;
 
@@ -864,6 +928,10 @@ CVar* CVar::Register(const char* name, const char* help, uint32_t flags, const c
     var->m_flags = CVAR_FLAGS::CVAR_NONE;
     var->m_arg = arg;
     var->m_help.Copy(help);
+
+    if (limits) {
+        var->Limit(*limits, value);
+    }
 
     if (setCommand) {
         var->Set(value, true, true, false, false);

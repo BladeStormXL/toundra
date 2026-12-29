@@ -357,6 +357,60 @@ void CheckOldClient() {
     }
 }
 
+std::string s_seen;
+
+bool See(CVar*, const char*, const char* text, void*) {
+    s_seen = text;
+    return true;
+}
+
+CVar* MakeLimited(const char* name, const char* value, const CVarLimits& limits, uint32_t flags = CVAR_FLAGS::CVAR_ARCHIVE) {
+    s_seen.clear();
+    return CVar::Register(name, "", flags, value, See, CATEGORY_GRAPHICS, false, nullptr, false, limits);
+}
+
+void CheckLimits() {
+    WriteLines({ { "levels", "12" }, { "scale", "0.25" }, { "word", "ultra" }, { "within", "2" }, { "waits", "-4" } });
+    CVar::Initialize("Config.wtf");
+    MakeLimited("levels", "3", CVarLimits::Whole(0, 5));
+    Expect(Value("levels") == "5" && s_seen == "5" && CVar::Lookup("levels")->m_intValue == 5, "a line above the limits is the highest, for its reader too");
+    MakeLimited("scale", "1", CVarLimits::Between(0.5f, 1.0f));
+    Expect(Value("scale") == "0.5" && s_seen == "0.5" && CVar::Lookup("scale")->m_floatValue == 0.5f, "a line below the limits is the lowest");
+    MakeLimited("word", "2", CVarLimits::Whole(1, 4));
+    Expect(Value("word") == "2" && s_seen == "2", "a line that is no number is the default");
+    MakeLimited("within", "1", CVarLimits::Whole(1, 4));
+    Expect(Value("within") == "2", "a line within the limits stays");
+    CVar* const waits = MakeLimited("waits", "0", CVarLimits::Whole(-1, 1), CVAR_FLAGS::CVAR_ARCHIVE_LATCH);
+    Expect(Value("waits") == "-1", "a limit may be below zero");
+
+    struct Typed {
+        const char* text;
+        const char* levels;
+        const char* scale;
+    };
+
+    // By what was there before: 3 and 0.75.
+    for (const Typed& typed : { Typed{ "6", "5", "1" }, { "-1", "0", "0.5" }, { "0", "0", "0.5" }, { "5", "5", "1" }, { "1.0", "1.0", "1.0" }, { "0.6", "0", "0.6" }, { "4.9", "4", "1" }, { " 1 ", "1", "1" }, { "1e10", "5", "1" }, { "-1e99", "0", "0.5" }, { "1e99", "5", "1" }, { "1e-99", "0", "0.5" }, { "inf", "5", "1" }, { "nan", "3", "0.75" }, { "", "3", "0.75" }, { "high", "3", "0.75" }, { "2x", "3", "0.75" } }) {
+        Type("levels", "3");
+        Type("levels", typed.text);
+        Expect(Value("levels") == typed.levels, "a whole number typed as", typed.text);
+        Type("scale", "0.75");
+        Type("scale", typed.text);
+        Expect(Value("scale") == typed.scale, "a number typed as", typed.text);
+    }
+
+    Type("waits", "7");
+    Expect(Value("waits") == "-1" && std::string_view(waits->GetSetValue()) == "1", "one that waits for a restart is corrected before it waits");
+    waits->Update();
+    Expect(Value("waits") == "1", "and is worth that after it");
+    CVar::Register("levels", "", CVAR_FLAGS::CVAR_NONE, "9", nullptr, CATEGORY_DEFAULT, true, nullptr, true);
+    Type("levels", "9");
+    Expect(Value("levels") == "5", "a script that names it takes no limit away");
+    CVar::Destroy();
+    const Lines lines = ReadLines();
+    Expect(lines.at("levels") == "5" && lines.at("within") == "2" && lines.at("waits") == "1", "the file keeps what it is worth");
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -371,6 +425,7 @@ int main(int argc, char** argv) {
     CheckByHand();
     CheckChoices();
     CheckOldClient();
+    CheckLimits();
     printf("%u checks, %u failed\n", static_cast<unsigned>(s_checks), static_cast<unsigned>(s_failed));
     return s_failed != 0;
 }

@@ -2,6 +2,8 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
+#include <string>
 #include "engine/base/RCString.h"
 #include "engine/platform/OsFile.h"
 #include "engine/storm/stpl.h"
@@ -46,6 +48,23 @@ struct CVarLogBuffer {
     uint32_t m_size;
 };
 
+/**
+ * How far a setting that is a number goes, both ends included. A value outside is worth the nearest end, from wherever it comes: the file, the
+ * console, a script. Who reads the setting, its callback included, never sees another one, and the file keeps what it is worth.
+ */
+struct CVarLimits {
+    float least;
+    float most;
+    /// Only whole numbers: a fraction is cut off.
+    bool isWhole;
+
+    static constexpr CVarLimits Whole(int32_t least, int32_t most) { return { static_cast<float>(least), static_cast<float>(most), true }; }
+    static constexpr CVarLimits Between(float least, float most) { return { least, most, false }; }
+
+    /// The text a setting takes for this one: the same when it is within. Nothing for a text that is no number.
+    std::optional<std::string> Corrected(const char* text) const;
+};
+
 struct CVar : public TSHashObject<CVar, HASHKEY_STRI> {
     static const char* s_configFile;
     static bool m_needsSave;
@@ -74,7 +93,8 @@ struct CVar : public TSHashObject<CVar, HASHKEY_STRI> {
     static int32_t LogCvar(const char* name, const char* value, void* arg);
     static CVar* Lookup(const char* name);
     static CVar* LookupRegistered(const char* name);
-    static CVar* Register(const char* name, const char* help, uint32_t flags, const char* value, bool (*callback)(CVar*, const char*, const char*, void*), uint32_t category, bool setCommand, void* arg, bool unk);
+    /// @param limits  for a setting that is a number; its default is within
+    static CVar* Register(const char* name, const char* help, uint32_t flags, const char* value, bool (*callback)(CVar*, const char*, const char*, void*), uint32_t category, bool setCommand, void* arg, bool unk, const std::optional<CVarLimits>& limits = std::nullopt);
     static int32_t SaveAll();
     static int32_t SaveAll(HOSFILE file, uint32_t category, uint32_t excludeFlags);
     static int32_t SaveCvar(const char* name, const char* value, void* arg);
@@ -91,6 +111,7 @@ struct CVar : public TSHashObject<CVar, HASHKEY_STRI> {
     RCString m_help;
     bool (*m_callback)(CVar*, const char*, const char*, void*);
     void* m_arg;
+    std::optional<CVarLimits> m_limits;
 
     CVar();
     ~CVar();
@@ -98,10 +119,13 @@ struct CVar : public TSHashObject<CVar, HASHKEY_STRI> {
     void Reset();
     bool Set(const char* value, bool setValue, bool setReset, bool setDefault, bool setNeedsSave);
     bool Set(int32_t value, bool setValue, bool setReset, bool setDefault, bool setNeedsSave);
+    /// What it is worth after a Set, also when that waits for a restart.
+    const char* GetSetValue() const { return (this->m_flags & CVAR_FLAGS::CVAR_LATCH) && this->m_latchedValue.m_str ? this->m_latchedValue.m_str : this->m_stringValue.m_str; }
     void SetReadOnly(bool readOnly);
     bool Update();
 
     private:
+    void Limit(const CVarLimits& limits, const char* defaultValue);
     void InternalSet(const char* value, bool setValue, bool setReset, bool setDefault, bool setNeedsSave);
 };
 

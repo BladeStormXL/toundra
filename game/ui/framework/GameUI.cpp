@@ -9000,7 +9000,7 @@ static int32_t Script_SetCVar(lua_State* L) {
     var->Set(value, true, false, false, true);
 
     if (lua_isstring(L, 3)) {
-        FrameScript_SignalEvent(SCRIPT_EVENT_CVAR_UPDATE, "%s%s", lua_tolstring(L, 3, nullptr), value);
+        FrameScript_SignalEvent(SCRIPT_EVENT_CVAR_UPDATE, "%s%s", lua_tolstring(L, 3, nullptr), var->m_limits ? var->GetSetValue() : value);
     }
 
     return 0;
@@ -9023,6 +9023,8 @@ static int32_t Script_GetCVarMin(lua_State* L) {
 
     if (!SStrCmpI(name, "extShadowQuality", STORM_MAX_STR)) {
         lua_pushnumber(L, 0.0);
+    } else if (var->m_limits) {
+        lua_pushnumber(L, var->m_limits->least);
     } else if (const std::optional<GraphicsQuality::Range> range = GraphicsQuality::RangeOf(name)) {
         lua_pushnumber(L, range->least);
     } else {
@@ -9060,6 +9062,8 @@ static int32_t Script_GetCVarMax(lua_State* L) {
         } while (mode <= maxMode);
 
         lua_pushnumber(L, mode - 1);
+    } else if (var->m_limits) {
+        lua_pushnumber(L, var->m_limits->most);
     } else if (const std::optional<GraphicsQuality::Range> range = GraphicsQuality::RangeOf(name)) {
         lua_pushnumber(L, range->most);
     } else {
@@ -10906,7 +10910,9 @@ static int32_t Script_GetCVarAbsoluteMin(lua_State* L) {
         return 0;
     }
 
-    if (SStrCmpI(var->m_key.m_str, "extShadowQuality", STORM_MAX_STR)) {
+    if (var->m_limits) {
+        lua_pushnumber(L, var->m_limits->least);
+    } else if (SStrCmpI(var->m_key.m_str, "extShadowQuality", STORM_MAX_STR)) {
         lua_pushnil(L);
     } else {
         lua_pushnumber(L, 0.0);
@@ -10928,7 +10934,9 @@ static int32_t Script_GetCVarAbsoluteMax(lua_State* L) {
         return 0;
     }
 
-    if (SStrCmpI(var->m_key.m_str, "extShadowQuality", STORM_MAX_STR)) {
+    if (var->m_limits) {
+        lua_pushnumber(L, var->m_limits->most);
+    } else if (SStrCmpI(var->m_key.m_str, "extShadowQuality", STORM_MAX_STR)) {
         lua_pushnil(L);
     } else {
         lua_pushnumber(L, CShadowCache::GetMaxShadowMode());
