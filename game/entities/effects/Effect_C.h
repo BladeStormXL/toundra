@@ -177,6 +177,9 @@ class CEffect {
     NewerAnimation m_newerAnimation;
     Positioners::Place m_newerPlace; ///< NewerModel::place
     C44Matrix m_newerOnParent;       ///< the model on its attachment, before MoveToNewerPlace
+    int32_t m_waitingSound; ///< the sound that is not heard yet, 0 for none
+    uint32_t m_waitingSoundUntil;
+    bool m_isSoundAtPlace; ///< it stays at m_position; the others are where the object is
     std::optional<C44Matrix> m_newerTransform; ///< where MoveInWorld put it by a matrix, for a model that is not in the map yet
 
     CEffect();
@@ -185,6 +188,8 @@ class CEffect {
     static void CreateModelFromEffect(CM2Model* model, void* arg);
     void AddAnimKitEffect(int32_t spellId, const SpellVisualKitRec* kit, const WOWGUID* guid, uint32_t flags, uint32_t fadeTime);
     void AddSoundEffect(int32_t soundId, int32_t expireTime, int32_t spellId, const C3Vector* position, CGObject_C* object, uint32_t fadeTime);
+    /// Plays the sound of AddSoundEffect: at once, or when it has waited (KitSounds::DrawDelay).
+    void StartSound(int32_t soundId, CGObject_C* object);
     static void __stdcall DestroyMatchingEffects(CGObject_C* object, const SpellVisualEffectNameRec* effectName, int32_t attachType, int32_t spellId, int32_t kitId, const SpellVisualKitModelAttachRec* attach);
     static void EffectEvent(CM2Model* model, uint32_t boneId, uint32_t eventId, uint32_t data, const C3Vector* position, uint32_t time, uint64_t param);
     void AddEffect(int32_t attachType, int32_t spellId, const SpellVisualKitRec* kit, const SpellVisualEffectNameRec* effectName, const WOWGUID* target, const WOWGUID* source, uint32_t flags, void (*callback)(CM2Model*, uint32_t, uint32_t, int32_t, uint32_t, uint64_t), const C3Vector* position, uint32_t fadeTime, const SpellVisualKitModelAttachRec* attach);

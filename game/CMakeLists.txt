@@ -152,6 +152,7 @@ add_library(Game STATIC
     entities/effects/CDrawBowString.cpp
     entities/effects/ViolenceLevels.cpp
     entities/effects/ViolenceLevels_CVar.cpp
+    entities/effects/NewerTrails.cpp
     entities/effects/WeaponTrails.cpp
     entities/game-objects/ShipPath.cpp
     network/win64/WardenClient.cpp
@@ -200,6 +201,7 @@ add_library(Magic STATIC
     spells/AnimKits.cpp
     spells/EffectModels.cpp
     spells/ItemCooldowns.cpp
+    spells/KitSounds.cpp
     spells/KitVariation.cpp
     spells/MaterialEffects.cpp
     spells/Spell.cpp

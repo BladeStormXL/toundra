@@ -5,6 +5,7 @@
 #include "game/data/records/SpellRec.h"
 #include "game/data/records/SpellVisualKitRec.h"
 #include "game/entities/effects/Effect_C.h"
+#include "game/entities/effects/NewerTrails.h"
 #include "game/entities/manager/ObjectMgrClient.h"
 #include "game/entities/objects/ObjectFade.h"
 #include "game/entities/units/Unit.h"
@@ -32,11 +33,15 @@ static bool EndIn(CEffect* effect, const std::function<bool(const CEffect&)>& is
 }
 
 bool NewerProcedures::Plays(const SpellProceduralEffectRow& row) {
+    if (row.type == SPELL_VISUAL_CHAR_PROC_NEWER_WEAPON_TRAIL) {
+        return row.value[0] > 0.0f && row.value[0] < 1.0e6f && NewerTrails::Has(static_cast<uint32_t>(row.value[0]));
+    }
+
     return Lasts(row) || row.type == SPELL_VISUAL_CHAR_PROC_WEAPON_TRAIL || row.type == SPELL_VISUAL_CHAR_PROC_FLASH_COLOR;
 }
 
 bool NewerProcedures::Lasts(const SpellProceduralEffectRow& row) {
-    return row.type == SPELL_VISUAL_CHAR_PROC_COLOR_TINT || row.type == SPELL_VISUAL_CHAR_PROC_ALPHA;
+    return row.type == SPELL_VISUAL_CHAR_PROC_COLOR_TINT || row.type == SPELL_VISUAL_CHAR_PROC_ALPHA || row.type == SPELL_VISUAL_CHAR_PROC_ITEM_VISUAL;
 }
 
 void NewerProcedures::Show(Unit unit, const SpellRec* spell, const SpellProceduralEffectRow& row, UnitProcedure procedure) {

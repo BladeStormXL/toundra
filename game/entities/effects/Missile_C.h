@@ -277,6 +277,8 @@ class CMissile {
     bool HasMotion() const { return this->m_motionScriptFunction != -1; }
     /** Its motion is a row of the newer table, even when its script failed since. */
     bool HasNewerMotion() const { return this->m_newerMotion; }
+    /// Whether the script of a newer motion slowed it so much that it has to arrive now (MissileMotions::LongestFlight).
+    bool HasFlownTooLong(uint32_t now) const;
     /** It does not fly straight: where it is, only MoveLed says. */
     bool HasPath() const { return this->HasMotion() || (this->m_flags & MISSILE_FLAGS::MISSILE_FLAG_FOLLOW_GROUND); }
     /** How fast the script of the motion flies the missile, against the speed it was given. */
