@@ -373,8 +373,9 @@ typedef struct ext_interface_api {
      *
      * When, in the login screens: once their first file is about to load, so from a script file of theirs, from an OnLoad,
      * from the function of set_load for EXT_INTERFACE_GLUE with `after` 1, and later from a script function, an event or
-     * a frame. In the game: from the function of set_load for EXT_INTERFACE_GAME with `after` 1, which comes before the
-     * addons of the player, and later in the same ways, until the interface begins to go.
+     * a frame. In the game: the same, from the first file of its table of contents on (after them only, in a client before
+     * the one that says so here), so before the addons of the player, until the interface begins to go. The texts the
+     * client later formats are taken as they stand when that list ends: one that a file of yours replaced has to take the same values.
      *
      * A load may be asked from a file of another load, 8 deep at most. Asked from an OnLoad, a frame of the files that
      * inherits a virtual template still being loaded at that moment is made without it, with a line in the log.
@@ -387,8 +388,7 @@ typedef struct ext_interface_api {
      *
      * 0: nothing is loaded, `failed` is not written: neither interface is there, or it is going, which for the game is
      * from the start of a reload or of a logout, PLAYER_LOGOUT included, and when the client closes from just after
-     * EXT_HOST_STAGE_CLOSING, where files still load; the files of the game
-     * interface itself are still loading; in the function of set_load for EXT_INTERFACE_GLUE or EXT_INTERFACE_GAME with
+     * EXT_HOST_STAGE_CLOSING, where files still load; in the function of set_load for EXT_INTERFACE_GLUE or EXT_INTERFACE_GAME with
      * `after` 0; inside a function given to the table "xml"; a taint in place, or one that is set aside; loads nested more
      * than 8 deep; more than 1024 files, or a null one; a name that is not ASCII, does not start with Interface\, holds ..
      * or :, ends with neither .lua nor .xml, or has 260 characters or more; no memory.
@@ -1397,8 +1397,8 @@ typedef struct ext_shaders_api {
  * Where several characters of one subject are there (a unit of the world and its copies in frames of the interface),
  * state, list and shown speak of the character itself, never of a copy.
  *
- * With the setting hdPlayerModels at 0 a list is kept and answers its revision, `newer` is 0 and its fates are
- * EXT_LOOK_NOT_JUDGED; it is drawn when the setting comes back. The client reads the setting when it starts.
+ * Without the newer files a list is kept and answers its revision, `newer` is 0 and its fates are
+ * EXT_LOOK_NOT_JUDGED.
  *
  * Main thread only, from any screen. No function raises a script error, runs a script or touches the taint. The
  * function of set_shown runs as the code of the client, outside any script.

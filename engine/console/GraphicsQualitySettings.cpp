@@ -5,7 +5,7 @@
 #include "engine/base/Jobs.h"
 #include "engine/console/ConsoleVar.h"
 #include "engine/console/GraphicsQuality.h"
-#include "engine/console/IConsole.h"
+#include "engine/console/Types.h"
 
 // The table of GraphicsQuality.h in the console and in the file of the settings.
 
@@ -29,9 +29,9 @@ std::optional<std::string> LineOf(const char* name) {
     return setting && setting->m_resetValue.m_str && setting->m_stringValue.m_str ? std::optional<std::string>(setting->m_stringValue.m_str) : std::nullopt;
 }
 
-/// Whether the setting has taken what its line says, now that it is made: it may refuse it.
+/// Whether the setting has taken what its line says, now that it is made: it may refuse it, or be worth the nearest of its limits.
 bool IsKept(const CVar* setting, const std::optional<std::string>& line) {
-    return setting && line && *line == setting->m_stringValue.m_str;
+    return setting && line && (setting->m_limits ? setting->m_limits->Corrected(line->c_str()) : line) == setting->m_stringValue.m_str;
 }
 
 void Set(const char* name, float value) {
@@ -69,26 +69,18 @@ void SetQuality(uint32_t quality) {
 
 /// Once more the same level is a choice too: it takes back what was changed alone.
 bool Choose(CVar* cvar, const char*, const char* text, void*) {
-    const Choice* const choice = FindChoice(cvar->m_key.m_str);
-    const uint32_t highest = choice ? choice->levels - 1 : HIGHEST_LEVEL;
-    char* end = nullptr;
-    const long level = text ? strtol(text, &end, 10) : -1;
-
-    if (end == text || level < 0 || level > static_cast<long>(highest)) {
-        ConsoleWriteA("The level is from 0 to %u.", DEFAULT_COLOR, highest);
-        return false;
-    }
-
     if (s_isSetting) {
         return true;
     }
 
+    // Within the limits: they are looked at first.
+    const uint32_t level = strtoul(text, nullptr, 10);
     s_isSetting = true;
 
-    if (choice) {
-        SetChoice(*choice, static_cast<uint32_t>(level));
+    if (const Choice* const choice = FindChoice(cvar->m_key.m_str)) {
+        SetChoice(*choice, level);
     } else {
-        SetQuality(static_cast<uint32_t>(level));
+        SetQuality(level);
     }
 
     s_isSetting = false;
@@ -96,7 +88,7 @@ bool Choose(CVar* cvar, const char*, const char* text, void*) {
 }
 
 CVar& Make(const char* name, const char* help, uint32_t highest) {
-    return *CVar::Register(name, help, CVAR_FLAGS::CVAR_ARCHIVE | CVAR_FLAGS::CVAR_ALWAYS_WRITTEN, Text(static_cast<float>(highest)).c_str(), Choose, CATEGORY_GRAPHICS, false, nullptr, false);
+    return *CVar::Register(name, help, CVAR_FLAGS::CVAR_ARCHIVE | CVAR_FLAGS::CVAR_ALWAYS_WRITTEN, Text(static_cast<float>(highest)).c_str(), Choose, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Whole(0, static_cast<int32_t>(highest)));
 }
 
 } // namespace
@@ -112,7 +104,7 @@ void Register() {
 
     const std::optional<std::string> qualityLine = LineOf(QUALITY);
     const CVar& quality = Make(QUALITY, "How well the world is drawn (0-9): it moves all the graphics choices at once", HIGHEST_LEVEL);
-    // A level there is not has become the highest: what else the file says is still the player's.
+    // A line that is no level has become the highest: what else the file says is still the player's.
     s_isFirstStart = !qualityLine;
 
     for (const Choice& choice : Choices()) {

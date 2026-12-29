@@ -12,10 +12,15 @@
 #include <string>
 #include <string_view>
 #include <vector>
+#include "engine/console/ConsoleCommand.h"
 #include "engine/console/ConsoleVar.h"
 #include "engine/console/GraphicsQuality.h"
 #include "engine/console/OldClientFile.h"
 #include "engine/console/Types.h"
+#include "engine/console/UnreadSettings.h"
+#include "game/entities/units/Units.h"
+#include "game/sound/SoundInterface2.h"
+#include "game/ui/framework/GameUI.h"
 
 namespace {
 
@@ -82,6 +87,9 @@ constexpr Accepted ACCEPTED[] = {
     { "volumeFogLevel", 0, 4 },
     { "particleDensity", 0.1f, 1, "1.0" },
     { "weatherDensity", 0, 3, "2", true },
+    { "ribbonEdgesPerLife", 2, 32 },
+    { "ribbonKeysPerSecond", 10, 60 },
+    { "weaponTrailEdgeTime", 5, 50 },
     { "projectedTextures", 0, 1, "0" },
     { "baseMip", 0, 1, "0" },
     { "shadowLevel", 0, 1, "1" },
@@ -246,6 +254,13 @@ void CheckTable() {
 
     Expect(ValueOfQuality(*FindSetting("baseMip"), 0) == 1.0f, "the lowest level has the smaller textures");
     Expect(RangeOf("FARCLIP")->least == 177.0f && RangeOf("farclip")->most == 1583.0f && RangeOf("graphicsssao")->most == 4.0f && RangeOf("graphicsQuality")->most == 9.0f && !RangeOf("gamma"), "how far a slider goes");
+
+    for (const char* const name : { "groundEffectDist", "shadowSoft", "shadowTextureSize", "modernGroundLightScale" }) {
+        const Range range = *RangeOf(name);
+        Expect(range.least == FindAccepted(name)->least && range.most == FindAccepted(name)->most, "a slider goes as far as the code for", name);
+    }
+
+    Expect(Text(134217728.0f) == "134217728" && Text(0.1f) == "0.1" && Text(1e-5f) == "0.00001" && Text(-2.0f) == "-2", "a number is written without an exponent");
 }
 
 void CheckFirstStart() {
@@ -312,13 +327,15 @@ void CheckChoices() {
     Type("graphicsViewDistance", "5");
     Expect(Value("farclip") == "1583", "the same level once more takes back what was changed alone");
 
-    for (const char* const wrong : { "10", "-1", "high", "" }) {
+    for (const char* const wrong : { "high", "" }) {
         Type("graphicsQuality", wrong);
         Expect(Value("graphicsQuality") == "5", "there is no level", wrong);
     }
 
     Type("graphicsSSAO", "5");
-    Expect(Value("graphicsSSAO") == "3" && Value("ssao") == "3", "a choice has its own number of levels");
+    Expect(Value("graphicsSSAO") == "4" && Value("ssao") == "4", "a level past the last of a choice is the last");
+    Type("graphicsQuality", "-1");
+    ExpectQuality(0, "one below the lowest is the lowest");
     Restore();
     ExpectQuality(9, "back to the highest");
     End();
@@ -357,6 +374,157 @@ void CheckOldClient() {
     }
 }
 
+/// A setting of the table that has limits: what a line outside is worth, and which line counts as refused.
+void CheckLinesOfTable() {
+    struct Line {
+        const char* text;
+        const char* value;
+    };
+
+    // The level gives 14.
+    for (const Line& line : { Line{ "0", "5" }, { "99", "50" }, { "8.0", "8.0" }, { "08", "08" }, { "14", "14" }, { "8.7", "8" }, { "none", "14" }, { "", "14" } }) {
+        WriteLines({ { "graphicsQuality", "9" }, { "lodObjectCullSize", line.text } });
+        CVar::Initialize("Config.wtf");
+        OldClientFile::Read();
+        Register();
+        CVar::Register("lodObjectCullSize", "", CVAR_FLAGS::CVAR_ARCHIVE, "20", nullptr, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Whole(5, 50));
+        Fill();
+        Expect(Value("lodObjectCullSize") == line.value, "a line of a setting with limits:", line.text);
+        End();
+    }
+
+    WriteLines({ { "graphicsQuality", "2" }, { "graphicsSSAO", "99" }, { "graphicsShadowQuality", "ultra" } });
+    Start();
+    Expect(Value("graphicsSSAO") == "4" && Value("graphicsShadowQuality") == std::to_string(FindChoice("graphicsShadowQuality")->ofQuality[2]), "a level past the last is the last, and a word is that of graphicsQuality");
+    End();
+}
+
+/// What the console says of a setting does not depend on a line of the file.
+void CheckHelp() {
+    std::filesystem::remove(CONFIG);
+
+    for (const bool hasLine : { false, true }) {
+        CVar::Initialize("Config.wtf");
+        Expect(!!CVar::Lookup("helped") == hasLine, "the line was written");
+        CVar* const helped = CVar::Register("helped", "What it does", CVAR_FLAGS::CVAR_ARCHIVE, "1", nullptr, CATEGORY_SOUND, false, nullptr, false);
+        const CONSOLECOMMAND* const command = g_consoleCommandHash.Ptr("helped");
+        Expect(helped->m_category == CATEGORY_SOUND && std::string_view(helped->m_help.m_str) == "What it does", "a setting has its help and its category", hasLine ? "with a line" : "without a line");
+        Expect(command && command->m_category == CATEGORY_SOUND && std::string_view(command->m_helpText) == "What it does", "its command has them too", hasLine ? "with a line" : "without a line");
+        Type("helped", "2");
+        CVar::Destroy();
+    }
+}
+
+std::string s_seen;
+
+bool See(CVar*, const char*, const char* text, void*) {
+    s_seen = text;
+    return true;
+}
+
+CVar* MakeLimited(const char* name, const char* value, const CVarLimits& limits, uint32_t flags = CVAR_FLAGS::CVAR_ARCHIVE) {
+    s_seen.clear();
+    return CVar::Register(name, "", flags, value, See, CATEGORY_GRAPHICS, false, nullptr, false, limits);
+}
+
+void CheckLimits() {
+    WriteLines({ { "levels", "12" }, { "scale", "0.25" }, { "word", "ultra" }, { "within", "2" }, { "waits", "-4" } });
+    CVar::Initialize("Config.wtf");
+    MakeLimited("levels", "3", CVarLimits::Whole(0, 5));
+    Expect(Value("levels") == "5" && s_seen == "5" && CVar::Lookup("levels")->m_intValue == 5, "a line above the limits is the highest, for its reader too");
+    MakeLimited("scale", "1", CVarLimits::Between(0.5f, 1.0f));
+    Expect(Value("scale") == "0.5" && s_seen == "0.5" && CVar::Lookup("scale")->m_floatValue == 0.5f, "a line below the limits is the lowest");
+    MakeLimited("word", "2", CVarLimits::Whole(1, 4));
+    Expect(Value("word") == "2" && s_seen == "2", "a line that is no number is the default");
+    MakeLimited("within", "1", CVarLimits::Whole(1, 4));
+    Expect(Value("within") == "2", "a line within the limits stays");
+    CVar* const waits = MakeLimited("waits", "0", CVarLimits::Whole(-1, 1), CVAR_FLAGS::CVAR_ARCHIVE_LATCH);
+    Expect(Value("waits") == "-1", "a limit may be below zero");
+
+    struct Typed {
+        const char* text;
+        const char* levels;
+        const char* scale;
+    };
+
+    // By what was there before: 3 and 0.75.
+    for (const Typed& typed : { Typed{ "6", "5", "1" }, { "-1", "0", "0.5" }, { "0", "0", "0.5" }, { "5", "5", "1" }, { "1.0", "1.0", "1.0" }, { "0.6", "0", "0.6" }, { "4.9", "4", "1" }, { " 1 ", "1", "1" }, { "1e10", "5", "1" }, { "-1e99", "0", "0.5" }, { "1e99", "5", "1" }, { "1e-99", "0", "0.5" }, { "inf", "5", "1" }, { "nan", "3", "0.75" }, { "", "3", "0.75" }, { "high", "3", "0.75" }, { "2x", "3", "0.75" } }) {
+        Type("levels", "3");
+        Type("levels", typed.text);
+        Expect(Value("levels") == typed.levels, "a whole number typed as", typed.text);
+        Type("scale", "0.75");
+        Type("scale", typed.text);
+        Expect(Value("scale") == typed.scale, "a number typed as", typed.text);
+    }
+
+    for (const Typed& typed : { Typed{ "-0.5", "0", "" }, { "5e0", "5", "" } }) {
+        Type("levels", typed.text);
+        Expect(Value("levels") == typed.levels, "a whole number typed as", typed.text);
+    }
+
+    MakeLimited("size", "0", CVarLimits::Whole(8, 200000000).OrZero());
+
+    for (const Accepted& typed : { Accepted{ "0", 0, 0 }, { "-3", 0, 0 }, { "0.5", 0, 0 }, { "1", 8, 0 }, { "8", 8, 0 }, { "134217728", 134217728, 0 }, { "1e9", 200000000, 0 } }) {
+        Type("size", "20");
+        Type("size", typed.name);
+        Expect(static_cast<float>(CVar::Lookup("size")->m_intValue) == typed.least, "zero is none, less than the least is the least:", typed.name);
+    }
+
+    Expect(CVar::Lookup("size")->GetLimits()->Lowest() == 0.0f && CVar::Lookup("levels")->GetLimits()->Lowest() == 0.0f && CVar::Lookup("within")->GetLimits()->Lowest() == 1.0f, "how far a script may go");
+    Type("waits", "7");
+    Expect(Value("waits") == "-1" && std::string_view(waits->GetSetValue()) == "1", "one that waits for a restart is corrected before it waits");
+    waits->Update();
+    Expect(Value("waits") == "1", "and is worth that after it");
+    CVar::Register("levels", "", CVAR_FLAGS::CVAR_NONE, "9", nullptr, CATEGORY_DEFAULT, true, nullptr, true);
+    Type("levels", "9");
+    Expect(Value("levels") == "5", "a script that names it takes no limit away");
+    CVar::Destroy();
+    const Lines lines = ReadLines();
+    Expect(lines.at("levels") == "5" && lines.at("within") == "2" && lines.at("waits") == "1", "the file keeps what it is worth");
+}
+
+/// Every setting that can be made without a window, a device or a world, as the client makes it.
+void CheckEverySetting() {
+    std::filesystem::remove(CONFIG);
+    CVar::Initialize("Config.wtf");
+    Register();
+    SI2::RegisterSoundEngineCVars();
+    SI2::RegisterCVars();
+    Units::ClientInitialize();
+    UnreadSettings::RegisterOfMachine();
+    CGGameUI::RegisterGameCVars();
+    uint32_t limited = 0;
+
+    for (CONSOLECOMMAND* command = g_consoleCommandHash.m_fulllist.Head(); command; command = g_consoleCommandHash.m_fulllist.Next(command)) {
+        const CVar* const cvar = CVar::LookupRegistered(command->m_key.m_str);
+        const std::optional<CVarLimits> limits = cvar ? cvar->GetLimits() : std::nullopt;
+
+        if (limits) {
+            limited++;
+            Expect(limits->least < limits->most, "limits that leave a choice:", command->m_key.m_str);
+            Expect(limits->Corrected(cvar->m_defaultValue.m_str) == cvar->m_defaultValue.m_str, "a default within its limits:", command->m_key.m_str);
+            Expect(limits->Corrected(cvar->m_stringValue.m_str) == cvar->m_stringValue.m_str, "a value within its limits:", command->m_key.m_str);
+        }
+    }
+
+    Expect(limited > 200, "the settings of the game are there:", std::to_string(limited));
+
+    for (const UnreadSettings::Setting& setting : UnreadSettings::List()) {
+        const CVar* const cvar = CVar::LookupRegistered(setting.name);
+        Expect(cvar && !cvar->m_callback && !cvar->GetLimits(), "a setting nothing reads is known, and no more than that:", setting.name);
+        Type(setting.name, "7");
+        Expect(Value(setting.name) == "7", "it keeps what it is given:", setting.name);
+    }
+
+    CVar::Destroy();
+    const Lines lines = ReadLines();
+
+    for (const UnreadSettings::Setting& setting : UnreadSettings::List()) {
+        const auto line = lines.find(OldClientFile::NameOf(setting.name));
+        Expect((line != lines.end() && line->second == "7") == (setting.scope == CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CONFIG), "the file of the machine has those of the machine:", setting.name);
+    }
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -371,6 +539,10 @@ int main(int argc, char** argv) {
     CheckByHand();
     CheckChoices();
     CheckOldClient();
+    CheckLinesOfTable();
+    CheckHelp();
+    CheckLimits();
+    CheckEverySetting();
     printf("%u checks, %u failed\n", static_cast<unsigned>(s_checks), static_cast<unsigned>(s_failed));
     return s_failed != 0;
 }

@@ -17,7 +17,7 @@
 #include "engine/core/files/SFile2-Core.h"
 #include "engine/core/streaming/Streaming.h"
 #include "engine/console/ConsoleVar.h"
-#include "engine/console/GraphicsQuality.h"
+#include "engine/console/UnreadSettings.h"
 #include "engine/console/IConsole.h"
 #include "engine/event/CMouseEvent.h"
 #include "engine/event/CSizeEvent.h"
@@ -1627,8 +1627,8 @@ BOOL CGGameUI::CanPerformAction(uint32_t action) {
 void CGGameUI::InitializeFrameXML() {
     CGChat::Pause();
 
-    g_taintLogCVar = CVar::Register("taintLog", "Whether taint logging is enabled", CVAR_FLAGS::CVAR_NONE, "0", SetTaintLogCallback, 5, false, nullptr, false);
-    g_scriptProfileCVar = CVar::Register("scriptProfile", "Whether or not script profiling is enabled", CVAR_FLAGS::CVAR_NONE, "0", nullptr, 5, false, nullptr, false);
+    g_taintLogCVar = CVar::Register("taintLog", "Log of the taint of scripts: 0 none, 1 the actions that were blocked, 2 everything", CVAR_FLAGS::CVAR_NONE, "0", SetTaintLogCallback, 5, false, nullptr, false, CVarLimits::Whole(0, 2));
+    g_scriptProfileCVar = CVar::Register("scriptProfile", "Whether or not script profiling is enabled", CVAR_FLAGS::CVAR_NONE, "0", nullptr, 5, false, nullptr, false, CVarLimits::Switch());
 
     CRect windowRect = { 0.0f, 0.0f, 0.0f, 0.0f };
 
@@ -1706,9 +1706,9 @@ void CGGameUI::InitializeFrameXML() {
     // No template passes from one context to the next.
     FrameXML_FreeHashNodes();
     ExtensionTables::InterfaceLoad(EXT_INTERFACE_GAME, false, "Interface\\FrameXML\\FrameXML.toc", nullptr);
+    ExtensionTables::GameOpened();
     FrameXML_CreateFrames("Interface\\FrameXML\\FrameXML.toc", nullptr, &md5, &status);
     FrameScript_CaptureStockTexts();
-    ExtensionTables::GameOpened();
     ExtensionTables::InterfaceLoad(EXT_INTERFACE_GAME, true, "Interface\\FrameXML\\FrameXML.toc", nullptr);
 
     if (SFile::FileExistsEx("Interface\\FrameXML\\Bindings.xml", 1)) {
@@ -1899,10 +1899,6 @@ void CGGameUI::InitializeGame() {
     }
 
     CGGameUI::InitializeFrameXML();
-
-    if (CGInputControl::WowMouseEnabled()) {
-        FrameScript_SignalEvent(SCRIPT_EVENT_WOW_MOUSE_NOT_FOUND, nullptr);
-    }
 }
 
 int32_t CGGameUI::Idle(const void* data, void* param) {
@@ -9000,7 +8996,7 @@ static int32_t Script_SetCVar(lua_State* L) {
     var->Set(value, true, false, false, true);
 
     if (lua_isstring(L, 3)) {
-        FrameScript_SignalEvent(SCRIPT_EVENT_CVAR_UPDATE, "%s%s", lua_tolstring(L, 3, nullptr), value);
+        FrameScript_SignalEvent(SCRIPT_EVENT_CVAR_UPDATE, "%s%s", lua_tolstring(L, 3, nullptr), var->m_limits ? var->GetSetValue() : value);
     }
 
     return 0;
@@ -9023,8 +9019,8 @@ static int32_t Script_GetCVarMin(lua_State* L) {
 
     if (!SStrCmpI(name, "extShadowQuality", STORM_MAX_STR)) {
         lua_pushnumber(L, 0.0);
-    } else if (const std::optional<GraphicsQuality::Range> range = GraphicsQuality::RangeOf(name)) {
-        lua_pushnumber(L, range->least);
+    } else if (const std::optional<CVarLimits> limits = var->GetLimits()) {
+        lua_pushnumber(L, limits->Lowest());
     } else {
         lua_pushnil(L);
     }
@@ -9060,8 +9056,8 @@ static int32_t Script_GetCVarMax(lua_State* L) {
         } while (mode <= maxMode);
 
         lua_pushnumber(L, mode - 1);
-    } else if (const std::optional<GraphicsQuality::Range> range = GraphicsQuality::RangeOf(name)) {
-        lua_pushnumber(L, range->most);
+    } else if (const std::optional<CVarLimits> limits = var->GetLimits()) {
+        lua_pushnumber(L, limits->most);
     } else {
         lua_pushnil(L);
     }
@@ -10906,10 +10902,12 @@ static int32_t Script_GetCVarAbsoluteMin(lua_State* L) {
         return 0;
     }
 
-    if (SStrCmpI(var->m_key.m_str, "extShadowQuality", STORM_MAX_STR)) {
-        lua_pushnil(L);
-    } else {
+    if (!SStrCmpI(var->m_key.m_str, "extShadowQuality", STORM_MAX_STR)) {
         lua_pushnumber(L, 0.0);
+    } else if (const std::optional<CVarLimits> limits = var->GetLimits()) {
+        lua_pushnumber(L, limits->Lowest());
+    } else {
+        lua_pushnil(L);
     }
 
     return 1;
@@ -10928,10 +10926,12 @@ static int32_t Script_GetCVarAbsoluteMax(lua_State* L) {
         return 0;
     }
 
-    if (SStrCmpI(var->m_key.m_str, "extShadowQuality", STORM_MAX_STR)) {
-        lua_pushnil(L);
-    } else {
+    if (!SStrCmpI(var->m_key.m_str, "extShadowQuality", STORM_MAX_STR)) {
         lua_pushnumber(L, CShadowCache::GetMaxShadowMode());
+    } else if (const std::optional<CVarLimits> limits = var->GetLimits()) {
+        lua_pushnumber(L, limits->most);
+    } else {
+        lua_pushnil(L);
     }
 
     return 1;
@@ -13575,6 +13575,8 @@ CVar* g_chatBubblesCVar;
 
 CVar* g_chatBubblesPartyCVar;
 
+CVar* g_chatBubbleMaxDistanceCVar;
+
 CVar* g_removeChatDelayCVar;
 
 CVar* g_guildShowOfflineCVar;
@@ -13629,15 +13631,13 @@ CVar* g_nameplateShowFriendlyTotemsCVar;
 
 CVar* s_cvNameplateAllowOverlap;
 
+CVar* s_cvNameplateMaxDistance;
+
 CVar* g_unitHighlightsCVar;
 
 CVar* g_enablePVPNotifyAFKCVar;
 
 CVar* g_serviceTypeFilterCVar;
-
-CVar* g_autojoinPartyVoiceCVar;
-
-CVar* g_autojoinBGVoiceCVar;
 
 CVar* g_combatLogRetentionTimeCVar;
 
@@ -13815,207 +13815,192 @@ bool CVarHandler_threatWarning(CVar* var, const char* oldValue, const char* valu
 }
 
 void CGGameUI::RegisterGameCVars() {
-    g_deselectOnClickCVar = CVar::Register("deselectOnClick", "Clear the target when clicking on terrain", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false);
-    g_cvAutoInteract = CVar::Register("autoInteract", "Toggles auto-move to interact target", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, s_locale == LOCALE_ko_KR ? "1" : "0", AutoInteractStateChangedCallback, CATEGORY_GAME, false, nullptr, false);
-    g_autoStandCVar = CVar::Register("autoStand", "Automatically stand when needed", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false);
-    g_autoDismountCVar = CVar::Register("autoDismount", "Automatically dismount when needed", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false);
-    g_autoDismountFlyingCVar = CVar::Register("autoDismountFlying", "If enabled, your character will automatically dismount before casting while flying", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
-    g_autoUnshiftCVar = CVar::Register("autoUnshift", "Automatically leave shapeshift form when needed", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false);
-    g_autoClearAFKCVar = CVar::Register("autoClearAFK", "Automatically clear AFK when moving or chatting", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false);
-    g_blockTradesCVar = CVar::Register("blockTrades", "Whether to automatically block trade requests", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
-    g_lootUnderMouseCVar = CVar::Register("lootUnderMouse", "Whether the loot window should open under the mouse", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false);
-    g_autoLootDefaultCVar = CVar::Register("autoLootDefault", "Automatically loot items when the loot window opens", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
-    CVar::Register("alwaysCompareItems", "Always show item comparison tooltips", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
-    CVar::Register("equipmentManager", "Enables the equipment management UI", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
-    g_assistAttackCVar = CVar::Register("assistAttack", "Whether to start attacking after an assist", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
-    s_cvAutoRangedCombat = CVar::Register("autoRangedCombat", "Whether your character will automatically switch between auto attack and auto shot", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false);
-    g_autoSelfCastCVar = CVar::Register("autoSelfCast", "Whether spells should automatically be cast on you if you don't have a valid target", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "1", nullptr, CATEGORY_GAME, false, nullptr, false);
-    g_stopAutoAttackOnTargetChangeCVar = CVar::Register("stopAutoAttackOnTargetChange", "Whether to stop attacking when changing targets", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
-    g_showTargetOfTargetCVar = CVar::Register("showTargetOfTarget", "Whether the target of target frame should be shown", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
-    g_targetOfTargetModeCVar = CVar::Register("targetOfTargetMode", "The conditions under which target of target should be shown", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "5", nullptr, CATEGORY_GAME, false, nullptr, false);
-    g_showTargetCastbarCVar = CVar::Register("showTargetCastbar", "Show the spell your current target is casting", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false);
-    g_showVKeyCastbarCVar = CVar::Register("showVKeyCastbar", "If the V key display is up for your current target, show the enemy cast bar with the target's health bar in the game field", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false);
-    g_rotateMinimapCVar = CVar::Register("rotateMinimap", "Whether to rotate the entire minimap instead of the player arrow", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
-    g_minimapZoomCVar = CVar::Register("minimapZoom", "The current outdoor minimap zoom level", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "3", nullptr, CATEGORY_GAME, false, nullptr, false);
-    g_minimapInsideZoomCVar = CVar::Register("minimapInsideZoom", "The current indoor minimap zoom level", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "3", nullptr, CATEGORY_GAME, false, nullptr, false);
-    g_minimapPortalMaxCVar = CVar::Register("minimapPortalMax", "Max Number of Portals to traverse for minimap", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "99", nullptr, CATEGORY_GAME, false, nullptr, false);
-    g_scriptErrorsCVar = CVar::Register("scriptErrors", "Whether or not the UI shows Lua errors", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_DEFAULT, false, nullptr, false);
-    g_screenEdgeFlashCVar = CVar::Register("screenEdgeFlash", "Whether to show a red flash while you are in combat with the world map up", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false);
-    g_showLootSpamCVar = CVar::Register("showLootSpam", "Whether to show verbose loot rolls", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false);
-    g_displayFreeBagSlotsCVar = CVar::Register("displayFreeBagSlots", "Whether or not the backpack button should indicate how many inventory slots you've got free", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
-    g_displayWorldPVPObjectivesCVar = CVar::Register("displayWorldPVPObjectives", "Whether to show world PvP objectives", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false);
-    CVar::Register("showClock", "Whether to display the time manager's clock button", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false);
-    CVar::Register("colorblindMode", "Enables colorblind accessibility features in the game", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
-    CVar::Register("questFadingDisable", "Whether to disable quest text slowly fading in", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false);
-    CVar::Register("autoQuestWatch", "Whether to automatically watch all quests when you obtain them", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false);
-    CVar::Register("autoQuestProgress", "Whether to automatically watch all quests when they are updated", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false);
-    CVar::Register("showQuestTrackingTooltips", "Displays quest tracking information in unit and object tooltips", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "1", nullptr, CATEGORY_GAME, false, nullptr, false);
-    CVar::Register("mapQuestDifficulty", "Whether to color quest titles by difficulty in the World Map", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
+    g_deselectOnClickCVar = CVar::Register("deselectOnClick", "Clear the target when clicking on terrain", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    g_cvAutoInteract = CVar::Register("autoInteract", "Toggles auto-move to interact target", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, s_locale == LOCALE_ko_KR ? "1" : "0", AutoInteractStateChangedCallback, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    g_autoStandCVar = CVar::Register("autoStand", "Automatically stand when needed", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    g_autoDismountCVar = CVar::Register("autoDismount", "Automatically dismount when needed", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    g_autoDismountFlyingCVar = CVar::Register("autoDismountFlying", "If enabled, your character will automatically dismount before casting while flying", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    g_autoUnshiftCVar = CVar::Register("autoUnshift", "Automatically leave shapeshift form when needed", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    g_autoClearAFKCVar = CVar::Register("autoClearAFK", "Automatically clear AFK when moving or chatting", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    g_blockTradesCVar = CVar::Register("blockTrades", "Whether to automatically block trade requests", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "0", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    g_lootUnderMouseCVar = CVar::Register("lootUnderMouse", "Whether the loot window should open under the mouse", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    g_autoLootDefaultCVar = CVar::Register("autoLootDefault", "Automatically loot items when the loot window opens", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    CVar::Register("alwaysCompareItems", "Always show item comparison tooltips", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    CVar::Register("equipmentManager", "Enables the equipment management UI", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "0", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    g_assistAttackCVar = CVar::Register("assistAttack", "Whether to start attacking after an assist", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "0", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    s_cvAutoRangedCombat = CVar::Register("autoRangedCombat", "Whether your character will automatically switch between auto attack and auto shot", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    g_autoSelfCastCVar = CVar::Register("autoSelfCast", "Whether spells should automatically be cast on you if you don't have a valid target", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "1", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    g_stopAutoAttackOnTargetChangeCVar = CVar::Register("stopAutoAttackOnTargetChange", "Whether to stop attacking when changing targets", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "0", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    g_showTargetOfTargetCVar = CVar::Register("showTargetOfTarget", "Whether the target of target frame should be shown", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    g_targetOfTargetModeCVar = CVar::Register("targetOfTargetMode", "The conditions under which target of target should be shown", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "5", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Whole(1, 5));
+    g_showTargetCastbarCVar = CVar::Register("showTargetCastbar", "Show the spell your current target is casting", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    g_showVKeyCastbarCVar = CVar::Register("showVKeyCastbar", "If the V key display is up for your current target, show the enemy cast bar with the target's health bar in the game field", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    g_rotateMinimapCVar = CVar::Register("rotateMinimap", "Whether to rotate the entire minimap instead of the player arrow", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    g_minimapZoomCVar = CVar::Register("minimapZoom", "The current outdoor minimap zoom level", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "3", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Whole(0, 5));
+    g_minimapInsideZoomCVar = CVar::Register("minimapInsideZoom", "The current indoor minimap zoom level", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "3", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Whole(0, 5));
+    g_minimapPortalMaxCVar = CVar::Register("minimapPortalMax", "Max Number of Portals to traverse for minimap", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "99", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Whole(0, 99));
+    g_scriptErrorsCVar = CVar::Register("scriptErrors", "Whether or not the UI shows Lua errors", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_DEFAULT, false, nullptr, false, CVarLimits::Switch());
+    g_screenEdgeFlashCVar = CVar::Register("screenEdgeFlash", "Whether to show a red flash while you are in combat with the world map up", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    g_showLootSpamCVar = CVar::Register("showLootSpam", "Whether to show verbose loot rolls", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    g_displayFreeBagSlotsCVar = CVar::Register("displayFreeBagSlots", "Whether or not the backpack button should indicate how many inventory slots you've got free", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    g_displayWorldPVPObjectivesCVar = CVar::Register("displayWorldPVPObjectives", "Whether to show world PvP objectives", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Whole(0, 2));
+    CVar::Register("showClock", "Whether to display the time manager's clock button", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    CVar::Register("colorblindMode", "Enables colorblind accessibility features in the game", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    CVar::Register("questFadingDisable", "Whether to disable quest text slowly fading in", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    CVar::Register("autoQuestWatch", "Whether to automatically watch all quests when you obtain them", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    CVar::Register("autoQuestProgress", "Whether to automatically watch all quests when they are updated", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    CVar::Register("showQuestTrackingTooltips", "Displays quest tracking information in unit and object tooltips", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "1", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    CVar::Register("mapQuestDifficulty", "Whether to color quest titles by difficulty in the World Map", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "0", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
     s_cvQuestLogCollapseFilter = CVar::Register("questLogCollapseFilter", "bit filed for saving off the state of the headers in Quest Log", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
     s_cvQuestLogCollapseFilter->Set(-1, true, false, false, true);
-    CVar::Register("advancedWatchFrame", "Enables advanced Objectives tracking features", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
-    CVar::Register("watchFrameIgnoreCursor", "Disables Objectives frame mouseover and title dropdown.", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
-    CVar::Register("watchFrameBaseAlpha", "Objectives frame opacity.", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
-    CVar::Register("watchFrameState", "Stores Objectives frame locked and collapsed states", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
-    CVar::Register("showQuestObjectivesOnMap", "Shows quest POIs on the main map.", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "1", nullptr, CATEGORY_GAME, false, nullptr, false);
     CVar::Register("trackedQuests", "Internal cvar for saving tracked quests in order", CVAR_FLAGS::CVAR_CHARACTER_CONSOLE_READ_ONLY, "", nullptr, CATEGORY_GAME, false, nullptr, false);
     CVar::Register("trackedAchievements", "Internal cvar for saving tracked achievements in order", CVAR_FLAGS::CVAR_CHARACTER_CONSOLE_READ_ONLY, "", nullptr, CATEGORY_GAME, false, nullptr, false);
     CVar::Register("flaggedTutorials", "Internal cvar for saving compleated tutorials in order", CVAR_FLAGS::CVAR_ACCOUNT_CONSOLE_READ_ONLY, "", nullptr, CATEGORY_GAME, false, nullptr, false);
-    CVar::Register("advancedWorldMap", "Enables advanced World Map features", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
-    CVar::Register("worldMapOpacity", "Opacity for the world map when sized down", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
-    CVar::Register("watchFrameWidth", "Controls objectives frame width", CVAR_FLAGS::CVAR_NONE, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
+    CVar::Register("advancedWorldMap", "Enables advanced World Map features", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "0", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    CVar::Register("worldMapOpacity", "Opacity for the world map when sized down", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "0", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Between(0.0f, 1.0f));
+    CVar::Register("watchFrameWidth", "Controls objectives frame width", CVAR_FLAGS::CVAR_NONE, "0", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
     g_trackerSortingCVar = CVar::Register("trackerSorting", "sorting option for the objectives tracker", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
     CVar::Register("trackerFilter", "filter option for the objectives tracker", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "7", nullptr, CATEGORY_GAME, false, nullptr, false);
-    g_profanityFilterCVar = CVar::Register("profanityFilter", "Whether to enable mature language filtering", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false);
-    g_spamFilterCVar = CVar::Register("spamFilter", "Whether to enable spam filtering", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false);
-    g_chatBubblesCVar = CVar::Register("chatBubbles", "Whether to show in-game chat bubbles", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false);
-    g_chatBubblesPartyCVar = CVar::Register("chatBubblesParty", "Whether to show in-game chat bubbles for party chat", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false);
-    g_removeChatDelayCVar = CVar::Register("removeChatDelay", "Remove Chat Hover Delay", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
-    g_guildShowOfflineCVar = CVar::Register("guildShowOffline", "Show offline guild members in the guild UI", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", GuildShowOfflineCallback, CATEGORY_GAME, false, nullptr, false);
-    g_guildMemberNotifyCVar = CVar::Register("guildMemberNotify", "Receive notification when guild members log on/off", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
-    g_guildRecruitmentChannelCVar = CVar::Register("guildRecruitmentChannel", "Whether to automatically join the guild recruitment channel when not in a guild", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", CVarHandler_guildRecruitmentChannel, CATEGORY_GAME, false, nullptr, false);
-    CVar::Register("lfgAutoFill", "Whether to automatically add party members while looking for a group", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
-    CVar::Register("lfgAutoJoin", "Whether to automatically join a party while looking for a group", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
-    CVar::Register("friendsViewButtons", "Whether to show the friends list view buttons", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
-    CVar::Register("friendsSmallView", "Whether to use smaller buttons in the friends list", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
+    g_profanityFilterCVar = CVar::Register("profanityFilter", "Whether to enable mature language filtering", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    g_spamFilterCVar = CVar::Register("spamFilter", "Whether to enable spam filtering", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    g_chatBubblesCVar = CVar::Register("chatBubbles", "Whether to show in-game chat bubbles", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    g_chatBubblesPartyCVar = CVar::Register("chatBubblesParty", "Whether to show in-game chat bubbles for party chat", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    g_chatBubbleMaxDistanceCVar = CVar::Register("chatBubbleMaxDistance", "How far from the character someone may speak to have a chat bubble, in yards", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "25", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Between(0.0f, 60.0f));
+    g_removeChatDelayCVar = CVar::Register("removeChatDelay", "Remove Chat Hover Delay", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    g_guildShowOfflineCVar = CVar::Register("guildShowOffline", "Show offline guild members in the guild UI", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", GuildShowOfflineCallback, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    g_guildMemberNotifyCVar = CVar::Register("guildMemberNotify", "Receive notification when guild members log on/off", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    g_guildRecruitmentChannelCVar = CVar::Register("guildRecruitmentChannel", "Whether to automatically join the guild recruitment channel when not in a guild", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", CVarHandler_guildRecruitmentChannel, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
     CVar::Register("chatStyle", "The style of Edit Boxes for the ChatFrame. Valid values: \"classic\", \"im\"", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "im", nullptr, CATEGORY_GAME, false, nullptr, false);
-    CVar::Register("wholeChatWindowClickable", "Whether the user may click anywhere on a chat window to change EditBox focus (only works in IM style)", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false);
+    CVar::Register("wholeChatWindowClickable", "Whether the user may click anywhere on a chat window to change EditBox focus (only works in IM style)", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
     CVar::Register("conversationMode", "The action new Real ID Conversations take by default: \"popout\", \"inline\"", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "popout", nullptr, CATEGORY_GAME, false, nullptr, false);
     CVar::Register("showTimestamps", "The format of timestamps in chat or \"none\"", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "none", nullptr, CATEGORY_GAME, false, nullptr, false);
-    CVar::Register("chatMouseScroll", "Whether the user can use the mouse wheel to scroll through chat", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false);
-    CVar::Register("lockActionBars", "Whether the action bars should be locked, preventing changes", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false);
-    CVar::Register("alwaysShowActionBars", "Whether to always show the action bar grid", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
-    g_secureAbilityToggleCVar = CVar::Register("secureAbilityToggle", "Whether you should be protected against accidentally double-clicking an aura", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false);
+    CVar::Register("chatMouseScroll", "Whether the user can use the mouse wheel to scroll through chat", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    CVar::Register("lockActionBars", "Whether the action bars should be locked, preventing changes", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    CVar::Register("alwaysShowActionBars", "Whether to always show the action bar grid", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    g_secureAbilityToggleCVar = CVar::Register("secureAbilityToggle", "Whether you should be protected against accidentally double-clicking an aura", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
     PlayerNameRegisterCVars();
-    g_combatDamageCVar = CVar::Register("CombatDamage", "Display damage numbers over hostile creatures when damaged", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false);
-    s_cvCombatLogPeriodicSpells = CVar::Register("CombatLogPeriodicSpells", "Display damage caused by periodic effects", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false);
-    g_petMeleeDamageCVar = CVar::Register("PetMeleeDamage", "Display pet melee damage in the world", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false);
-    g_petSpellDamageCVar = CVar::Register("PetSpellDamage", "Display pet spell damage in the world", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false);
-    g_combatHealingCVar = CVar::Register("CombatHealing", "Display amount of healing you did to the target", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false);
-    CVar::Register("enableCombatText", "Whether to show floating combat text", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false);
-    CVar::Register("combatTextFloatMode", "The combat text float mode", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false);
-    CVar::Register("fctCombatState", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
-    CVar::Register("fctDodgeParryMiss", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
-    CVar::Register("fctDamageReduction", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
-    CVar::Register("fctRepChanges", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
-    CVar::Register("fctReactives", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
-    CVar::Register("fctFriendlyHealers", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
-    CVar::Register("fctComboPoints", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
-    CVar::Register("fctLowManaHealth", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false);
-    CVar::Register("fctEnergyGains", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
-    CVar::Register("fctPeriodicEnergyGains", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
-    CVar::Register("fctHonorGains", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
-    CVar::Register("fctAuras", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
-    CVar::Register("fctAllSpellMechanics", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
-    CVar::Register("fctSpellMechanics", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
-    CVar::Register("fctSpellMechanicsOther", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
-    CVar::Register("xpBarText", "Whether the XP bar shows the numeric experience value", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
-    CVar::Register("playerStatusText", "Whether the player portrait shows numeric health/mana values", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
-    CVar::Register("petStatusText", "Whether the pet portrait shows numeric health/mana values", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
-    CVar::Register("partyStatusText", "Whether the party portraits shows numeric health/mana values", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
-    CVar::Register("targetStatusText", "Whether the target portrait shows numeric health/mana values", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
-    CVar::Register("statusTextPercentage", "Whether numeric health/mana values are shown as raw values or percentages", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
-    CVar::Register("showPartyBackground", "Show a background behind party members", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
-    CVar::Register("partyBackgroundOpacity", "The opacity of the party background", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0.5", nullptr, CATEGORY_GAME, false, nullptr, false);
-    CVar::Register("hidePartyInRaid", "Whether to hide the party UI while in a raid", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
-    CVar::Register("showPartyPets", "Whether to show pets in the party UI", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "1", nullptr, CATEGORY_GAME, false, nullptr, false);
-    CVar::Register("showRaidRange", "Show range indicator in raid UI", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
-    CVar::Register("showArenaEnemyFrames", "Show arena enemy frames while in an Arena", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "1", nullptr, CATEGORY_GAME, false, nullptr, false);
-    CVar::Register("showArenaEnemyCastbar", "Show the spell enemies are casting on the Arena Enemy frames", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "1", nullptr, CATEGORY_GAME, false, nullptr, false);
-    CVar::Register("showArenaEnemyPets", "Show the enemy team's pets on the ArenaEnemy frames", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "1", nullptr, CATEGORY_GAME, false, nullptr, false);
-    CVar::Register("fullSizeFocusFrame", "Increases the size of the focus frame to that of the target frame", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
-    g_buffDurationsCVar = CVar::Register("buffDurations", "Whether to show buff durations", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false);
-    CVar::Register("showDispelDebuffs", "Show only Debuffs that the player can dispel.  Only applies to raids.", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
-    CVar::Register("showCastableBuffs", "Show only Buffs the player can cast.  Only applies to raids.", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
-    CVar::Register("consolidateBuffs", "Consolidates buffs displayed for the player.", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
-    CVar::Register("showCastableDebuffs", "Show only debuffs the player can apply.", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
-    s_cvShowToastOnline = CVar::Register("showToastOnline", "Whether to show Battle.net message for friend coming online", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false);
-    s_cvShowToastOffline = CVar::Register("showToastOffline", "Whether to show Battle.net message for friend going offline", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false);
-    s_cvShowToastBroadcast = CVar::Register("showToastBroadcast", "Whether to show Battle.net message for broadcasts", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false);
-    s_cvShowToastFriendRequest = CVar::Register("showToastFriendRequest", "Whether to show Battle.net message for friend requests", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false);
-    s_cvShowToastConversation = CVar::Register("showToastConversation", "Whether to show Battle.net message for conversations", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false);
-    CVar::Register("showToastWindow", "Whether to show Battle.net system messages in a toast window", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false);
-    CVar::Register("toastDuration", "How long to display Battle.net toast windows, in seconds", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "4", nullptr, CATEGORY_GAME, false, nullptr, false);
+    g_combatDamageCVar = CVar::Register("CombatDamage", "Display damage numbers over hostile creatures when damaged", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    s_cvCombatLogPeriodicSpells = CVar::Register("CombatLogPeriodicSpells", "Display damage caused by periodic effects", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    g_petMeleeDamageCVar = CVar::Register("PetMeleeDamage", "Display pet melee damage in the world", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    g_petSpellDamageCVar = CVar::Register("PetSpellDamage", "Display pet spell damage in the world", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    g_combatHealingCVar = CVar::Register("CombatHealing", "Display amount of healing you did to the target", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    CVar::Register("enableCombatText", "Whether to show floating combat text", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    CVar::Register("combatTextFloatMode", "The combat text float mode", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Whole(1, 3));
+    CVar::Register("fctCombatState", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    CVar::Register("fctDodgeParryMiss", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    CVar::Register("fctDamageReduction", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    CVar::Register("fctRepChanges", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    CVar::Register("fctReactives", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    CVar::Register("fctFriendlyHealers", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    CVar::Register("fctComboPoints", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    CVar::Register("fctLowManaHealth", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    CVar::Register("fctEnergyGains", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    CVar::Register("fctPeriodicEnergyGains", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    CVar::Register("fctHonorGains", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    CVar::Register("fctAuras", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    CVar::Register("fctAllSpellMechanics", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    CVar::Register("fctSpellMechanics", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    CVar::Register("fctSpellMechanicsOther", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    CVar::Register("xpBarText", "Whether the XP bar shows the numeric experience value", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    CVar::Register("playerStatusText", "Whether the player portrait shows numeric health/mana values", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    CVar::Register("petStatusText", "Whether the pet portrait shows numeric health/mana values", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    CVar::Register("partyStatusText", "Whether the party portraits shows numeric health/mana values", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    CVar::Register("targetStatusText", "Whether the target portrait shows numeric health/mana values", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    CVar::Register("statusTextPercentage", "Whether numeric health/mana values are shown as raw values or percentages", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    CVar::Register("showPartyBackground", "Show a background behind party members", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    CVar::Register("partyBackgroundOpacity", "The opacity of the party background", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0.5", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Between(0.0f, 1.0f));
+    CVar::Register("hidePartyInRaid", "Whether to hide the party UI while in a raid", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    CVar::Register("showPartyPets", "Whether to show pets in the party UI", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "1", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    CVar::Register("showRaidRange", "Show range indicator in raid UI", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "0", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    CVar::Register("showArenaEnemyFrames", "Show arena enemy frames while in an Arena", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "1", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    CVar::Register("showArenaEnemyCastbar", "Show the spell enemies are casting on the Arena Enemy frames", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "1", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    CVar::Register("showArenaEnemyPets", "Show the enemy team's pets on the ArenaEnemy frames", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "1", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    CVar::Register("fullSizeFocusFrame", "Increases the size of the focus frame to that of the target frame", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "0", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    g_buffDurationsCVar = CVar::Register("buffDurations", "Whether to show buff durations", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    CVar::Register("showDispelDebuffs", "Show only Debuffs that the player can dispel.  Only applies to raids.", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "0", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    CVar::Register("showCastableBuffs", "Show only Buffs the player can cast.  Only applies to raids.", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "0", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    CVar::Register("consolidateBuffs", "Consolidates buffs displayed for the player.", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "0", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    CVar::Register("showCastableDebuffs", "Show only debuffs the player can apply.", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "0", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    s_cvShowToastOnline = CVar::Register("showToastOnline", "Whether to show Battle.net message for friend coming online", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    s_cvShowToastOffline = CVar::Register("showToastOffline", "Whether to show Battle.net message for friend going offline", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    s_cvShowToastBroadcast = CVar::Register("showToastBroadcast", "Whether to show Battle.net message for broadcasts", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    s_cvShowToastFriendRequest = CVar::Register("showToastFriendRequest", "Whether to show Battle.net message for friend requests", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    s_cvShowToastConversation = CVar::Register("showToastConversation", "Whether to show Battle.net message for conversations", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    CVar::Register("showToastWindow", "Whether to show Battle.net system messages in a toast window", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    CVar::Register("toastDuration", "How long to display Battle.net toast windows, in seconds", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "4", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Between(0.0f, 10.0f));
     CameraRegisterCVars();
-    CVar::Register("showNewbieTips", "Show beginner tooltips", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false);
-    CVar::Register("UberTooltips", "Show verbose tooltips", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false);
-    CVar::Register("showItemLevel", "Show item level in the tooltip", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
-    CVar::Register("showTutorials", "display tutorials", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false);
-    s_cvCalendarShowWeeklyHolidays = CVar::Register("calendarShowWeeklyHolidays", "Whether weekly holidays should appear in the calendar", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "1", SetCalendarFilterCVarCallback, CATEGORY_GAME, false, nullptr, false);
-    s_cvCalendarShowDarkmoon = CVar::Register("calendarShowDarkmoon", "Whether Darkmoon Faire holidays should appear in the calendar", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "1", SetCalendarFilterCVarCallback, CATEGORY_GAME, false, nullptr, false);
-    s_cvCalendarShowBattlegrounds = CVar::Register("calendarShowBattlegrounds", "Whether Battleground holidays should appear in the calendar", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "0", SetCalendarFilterCVarCallback, CATEGORY_GAME, false, nullptr, false);
-    s_cvCalendarShowLockouts = CVar::Register("calendarShowLockouts", "Whether raid lockouts should appear in the calendar", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "1", SetCalendarFilterCVarCallback, CATEGORY_GAME, false, nullptr, false);
-    s_cvCalendarShowResets = CVar::Register("calendarShowResets", "Whether raid resets should appear in the calendar", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "0", SetCalendarFilterCVarCallback, CATEGORY_GAME, false, nullptr, false);
-    g_nameplateShowEnemiesCVar = CVar::Register("nameplateShowEnemies", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
-    g_nameplateShowEnemyPetsCVar = CVar::Register("nameplateShowEnemyPets", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "1", nullptr, CATEGORY_GAME, false, nullptr, false);
-    g_nameplateShowEnemyGuardiansCVar = CVar::Register("nameplateShowEnemyGuardians", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "1", nullptr, CATEGORY_GAME, false, nullptr, false);
-    g_nameplateShowEnemyTotemsCVar = CVar::Register("nameplateShowEnemyTotems", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "1", nullptr, CATEGORY_GAME, false, nullptr, false);
-    g_nameplateShowFriendsCVar = CVar::Register("nameplateShowFriends", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
-    g_nameplateShowFriendlyPetsCVar = CVar::Register("nameplateShowFriendlyPets", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "1", nullptr, CATEGORY_GAME, false, nullptr, false);
-    g_nameplateShowFriendlyGuardiansCVar = CVar::Register("nameplateShowFriendlyGuardians", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "1", nullptr, CATEGORY_GAME, false, nullptr, false);
-    g_nameplateShowFriendlyTotemsCVar = CVar::Register("nameplateShowFriendlyTotems", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "1", nullptr, CATEGORY_GAME, false, nullptr, false);
-    s_cvNameplateAllowOverlap = CVar::Register("nameplateAllowOverlap", "switches between overlapping nameplates or the (old) never overlapping version", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "1", nullptr, CATEGORY_GAME, false, nullptr, false);
-    g_unitHighlightsCVar = CVar::Register("unitHighlights", "Whether the highlight circle around units should be displayed", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", CGGameUI::UnitHighlightsCVarCallback, CATEGORY_GAME, false, nullptr, false);
-    g_enablePVPNotifyAFKCVar = CVar::Register("enablePVPNotifyAFK", "The ability to shutdown the AFK notification system", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false);
+    CVar::Register("showNewbieTips", "Show beginner tooltips", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    CVar::Register("UberTooltips", "Show verbose tooltips", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    CVar::Register("showItemLevel", "Show item level in the tooltip", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    CVar::Register("showTutorials", "display tutorials", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    s_cvCalendarShowWeeklyHolidays = CVar::Register("calendarShowWeeklyHolidays", "Whether weekly holidays should appear in the calendar", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "1", SetCalendarFilterCVarCallback, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    s_cvCalendarShowDarkmoon = CVar::Register("calendarShowDarkmoon", "Whether Darkmoon Faire holidays should appear in the calendar", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "1", SetCalendarFilterCVarCallback, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    s_cvCalendarShowBattlegrounds = CVar::Register("calendarShowBattlegrounds", "Whether Battleground holidays should appear in the calendar", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "0", SetCalendarFilterCVarCallback, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    s_cvCalendarShowLockouts = CVar::Register("calendarShowLockouts", "Whether raid lockouts should appear in the calendar", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "1", SetCalendarFilterCVarCallback, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    s_cvCalendarShowResets = CVar::Register("calendarShowResets", "Whether raid resets should appear in the calendar", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "0", SetCalendarFilterCVarCallback, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    g_nameplateShowEnemiesCVar = CVar::Register("nameplateShowEnemies", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "0", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    g_nameplateShowEnemyPetsCVar = CVar::Register("nameplateShowEnemyPets", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "1", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    g_nameplateShowEnemyGuardiansCVar = CVar::Register("nameplateShowEnemyGuardians", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "1", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    g_nameplateShowEnemyTotemsCVar = CVar::Register("nameplateShowEnemyTotems", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "1", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    g_nameplateShowFriendsCVar = CVar::Register("nameplateShowFriends", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "0", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    g_nameplateShowFriendlyPetsCVar = CVar::Register("nameplateShowFriendlyPets", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "1", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    g_nameplateShowFriendlyGuardiansCVar = CVar::Register("nameplateShowFriendlyGuardians", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "1", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    g_nameplateShowFriendlyTotemsCVar = CVar::Register("nameplateShowFriendlyTotems", nullptr, CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "1", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    s_cvNameplateAllowOverlap = CVar::Register("nameplateAllowOverlap", "switches between overlapping nameplates or the (old) never overlapping version", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "1", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    s_cvNameplateMaxDistance = CVar::Register("nameplateMaxDistance", "How far name plates are shown, in yards. In an arena they always are", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "41", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Between(0.0f, 60.0f));
+    g_unitHighlightsCVar = CVar::Register("unitHighlights", "Whether the highlight circle around units should be displayed", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", CGGameUI::UnitHighlightsCVarCallback, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    g_enablePVPNotifyAFKCVar = CVar::Register("enablePVPNotifyAFK", "The ability to shutdown the AFK notification system", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
 
     char serviceTypeFilter[128];
     SStrPrintf(serviceTypeFilter, sizeof(serviceTypeFilter), "%d", 3);
     g_serviceTypeFilterCVar = CVar::Register("serviceTypeFilter", "Which trainer services to show", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, serviceTypeFilter, nullptr, CATEGORY_GAME, false, nullptr, false);
 
-    g_autojoinPartyVoiceCVar = CVar::Register("autojoinPartyVoice", "Automatically join the voice session in party/raid chat", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false);
-    g_autojoinBGVoiceCVar = CVar::Register("autojoinBGVoice", "Automatically join the voice session in battleground chat", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
-    CVar::Register("PushToTalkSound", "Play a sound when voice recording activates and deactivates", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
-    CVar::Register("combatLogOn", "Whether or not the combat log is shown", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "1", nullptr, CATEGORY_GAME, false, nullptr, false);
-    CVar::Register("showKeyring", "Whether or not the keyring is shown", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
-    CVar::Register("showBattlefieldMinimap", "Whether or not the battlefield minimap is shown", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
+    CVar::Register("showKeyring", "Whether or not the keyring is shown", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "0", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    CVar::Register("showBattlefieldMinimap", "Whether or not the battlefield minimap is shown", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "0", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Whole(0, 2));
     CVar::Register("playerStatLeftDropdown", "The player stat selected in the left dropdown", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "", nullptr, CATEGORY_GAME, false, nullptr, false);
     CVar::Register("playerStatRightDropdown", "The player stat selected in the right dropdown", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "", nullptr, CATEGORY_GAME, false, nullptr, false);
-    CVar::Register("talentFrameShown", "The talent UI has been shown", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
-    CVar::Register("auctionDisplayOnCharacter", "Show auction items on the dress-up paperdoll", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
-    CVar::Register("addFriendInfoShown", "The info for Add Friend has been shown", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
-    CVar::Register("pendingInviteInfoShown", "The info for pending invites has been shown", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
+    CVar::Register("addFriendInfoShown", "The info for Add Friend has been shown", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    CVar::Register("pendingInviteInfoShown", "The info for pending invites has been shown", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
 
     const auto locale = LocaleNameToIndex(s_localeCode);
     const char* militaryTime = locale == DB_LOCALE_enUS || locale == DB_LOCALE_koKR || locale == DB_LOCALE_esMX ? "0" : "1";
 
-    CVar::Register("timeMgrUseMilitaryTime", "Toggles the display of either 12 or 24 hour time", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, militaryTime, nullptr, CATEGORY_GAME, false, nullptr, false);
-    CVar::Register("timeMgrUseLocalTime", "Toggles the use of either the realm time or your system time", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
-    CVar::Register("timeMgrAlarmTime", "The time manager's alarm time in minutes", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
-    CVar::Register("timeMgrAlarmMessage", "The time manager's alarm message", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "", nullptr, CATEGORY_GAME, false, nullptr, false);
-    CVar::Register("timeMgrAlarmEnabled", "Toggles whether or not the time manager's alarm will go off", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
-    g_combatLogRetentionTimeCVar = CVar::Register("combatLogRetentionTime", "The maximum duration in seconds to retain combat log entries", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "300", nullptr, CATEGORY_GAME, false, nullptr, false);
+    CVar::Register("timeMgrUseMilitaryTime", "Toggles the display of either 12 or 24 hour time", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, militaryTime, nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    CVar::Register("timeMgrUseLocalTime", "Toggles the use of either the realm time or your system time", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    CVar::Register("timeMgrAlarmEnabled", "Toggles whether or not the time manager's alarm will go off", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    g_combatLogRetentionTimeCVar = CVar::Register("combatLogRetentionTime", "The maximum duration in seconds to retain combat log entries", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "300", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Whole(0, 3600));
     g_currencyTokensUnused1CVar = CVar::Register("currencyTokensUnused1", "Currency token types marked as unused.", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
     g_currencyTokensUnused2CVar = CVar::Register("currencyTokensUnused2", "Currency token types marked as unused.", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
     g_currencyTokensBackpack1CVar = CVar::Register("currencyTokensBackpack1", "Currency token types shown on backpack.", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
     g_currencyTokensBackpack2CVar = CVar::Register("currencyTokensBackpack2", "Currency token types shown on backpack.", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
-    CVar::Register("showTokenFrame", "The token UI has been shown", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
-    CVar::Register("showTokenFrameHonor", "The token UI has shown Honor", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
-    g_predictedHealthCVar = CVar::Register("predictedHealth", "Whether or not to use predicted health values in the UI", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false);
-    g_predictedPowerCVar = CVar::Register("predictedPower", "Whether or not to use predicted power values in the UI", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false);
-    g_threatWarningCVar = CVar::Register("threatWarning", "Whether or not to show threat warning UI (0 = off, 1 = in dungeons, 2 = in party/raid, 3 = always)", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "3", CVarHandler_threatWarning, CATEGORY_GAME, false, nullptr, false);
-    g_threatWorldTextCVar = CVar::Register("threatWorldText", "Whether or not to show threat floaters in combat", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false);
-    s_cvThreatShowNumeric = CVar::Register("threatShowNumeric", "Whether or not to show numeric threat on the target and focus frames", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
-    s_cvThreatPlaySounds = CVar::Register("threatPlaySounds", "Whether or not to sounds when certain threat transitions occur", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false);
+    CVar::Register("showTokenFrame", "The token UI has been shown", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "0", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    CVar::Register("showTokenFrameHonor", "The token UI has shown Honor", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "0", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    g_predictedHealthCVar = CVar::Register("predictedHealth", "Whether or not to use predicted health values in the UI", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    g_predictedPowerCVar = CVar::Register("predictedPower", "Whether or not to use predicted power values in the UI", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    g_threatWarningCVar = CVar::Register("threatWarning", "Whether or not to show threat warning UI (0 = off, 1 = in dungeons, 2 = in party/raid, 3 = always)", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "3", CVarHandler_threatWarning, CATEGORY_GAME, false, nullptr, false, CVarLimits::Whole(0, 3));
+    g_threatWorldTextCVar = CVar::Register("threatWorldText", "Whether or not to show threat floaters in combat", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    s_cvThreatShowNumeric = CVar::Register("threatShowNumeric", "Whether or not to show numeric threat on the target and focus frames", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    s_cvThreatPlaySounds = CVar::Register("threatPlaySounds", "Whether or not to sounds when certain threat transitions occur", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
     ViolenceLevelsRegisterCVars();
-    s_cvShowAllSpellRanks = CVar::Register("ShowAllSpellRanks", "show either all spell ranks, or only the highest rank", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false);
-    g_ShowClassColorInNameplateCVar = CVar::Register("ShowClassColorInNameplate", "use this to display the class color in the nameplate health bar", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "0", ShowClassColorInNameplateCallback, CATEGORY_GAME, false, nullptr, false);
-    g_previewTalentsCVar = CVar::Register("previewTalents", "Toggles the ability to preview talents before spending talent points.", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "0", CVarHandler_previewTalents, CATEGORY_GAME, false, nullptr, false);
+    s_cvShowAllSpellRanks = CVar::Register("ShowAllSpellRanks", "show either all spell ranks, or only the highest rank", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    g_ShowClassColorInNameplateCVar = CVar::Register("ShowClassColorInNameplate", "use this to display the class color in the nameplate health bar", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "0", ShowClassColorInNameplateCallback, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    g_previewTalentsCVar = CVar::Register("previewTalents", "Toggles the ability to preview talents before spending talent points.", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "0", CVarHandler_previewTalents, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
     s_cvLfgSelectedRoles = CVar::Register("lfgSelectedRoles", "Stores what roles the player is willing to take on.", CVAR_FLAGS::CVAR_CHARACTER_CONSOLE_READ_ONLY, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
     s_cvLfdCollapsedHeaders = CVar::Register("lfdCollapsedHeaders", "Stores which LFD headers are collapsed.", CVAR_FLAGS::CVAR_CHARACTER_CONSOLE_READ_ONLY, "", nullptr, CATEGORY_GAME, false, nullptr, false);
     s_cvLfdSelectedDungeons = CVar::Register("lfdSelectedDungeons", "Stores which LFD dungeons are selected.", CVAR_FLAGS::CVAR_CHARACTER_CONSOLE_READ_ONLY, "", nullptr, CATEGORY_GAME, false, nullptr, false);
     CVar::Register("lastTalkedToGM", "Stores the last GM someone was talking to in case they reload the UI while the GM chat window is open.", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "", nullptr, CATEGORY_GAME, false, nullptr, false);
-    CVar::Register("autoCompleteResortNamesOnRecency", "Shows people you recently spoke with higher up on the AutoComplete list.", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", CVarHandler_autoCompleteResortNamesOnRecency, CATEGORY_GAME, false, nullptr, false);
-    CVar::Register("autoCompleteWhenEditingFromCenter", "If you edit a name by inserting characters into the center, a smarter auto-complete will occur.", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", CVarHandler_autoCompleteWhenEditingFromCenter, CATEGORY_GAME, false, nullptr, false);
-    CVar::Register("autoCompleteUseContext", "The system will, for example, only show people in your guild when you are typing /gpromote. Names will also never be removed.", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", CVarHandler_autoCompleteUseContext, CATEGORY_GAME, false, nullptr, false);
-    CVar::Register("colorChatNamesByClass", "If enabled, the name of a player speaking in chat will be colored according to his class.", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
+    CVar::Register("autoCompleteResortNamesOnRecency", "Shows people you recently spoke with higher up on the AutoComplete list.", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", CVarHandler_autoCompleteResortNamesOnRecency, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    CVar::Register("autoCompleteWhenEditingFromCenter", "If you edit a name by inserting characters into the center, a smarter auto-complete will occur.", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", CVarHandler_autoCompleteWhenEditingFromCenter, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    CVar::Register("autoCompleteUseContext", "The system will, for example, only show people in your guild when you are typing /gpromote. Names will also never be removed.", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "1", CVarHandler_autoCompleteUseContext, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
     s_cvAutoFilledMultiCastSlots = CVar::Register("autoFilledMultiCastSlots", "Bitfield that saves whether multi-cast slots have been automatically filled.", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
     CVar::Register("minimapTrackedInfo", "Stores the minimap tracking that was active last session.", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "", nullptr, CATEGORY_GAME, false, nullptr, false);
-    g_questPOICVar = CVar::Register("questPOI", "If enabled, the quest POI system will be used.", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "1", nullptr, CATEGORY_GAME, false, nullptr, false);
-    CVar::Register("miniWorldMap", "Whether or not the world map has been toggled to smaller size", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
-    CVar::Register("dontShowEquipmentSetsOnItems", "Don't show which equipment sets an item is associated with", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
+    g_questPOICVar = CVar::Register("questPOI", "If enabled, the quest POI system will be used.", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "1", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    CVar::Register("miniWorldMap", "Whether or not the world map has been toggled to smaller size", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER, "0", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    CVar::Register("dontShowEquipmentSetsOnItems", "Don't show which equipment sets an item is associated with", CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_ACCOUNT, "0", nullptr, CATEGORY_GAME, false, nullptr, false, CVarLimits::Switch());
+    UnreadSettings::RegisterOfGame();
 }
 
 void CGGameUI::Initialize() {
-    g_uiScaleCVar = CVar::Register("uiScale", "The current UI scale", CVAR_FLAGS::CVAR_NONE, "1.0", CVarHandler_uiScale, 4, false, nullptr, false);
-    g_useUiScaleCVar = CVar::Register("useUiScale", "Whether or not the UI scale should be used", CVAR_FLAGS::CVAR_NONE, "0", CVarHandler_useUiScale, 4, false, nullptr, false);
+    g_uiScaleCVar = CVar::Register("uiScale", "The current UI scale", CVAR_FLAGS::CVAR_NONE, "1.0", CVarHandler_uiScale, 4, false, nullptr, false, CVarLimits::Between(0.64f, 1.15f));
+    g_useUiScaleCVar = CVar::Register("useUiScale", "Whether or not the UI scale should be used", CVAR_FLAGS::CVAR_NONE, "0", CVarHandler_useUiScale, 4, false, nullptr, false, CVarLimits::Switch());
 }

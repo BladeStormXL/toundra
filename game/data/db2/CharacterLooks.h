@@ -26,9 +26,6 @@ struct CreatureModelRow;
  * and those are read for a character drawn with its 3.3.5 model alone. CreatureLooks says which of the two models a
  * character has. Without the newer files Load leaves everything empty, and no race has a newer model.
  *
- * The setting hdPlayerModels is read by Load: 0 gives the races their 3.3.5 models back. A creature that only the newer
- * files have keeps its look.
- *
  * Main thread only: which files of textures are there is asked once for each, as looks need them.
  */
 
@@ -192,8 +189,7 @@ uint32_t RaceOf(const CharacterModelRow& model);
  * The look of creature a race and a sex have in the newer files, for the look the 3.3.5 file of races gives them: the
  * server and the game name the characters of a race by that 3.3.5 look.
  *
- * @return    a row of the newer file, or null when `displayId` is not the look of a race, when its race has none, or when
- *            the setting is off
+ * @return    a row of the newer file, or null when `displayId` is not the look of a race or when its race has none
  */
 const CreatureDisplayRow* DisplayOfRace(uint32_t displayId);
 

@@ -912,7 +912,7 @@ void SpecialBatch::Draw(CRenderBatch& batch) {
         // Those of another program are drawn after the plain ones added with them: they cannot wait for the next sub-level.
         const bool isWaiting = s_lookedCount || !s_greyed.empty();
 
-        if (last && (!CSimpleRender::s_mergeEnable || LookOf(*last) != LookOf(mesh) || (isWaiting && last->m_subLevel != mesh.m_subLevel))) {
+        if (last && (LookOf(*last) != LookOf(mesh) || (isWaiting && last->m_subLevel != mesh.m_subLevel))) {
             this->DrawAdded(*last);
         }
 

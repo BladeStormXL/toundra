@@ -1734,7 +1734,7 @@ void CGlueMgr::EnterWorld() {
     }
 
     if (!s_showGameTips) {
-        s_showGameTips = CVar::Register("showGameTips", nullptr, CVAR_FLAGS::CVAR_NONE, "1", nullptr, CATEGORY_DEFAULT, false, nullptr, false);
+        s_showGameTips = CVar::Register("showGameTips", nullptr, CVAR_FLAGS::CVAR_NONE, "1", nullptr, CATEGORY_DEFAULT, false, nullptr, false, CVarLimits::Switch());
     }
 
     if (!CGlueMgr::m_characterInfo->firstLogin && s_showGameTips->m_intValue) {

@@ -393,10 +393,10 @@ void ClientDebugRegisterConsoleCommands() {
     ConsoleCommandRegister("resmode", CCommand_SetResolutionMode, CATEGORY_GRAPHICS, nullptr);
     ConsoleCommandRegister("bitdepth", CCommand_SetColorDepth, CATEGORY_GRAPHICS, nullptr);
     ConsoleCommandRegister("3dapi", CCommand_SetAPI, CATEGORY_GRAPHICS, nullptr);
-    s_cvDebugTargetInfo = CVar::Register("debugTargetInfo", nullptr, CVAR_FLAGS::CVAR_NONE, "0", DebugTargetInfoCallback, CATEGORY_DEBUG, false, nullptr, false);
-    s_cvShowGUIDs = CVar::Register("showGUIDs", nullptr, CVAR_FLAGS::CVAR_NONE, "0", DebugShowGUIDsCallback, CATEGORY_DEBUG, false, nullptr, false);
+    s_cvDebugTargetInfo = CVar::Register("debugTargetInfo", nullptr, CVAR_FLAGS::CVAR_NONE, "0", DebugTargetInfoCallback, CATEGORY_DEBUG, false, nullptr, false, CVarLimits::Switch());
+    s_cvShowGUIDs = CVar::Register("showGUIDs", nullptr, CVAR_FLAGS::CVAR_NONE, "0", DebugShowGUIDsCallback, CATEGORY_DEBUG, false, nullptr, false, CVarLimits::Switch());
     // 0.5.3 registered ErrorFileLog from InitializeHandlerPlayer.
-    s_cvErrorFileLog = CVar::Register("ErrorFileLog", nullptr, CVAR_FLAGS::CVAR_NONE, "0", nullptr, CATEGORY_DEBUG, false, nullptr, false);
+    s_cvErrorFileLog = CVar::Register("ErrorFileLog", nullptr, CVAR_FLAGS::CVAR_NONE, "0", nullptr, CATEGORY_DEBUG, false, nullptr, false, CVarLimits::Switch());
 }
 
 // Debug feature: registers the 0.5.3 InstallGameConsoleCommands debug commands.

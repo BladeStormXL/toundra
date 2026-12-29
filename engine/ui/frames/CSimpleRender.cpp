@@ -65,8 +65,6 @@ static TSExplicitList<CSimpleEmbeddedTexture, &CSimpleEmbeddedTexture::m_link> s
 
 CGxShader* CSimpleRender::s_vertexShader[2];
 
-int32_t CSimpleRender::s_mergeEnable;
-
 static char s_displayText[0x2000];
 
 const char* CSimpleTexture::s_objectTypeName = "Texture";
@@ -611,7 +609,7 @@ int32_t CSimpleRender::CalcBatchCounts(CRenderBatch* batch, uint32_t* batchVerti
             changed = 1;
         }
 
-        if (!CSimpleRender::s_mergeEnable || changed || idxTotal + entry->m_indexCount >= 0x20000 || vertTotal + entry->m_positionCount >= 0x10000) {
+        if (changed || idxTotal + entry->m_indexCount >= 0x20000 || vertTotal + entry->m_positionCount >= 0x10000) {
             if (batchIndex > -1) {
                 batchVertices[batchIndex] = vertTotal;
                 batchIndices[batchIndex] = idxTotal;
@@ -704,7 +702,7 @@ void CSimpleRender::DrawBatch(CRenderBatch* batch) {
                 changed = 1;
             }
 
-            bool newBatch = !CSimpleRender::s_mergeEnable || changed || nBufIndices + entry->m_indexCount >= 0x20000 || nBufVertices + entry->m_positionCount >= 0x10000;
+            bool newBatch = changed || nBufIndices + entry->m_indexCount >= 0x20000 || nBufVertices + entry->m_positionCount >= 0x10000;
 
             if (newBatch) {
                 if (nBufIndices > 0) {

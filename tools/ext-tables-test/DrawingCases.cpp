@@ -199,8 +199,6 @@ class Interface {
     public:
     Interface() : m_found(g_theGxDevicePtr), m_device(new KeepingDevice()) {
         g_theGxDevicePtr = m_device;
-        // As the client does by default: shapes with the same look go in one draw.
-        CSimpleRender::s_mergeEnable = 1;
         m_top = new (__FILE__, __LINE__) CSimpleTop();
         RegisterSimpleFrameScriptMethods();
         FrameXML_RegisterDefault();

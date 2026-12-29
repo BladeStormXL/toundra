@@ -50,10 +50,6 @@ int32_t STORMAPI SSetCurrentThreadPriority(int32_t priority) {
     return SetThreadPriority(GetCurrentThread(), priority);
 }
 
-int32_t STORMAPI SSetCurrentProcessAffinityMask(size_t mask) {
-    return SetProcessAffinityMask(GetCurrentProcess(), mask);
-}
-
 static void SetThreadName(uint32_t threadId, const char* threadName) {
     THREADNAME_INFO info;
     info.dwType = 0x1000;
