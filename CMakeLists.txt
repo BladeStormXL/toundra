@@ -122,7 +122,6 @@ if (EXISTS ${CMAKE_SOURCE_DIR}/third-party/CMakeLists.txt)
 endif ()
 
 # Third-party code with a CMakeLists.txt of its own.
-add_subdirectory(third-party/jpeg)
 add_subdirectory(third-party/lua-5.1)
 
 # Below is our own code only: a warning there stops the build. What it tells of is repaired, not turned off.

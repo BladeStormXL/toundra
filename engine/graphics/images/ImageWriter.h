@@ -21,18 +21,6 @@ struct IWEmbedParams {
     uint32_t m_rectCount;
 };
 
-struct IWJpegParams {
-    const void* m_pixels;
-    const char* m_fileName;
-    uint32_t m_width;
-    uint32_t m_height;
-    uint32_t m_bytesPerPixel;
-    uint32_t m_quality;
-    int32_t m_subsample;
-    const char* m_comment;
-    int32_t unused_0020;
-};
-
 class IWBitMatrix {
     public:
     static int32_t ResetScratch();

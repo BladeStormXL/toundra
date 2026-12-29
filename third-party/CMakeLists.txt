@@ -147,6 +147,65 @@ target_include_directories(pcre2
         ${CMAKE_CURRENT_SOURCE_DIR}/pcre2/src
 )
 
+# libjpeg-turbo 3.2.2, the half that writes pictures, in C only, unchanged from the release (libjpeg-turbo/README.md).
+add_library(jpeg STATIC
+    libjpeg-turbo/src/jcapimin.c
+    libjpeg-turbo/src/jchuff.c
+    libjpeg-turbo/src/jcinit.c
+    libjpeg-turbo/src/jclhuff.c
+    libjpeg-turbo/src/jcmarker.c
+    libjpeg-turbo/src/jcmaster.c
+    libjpeg-turbo/src/jcomapi.c
+    libjpeg-turbo/src/jcparam.c
+    libjpeg-turbo/src/jcphuff.c
+    libjpeg-turbo/src/jdatadst.c
+    libjpeg-turbo/src/jerror.c
+    libjpeg-turbo/src/jfdctflt.c
+    libjpeg-turbo/src/jmemmgr.c
+    libjpeg-turbo/src/jmemnobs.c
+    libjpeg-turbo/src/jpeg_nbits.c
+    libjpeg-turbo/src/wrapper/jcapistd-12.c
+    libjpeg-turbo/src/wrapper/jcapistd-16.c
+    libjpeg-turbo/src/wrapper/jcapistd-8.c
+    libjpeg-turbo/src/wrapper/jccoefct-12.c
+    libjpeg-turbo/src/wrapper/jccoefct-8.c
+    libjpeg-turbo/src/wrapper/jccolor-12.c
+    libjpeg-turbo/src/wrapper/jccolor-16.c
+    libjpeg-turbo/src/wrapper/jccolor-8.c
+    libjpeg-turbo/src/wrapper/jcdctmgr-12.c
+    libjpeg-turbo/src/wrapper/jcdctmgr-8.c
+    libjpeg-turbo/src/wrapper/jcdiffct-12.c
+    libjpeg-turbo/src/wrapper/jcdiffct-16.c
+    libjpeg-turbo/src/wrapper/jcdiffct-8.c
+    libjpeg-turbo/src/wrapper/jclossls-12.c
+    libjpeg-turbo/src/wrapper/jclossls-16.c
+    libjpeg-turbo/src/wrapper/jclossls-8.c
+    libjpeg-turbo/src/wrapper/jcmainct-12.c
+    libjpeg-turbo/src/wrapper/jcmainct-16.c
+    libjpeg-turbo/src/wrapper/jcmainct-8.c
+    libjpeg-turbo/src/wrapper/jcprepct-12.c
+    libjpeg-turbo/src/wrapper/jcprepct-16.c
+    libjpeg-turbo/src/wrapper/jcprepct-8.c
+    libjpeg-turbo/src/wrapper/jcsample-12.c
+    libjpeg-turbo/src/wrapper/jcsample-16.c
+    libjpeg-turbo/src/wrapper/jcsample-8.c
+    libjpeg-turbo/src/wrapper/jfdctfst-12.c
+    libjpeg-turbo/src/wrapper/jfdctfst-8.c
+    libjpeg-turbo/src/wrapper/jfdctint-12.c
+    libjpeg-turbo/src/wrapper/jfdctint-8.c
+    libjpeg-turbo/src/wrapper/jutils-12.c
+    libjpeg-turbo/src/wrapper/jutils-16.c
+    libjpeg-turbo/src/wrapper/jutils-8.c
+)
+
+target_compile_options(jpeg PRIVATE -w)
+
+target_include_directories(jpeg
+    PUBLIC
+        ${CMAKE_CURRENT_SOURCE_DIR}/libjpeg-turbo/client
+        ${CMAKE_CURRENT_SOURCE_DIR}/libjpeg-turbo/src
+)
+
 # Xvid 1.3.7, the C code only (no assembly): the x64 movie decoder.
 file(GLOB_RECURSE XVIDCORE_SOURCES CONFIGURE_DEPENDS "xvidcore/src/*.c")
 
