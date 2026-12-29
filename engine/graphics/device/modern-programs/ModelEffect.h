@@ -26,7 +26,9 @@ namespace ModernPrograms {
 // ---------------------------------------------------------------------------------------------------------------
 
 /// A glow where the surface turns away from the eye. With e the sum of two squares of 1 - the cosine between the normal and the way to the
-/// eye, one of them bent toward the sides of the picture, it adds colour * e^(2 power) * strength.
+/// eye, it adds colour * e^(2 power) * strength. One of the two cosines is multiplied by the distance to the eye, in yards, and stops at 1:
+/// its part of the line gets thinner the further the model is. The other one, bent toward the sides of the picture, does not know the
+/// distance.
 struct ModelEdgeGlow {
     Vector3 colour;
     float power = 1.0f;
@@ -44,7 +46,6 @@ struct ModelShadowLook {
     float edgeStrength = 0.0f;
 };
 
-constexpr uint32_t MODEL_COVER_PICTURES = 3;
 /// The ways the vertex program knows to lay the pictures of a cover, by number.
 constexpr uint32_t MODEL_COVER_LAYS = 9;
 constexpr uint32_t MODEL_COVER_LAID_BY_MODEL = 0;
@@ -93,22 +94,6 @@ struct ModelEffects {
 // The plan of a batch
 // ---------------------------------------------------------------------------------------------------------------
 
-/// A draw of an effect.
-enum class ModelEffectPart : uint8_t {
-    /// ModelEffects::glow, added.
-    Glow,
-    /// ModelEffects::look, in place of the batch.
-    Look,
-    /// ModelEffects::cover laid over, added. It covers by its alpha. Only on a batch that writes its depth.
-    Layer,
-    /// A cut: what burns at the edge of the holes, added.
-    Band,
-    /// A cut of a batch that writes no depth, in place of the batch. It has no light: the files have no such program with one.
-    CutBatch,
-    /// A cut in the pass that writes depth and normals, in place of the programs of that pass.
-    CutDepth,
-};
-
 struct ModelEffectPlan {
     /// In place of the programs of the prepass: the holes are in the depth.
     std::optional<ModelEffectPart> depth;
@@ -116,9 +101,13 @@ struct ModelEffectPlan {
     std::optional<ModelEffectPart> batch;
     std::array<ModelEffectPart, 2> added = {};
     uint32_t addedCount = 0;
-    /// The batch and what is added to it are drawn only where the depth is theirs: with a depth compared as equal. The programs of the
-    /// batch know no holes, and what is laid over a cut out batch does not know those of its texture.
-    bool needsEqualDepth = false;
+    /// What is added is drawn only where the depth is that of the batch, compared as equal: it knows neither the holes of a texture nor
+    /// those of a cut. The batch, or its `depth`, writes that depth just before it, whether a pass before the colours did or not.
+    bool addedNeedsEqualDepth = false;
+
+    /// The same for the batch, whose programs do not know the holes of a cut: only with a `depth`, which is drawn before it in the same
+    /// pass. Any other batch is the first to write its depth where no pass came before, and must not wait for it.
+    bool BatchNeedsEqualDepth() const { return this->depth.has_value(); }
 };
 
 /**
@@ -140,6 +129,9 @@ bool ChooseModelEffectPrograms(const ModelKind& batch, ModelEffectPart part, Pro
 /// What their vertex program reads at each location, as ListModelVertexInputs. Coordinates2 may come first, and twice: the programs lay
 /// the first texture by their first set, and that of the batch may be on its second one.
 uint32_t ListModelEffectInputs(const ModelKind& batch, ModelEffectPart part, std::array<ModelVertexData, MODEL_MAX_VERTEX_INPUTS>& inputs);
+
+/// Whether the part needs a block of places apart from that of the batch: else it is drawn with that one.
+bool HasOwnPlaces(const ModelKind& batch, ModelEffectPart part);
 
 // ---------------------------------------------------------------------------------------------------------------
 // The filling
@@ -167,7 +159,7 @@ constexpr size_t MODEL_COVER_BYTES = 80;
 bool FillModelEffectSurface(const SceneFrame& frame, const ModelMaterial& material, const ModelState& state, const ModelQuality& quality, std::span<const ModelPlacement> copies, const ModelEffects& effects, const ModelEffectDraw& draw, std::span<std::byte> to);
 
 /// Vertex stage: writes the rows of the effect over the start of a block of places that FillModelPlaces, FillModelPlacesWithoutBones or
-/// FillModelPlacesApart filled for the draw. Nothing is read back. A glow takes the block of its batch as it is.
+/// FillModelPlacesApart filled for the draw. Nothing is read back. Only for a part with HasOwnPlaces: the others change nothing.
 bool FillModelEffectPlaces(const ModelKind& batch, const ModelState& state, const ModelEffects& effects, const ModelEffectDraw& draw, std::span<std::byte> to);
 
 /// Pixel stage: a block for a cover.

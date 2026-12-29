@@ -46,4 +46,7 @@ struct Reads {
 
 Reads ReadsOf(const std::vector<uint32_t>& module, ModernPrograms::Stage stage);
 
+/// What a program names of what goes from the vertices to the pixels, four numbers a location: its outputs, or its inputs.
+std::set<uint32_t> NumbersBetweenStages(const std::vector<uint32_t>& module, bool outputs);
+
 } // namespace ModernProgramsTest

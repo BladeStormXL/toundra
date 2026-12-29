@@ -6,6 +6,7 @@
 #include <iterator>
 #include "engine/graphics/device/CGxDevice.h"
 #include "engine/graphics/device/modern-programs/Decal.h"
+#include "engine/graphics/device/modern-programs/ModelEffect.h"
 #include "engine/graphics/device/world-programs/GroundRecords.h"
 #include "engine/math/C44Matrix.h"
 
@@ -96,6 +97,30 @@ Modern::Matrix Values(const C44Matrix& matrix) {
     Modern::Matrix values;
     std::copy_n(&matrix.a0, values.m.size(), values.m.begin());
     return values;
+}
+
+/// The programs of a batch, or of what a spell puts on it. False for a kind that has none.
+bool ChoosePrograms(const Modern::ModelKind& kind, Modern::ProgramPair& programs) {
+    return kind.effect ? Modern::ChooseModelEffectPrograms(kind, *kind.effect, programs) : Modern::ChooseModelPrograms(kind, programs) == Modern::ModelChoice::Chosen;
+}
+
+/// 0 for a batch itself, then the parts of an effect.
+uint32_t NumberOfPart(const Modern::ModelMaterial& material) {
+    return material.effect ? 1 + static_cast<uint32_t>(*material.effect) : 0;
+}
+
+bool IsOfCover(Modern::ModelEffectPart part) {
+    return part != Modern::ModelEffectPart::Glow && part != Modern::ModelEffectPart::Look;
+}
+
+/// What the fills of a part of an effect are told beyond the batch.
+Modern::ModelEffectDraw EffectDraw(const Modern::ModelMaterial& material, const Modern::ModelState& state) {
+    Modern::ModelEffectDraw draw;
+    draw.part = *material.effect;
+    draw.isTwoSided = material.isTwoSided;
+    std::copy_n(material.pictures.begin() + Modern::MODEL_MAX_PICTURES, draw.pictures.size(), draw.pictures.begin());
+    draw.toAttachment = state.toAttachment;
+    return draw;
 }
 
 } // namespace
@@ -375,21 +400,22 @@ PipelineDesc Models::Describe(const FoundPrograms& programs, const Modern::Model
     desc.pixel = programs.pixel;
     desc.records = true;
     std::array<Modern::ModelVertexData, Modern::MODEL_MAX_VERTEX_INPUTS> inputs;
-    desc.attributeCount = Modern::ListModelVertexInputs(kind, inputs);
+    desc.attributeCount = kind.effect ? Modern::ListModelEffectInputs(kind, *kind.effect, inputs) : Modern::ListModelVertexInputs(kind, inputs);
+    const Modern::ModelBlend blend = kind.effect ? Modern::ModelEffectBlending(*kind.effect, kind.blend) : kind.blend;
 
     for (uint32_t i = 0; i < desc.attributeCount; i++) {
         desc.attributes[i] = AttributeOf(inputs[i], static_cast<uint8_t>(i), namesBones);
     }
 
     desc.SetTargets(targets);
-    desc.blend = kind.blend >= Modern::ModelBlend::Blended;
+    desc.blend = blend >= Modern::ModelBlend::Blended;
 
-    // The depth alone: only what is cut out has a program for the pixels.
-    if (targets.color == VK_FORMAT_UNDEFINED && kind.blend == Modern::ModelBlend::Opaque) {
+    // The depth alone: only what is cut out, or cut by an effect, has a program for the pixels.
+    if (targets.color == VK_FORMAT_UNDEFINED && blend == Modern::ModelBlend::Opaque && !kind.effect) {
         desc.pixel = nullptr;
     }
 
-    switch (kind.blend) {
+    switch (blend) {
         case Modern::ModelBlend::Blended:
             desc.source = VK_BLEND_FACTOR_SRC_ALPHA;
             desc.destination = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
@@ -439,7 +465,7 @@ PipelineDesc Models::Describe(const FoundPrograms& programs, const Modern::Model
 Models::Choice::State Models::FindPipeline(const Modern::ModelKind& kind, bool namesBones, ModelCover cover, const TargetFormats& targets, bool ahead, bool asksRefused, VkPipeline& pipeline) {
     Modern::ProgramPair names;
 
-    if (Modern::ChooseModelPrograms(kind, names) != Modern::ModelChoice::Chosen) {
+    if (!ChoosePrograms(kind, names)) {
         return Choice::State::OtherShader;
     }
 
@@ -524,12 +550,18 @@ Models::Choice Models::FindDecalChoice(const Modern::ModelMaterial& material, Mo
 
 Models::Choice Models::FindChoice(const Modern::ModelMaterial& material, Modern::ModelVertices vertices, bool namesBones, ModelCover cover, const TargetFormats& targets, bool ahead, bool prepass) {
     using State = Choice::State;
+
+    // Outside of the pass that writes depth before the colours its pixels have no colour to give.
+    if (material.effect == Modern::ModelEffectPart::CutDepth && !prepass) {
+        cover = ModelCover::DepthOnly;
+    }
+
     // Windows have programs of their own: see Quality.
     const bool isOfWindow = this->m_isWindow;
     const uint64_t key = static_cast<uint64_t>(material.shader) | static_cast<uint64_t>(std::min<uint32_t>(material.textureCount, 7)) << 17
         | static_cast<uint64_t>(material.blend) << 20 | static_cast<uint64_t>(material.unfogged) << 24 | static_cast<uint64_t>(material.softEdge) << 25 | static_cast<uint64_t>(material.writesDepth) << 26
         | static_cast<uint64_t>(vertices) << 27 | static_cast<uint64_t>(namesBones) << 30 | static_cast<uint64_t>(prepass) << 31 | static_cast<uint64_t>(cover) << 32
-        | this->NumberOf(targets) << 34 | static_cast<uint64_t>(isOfWindow) << 61 | static_cast<uint64_t>(this->m_isSky) << 63;
+        | this->NumberOf(targets) << 34 | static_cast<uint64_t>(NumberOfPart(material)) << 58 | static_cast<uint64_t>(isOfWindow) << 61 | static_cast<uint64_t>(this->m_isSky) << 63;
     Choice& choice = this->m_choices[key];
     const uint64_t now = this->m_frames->Current();
     const bool wasRefused = choice.state == State::Refused;
@@ -545,7 +577,8 @@ Models::Choice Models::FindChoice(const Modern::ModelMaterial& material, Modern:
 
     choice.askedIn = now;
     Modern::ModelKind kind = Modern::MakeModelKind(material, vertices, this->Quality(), this->m_ways);
-    kind.prepass = prepass;
+    // The program of a cut is chosen for that pass by its part, and no other part is in it.
+    kind.prepass = prepass && material.effect != Modern::ModelEffectPart::CutDepth;
     choice.pipeline = VK_NULL_HANDLE;
     choice.state = this->FindPipeline(kind, namesBones, cover, targets, ahead, wasRefused, choice.pipeline);
     choice.isComplete = true;
@@ -565,10 +598,12 @@ Models::Choice Models::FindChoice(const Modern::ModelMaterial& material, Modern:
         }
     }
 
-    // What is blended is in no prepass, and its colours are drawn all the same.
-    if (!prepass && choice.state == State::OtherShader) {
+    // What is blended is in no prepass, and its colours are drawn all the same. So is a batch without its effect.
+    const bool isMissed = !prepass && !material.effect;
+
+    if (isMissed && choice.state == State::OtherShader) {
         this->Say(material, "no programs are known for it");
-    } else if (!prepass && choice.state == State::Refused) {
+    } else if (isMissed && choice.state == State::Refused) {
         this->Say(material, "its programs are missing or refused");
     }
 
@@ -695,6 +730,14 @@ VkDeviceAddress Models::WritePlaces(const ModelPass& pass, const ModelItem& item
     PlacesKey key;
     key.words[0] = item.run;
     key.words[1] = state.inRoom;
+    const Modern::ModelMaterial& material = pass.materials[item.material];
+    const bool hasOwnRows = material.effect && Modern::HasOwnPlaces(Modern::MakeModelKind(material, item.vertices, this->Quality(), this->m_ways), *material.effect);
+
+    // Those of a part that writes rows of its own are for the draws of its state alone.
+    if (hasOwnRows) {
+        key.words[1] |= NumberOfPart(material) << 1 | (item.state + 1) << 4;
+    }
+
     std::ranges::transform(numbers, key.words.begin() + 2, [](float number) { return std::bit_cast<uint32_t>(number); });
     const auto found = this->m_placesOf.find(key);
 
@@ -709,6 +752,10 @@ VkDeviceAddress Models::WritePlaces(const ModelPass& pass, const ModelItem& item
     const std::span<std::byte> to = Allocate(bytes, address);
 
     if (to.empty() || !Modern::FillModelPlacesWithoutBones(this->m_frame, state, copies, run.bonesOfCopy, to)) {
+        return 0;
+    }
+
+    if (hasOwnRows && !Modern::FillModelEffectPlaces(Modern::MakeModelKind(material, item.vertices, this->Quality(), this->m_ways), state, *state.effects, EffectDraw(material, state), to)) {
         return 0;
     }
 
@@ -735,6 +782,12 @@ bool Models::WriteItem(const ModelPass& pass, const ModelItem& item, const Choic
     const Modern::ModelState& state = pass.states[item.state];
     const ModelRun& run = pass.runs[item.run];
     const std::span<const Modern::ModelPlacement> copies = pass.places.subspan(run.firstCopy, run.copyCount);
+
+    if (material.effect && !state.effects) {
+        return false;
+    }
+
+    const std::optional<Modern::ModelEffectDraw> effect = material.effect ? std::optional(EffectDraw(material, state)) : std::nullopt;
     Modern::ModelPixelBlocks pixel;
     Modern::ModelVertexBlocks vertex;
     vertex.places = this->WritePlaces(pass, item);
@@ -757,9 +810,10 @@ bool Models::WriteItem(const ModelPass& pass, const ModelItem& item, const Choic
     const std::span<std::byte> surface = this->Allocate(Modern::ModelSurfaceBytes(copies.size()), pixel.surface);
     // What fades is drawn once the fog lies over the screen, and has to read the grid by itself as what writes no depth does.
     Modern::ModelState ofSurface = state;
-    ofSurface.afterScreenFog = item.cover == ModelCover::Faded || state.drawnShare < 1.0f;
+    ofSurface.afterScreenFog = state.afterScreenFog || item.cover == ModelCover::Faded || state.drawnShare < 1.0f;
 
-    if (surface.empty() || !Modern::FillModelSurface(this->m_frame, material, ofSurface, this->Quality(), copies, surface)) {
+    if (surface.empty()
+        || !(effect ? Modern::FillModelEffectSurface(this->m_frame, material, ofSurface, this->Quality(), copies, *state.effects, *effect, surface) : Modern::FillModelSurface(this->m_frame, material, ofSurface, this->Quality(), copies, surface))) {
         return false;
     }
 
@@ -776,6 +830,15 @@ bool Models::WriteItem(const ModelPass& pass, const ModelItem& item, const Choic
 
     pixel.material = materialBlocks;
     pixel.glow = scene.unread;
+
+    if (effect && IsOfCover(effect->part)) {
+        const std::span<std::byte> cover = this->Allocate(Modern::MODEL_COVER_BYTES, pixel.glow);
+
+        if (cover.empty() || !Modern::FillModelCover(*state.effects->cover, *effect, cover)) {
+            return false;
+        }
+    }
+
     pixel.cells = item.bearsLamp && scene.bearerCells ? scene.bearerCells : scene.cells;
     pixel.scene = this->m_sceneBlock;
     pixel.screen = scene.screen;
@@ -787,7 +850,7 @@ bool Models::WriteItem(const ModelPass& pass, const ModelItem& item, const Choic
     vertex.unread = scene.unread;
     const uint32_t light = this->m_frame.frame.light0;
     this->m_frame.frame.light0 = item.bearsLamp && pass.bearerLight ? pass.bearerLight : light;
-    const bool isFilled = Modern::FillModelPixelRecord(this->m_frame, material, this->Quality(), pixel, pixelRecord);
+    const bool isFilled = effect ? Modern::FillModelEffectPixelRecord(this->m_frame, material, this->Quality(), pixel, *effect, pixelRecord) : Modern::FillModelPixelRecord(this->m_frame, material, this->Quality(), pixel, pixelRecord);
     this->m_frame.frame.light0 = light;
     return isFilled && Modern::FillModelVertexRecord(this->m_frame, vertex, vertexRecord);
 }

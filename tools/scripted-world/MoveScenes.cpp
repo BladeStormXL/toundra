@@ -1,5 +1,6 @@
 #include "tools/scripted-world/ScriptedWorld.h"
 
+#include "engine/graphics/SurfaceEffects.h"
 #include "engine/models/M2Model.h"
 #include "game/ecs/Ecs.h"
 #include "game/data/records/TransportAnimationRec.h"
@@ -1150,6 +1151,29 @@ static void MakeRiders() {
     Board(s_liftPlayer, &s_lift, -1.0f, 0.0f, 0.0f);
 }
 
+// What a spell puts on the surface of the cart stays on it: neither of the two on its seats takes it.
+static void CheckOwnSurfaces() {
+    static const SurfaceEffects s_none;
+    CGObject_C* const cart = ClntObjMgrObjectPtr(WOWGUID{ s_cart.guid }, TYPE_OBJECT, __FILE__, __LINE__);
+    CM2Model* const model = cart ? cart->GetObjectModel() : nullptr;
+    // One that is never drawn.
+    constexpr int32_t FRAME = -2;
+    Check(model != nullptr, "the cart has a model");
+
+    if (!model) {
+        return;
+    }
+
+    model->SetSurfaceEffects(s_none, FRAME);
+    Check(model->FindSurfaceBearer(FRAME) == model, "the cart shows what is on it");
+
+    for (const Thing* const who : { &s_cartRider, &s_cartPlayer }) {
+        const CGObject_C* const rider = ClntObjMgrObjectPtr(WOWGUID{ who->guid }, TYPE_OBJECT, __FILE__, __LINE__);
+        const CM2Model* const body = rider ? rider->GetObjectModel() : nullptr;
+        Check(body && body->m_attachParent == model && !body->FindSurfaceBearer(FRAME), "%s hangs from the cart and shows nothing of it", who->name.c_str());
+    }
+}
+
 static void SceneMoves3(Script& script) {
     StepsStart(script, PLACE, MAP, ZONE);
     script.After(100, "the server puts the character on the ground; a lift with two riders, a cart and a player", [] {
@@ -1207,6 +1231,7 @@ static void SceneMoves3(Script& script) {
         Tell(s_cartPlayer, MSG_MOVE_HEARTBEAT);
     });
     Step(script, 1500, "the cart runs a way of three points with both on it", [] {
+        CheckOwnSurfaces();
         Path path;
         path.durationMs = 3000;
         path.points = { Spot(10.0f, -8.0f), Spot(12.0f, -4.0f), Spot(8.0f, -2.0f) };

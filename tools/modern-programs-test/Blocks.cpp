@@ -161,4 +161,36 @@ Reads ReadsOf(const std::vector<uint32_t>& module, Stage stage) {
     return reads;
 }
 
+std::set<uint32_t> NumbersBetweenStages(const std::vector<uint32_t>& module, bool outputs) {
+    std::map<uint32_t, uint32_t> locations;
+    std::map<uint32_t, uint32_t> components;
+    std::map<uint32_t, uint32_t> sizes;
+    std::map<uint32_t, uint32_t> pointed;
+    const uint32_t storage = static_cast<uint32_t>(outputs ? spv::StorageClass::Output : spv::StorageClass::Input);
+    std::set<uint32_t> numbers;
+
+    for (size_t at = 5; at < module.size() && (module[at] >> 16) != 0; at += module[at] >> 16) {
+        const std::span<const uint32_t> i = std::span(module).subspan(at, std::min<size_t>(module[at] >> 16, module.size() - at));
+        const spv::Op op = static_cast<spv::Op>(i[0] & 0xFFFF);
+
+        if (op == spv::Op::OpDecorate && i.size() == 4 && i[2] == static_cast<uint32_t>(spv::Decoration::Location)) {
+            locations[i[1]] = i[3];
+        } else if (op == spv::Op::OpDecorate && i.size() == 4 && i[2] == static_cast<uint32_t>(spv::Decoration::Component)) {
+            components[i[1]] = i[3];
+        } else if (op == spv::Op::OpTypeVector) {
+            sizes[i[1]] = i[3];
+        } else if (op == spv::Op::OpTypePointer) {
+            pointed[i[1]] = i[3];
+        } else if (op == spv::Op::OpVariable && i[3] == storage && locations.count(i[2])) {
+            const auto size = sizes.find(pointed[i[1]]);
+
+            for (uint32_t number = 0; number < (size != sizes.end() ? size->second : 1); number++) {
+                numbers.insert(locations[i[2]] * 4 + components[i[2]] + number);
+            }
+        }
+    }
+
+    return numbers;
+}
+
 } // namespace ModernProgramsTest
