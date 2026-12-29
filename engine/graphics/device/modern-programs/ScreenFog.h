@@ -78,6 +78,20 @@ constexpr uint32_t MAX_GLOBAL_FOGS = 36;
 constexpr uint32_t SMALLEST_FOG_GRID = 8;
 constexpr uint32_t LARGEST_FOG_GRID = 512;
 
+/// What a player may choose the width of the grid between: every card takes a picture of depth as wide as the most, and with the least
+/// the fog starts to show its cells.
+constexpr Bounds<uint32_t> FOG_GRID_WIDTH_BOUNDS = { 80, 256 };
+
+/// The height that goes with a width, for cells as wide as high on a screen of 16 to 9.
+constexpr uint32_t FogGridHeight(uint32_t width) {
+    return (width * 9 + 8) / 16;
+}
+
+/// What FogSettings::graphicsComputeEffects, screenFilter as a number and maxBodies may be chosen between. More is taken for the most.
+constexpr Bounds<uint32_t> FOG_SLICES_BOUNDS = { 0, 4 };
+constexpr Bounds<uint32_t> FOG_FILTER_BOUNDS = { 0, 3 };
+constexpr Bounds<uint32_t> FOG_BODIES_BOUNDS = { 0, MAX_FOG_BODIES };
+
 /**
  * What a player may do without. The defaults are the full picture, and every other value only lessens it.
  *

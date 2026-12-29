@@ -47,6 +47,11 @@ enum class LightImageFormat : uint8_t {
  * they are, or the caller chooses those that do not read it (the qualities of Ground.h, Building.h and Model.h).
  */
 struct PassSettings {
+    /// What the numbers below are held between; those of shadowTextureSize are in SunMaps.h.
+    static constexpr Bounds<uint32_t> SSAO_BOUNDS = { 0, 4 };
+    static constexpr Bounds<uint32_t> SSAO_BLUR_BOUNDS = { 0, 2 };
+    static constexpr Bounds<uint32_t> SHADOW_MAPS_BOUNDS = { 0, MAX_SHADOW_MAPS };
+
     /// The occlusion of the corners. 0: none. 1 to 3: more points read around each pixel, 4: as 3, with more of them where
     /// the picture changes most.
     uint32_t ssao = 4;
@@ -369,15 +374,28 @@ struct PassSlots {
 // made with robustImageAccess, which bounds these reads: the device must have it on, as it must have
 // fragmentStoresAndAtomics for level 4.
 
-/// The numbers of the occlusion. The defaults are those of ASSAO: a caller that wants another look gives its own.
+/// The numbers of the occlusion. The defaults are those of ASSAO: a caller that wants another look gives its own. Each is held between
+/// its two bounds, and what is no number gives the default.
 struct OcclusionValues {
+    static constexpr Bounds<float> RADIUS_BOUNDS = { 0.5f, 10.0f };
+    static constexpr Bounds<float> MULTIPLIER_BOUNDS = { 0.0f, 5.0f };
+    static constexpr Bounds<float> POWER_BOUNDS = { 0.5f, 5.0f };
+    static constexpr Bounds<float> CLAMP_BOUNDS = { 0.0f, 1.0f };
+    static constexpr Bounds<float> STRENGTH_BOUNDS = { 0.0f, 4.3f };
+    /// Of fadeFrom and fadeTo. The first is to be the smaller one: when it is not, the occlusion ends at once where it should start to fade.
+    static constexpr Bounds<float> FADE_BOUNDS = { 0.0f, 1000.0f };
+    static constexpr Bounds<float> HORIZON_BOUNDS = { 0.0f, 0.5f };
+    static constexpr Bounds<float> SHARPNESS_BOUNDS = { 0.0f, 1.0f };
+    static constexpr Bounds<float> DETAIL_BOUNDS = { 0.0f, 1.0f };
+    static constexpr Bounds<float> ADAPTIVE_LIMIT_BOUNDS = { 0.0f, 1.0f };
+
     /// How far around a pixel is looked at, in the units of view space, what multiplies the result, its power, and the most
     /// it may darken.
     float radius = 1.2f;
     float multiplier = 1.0f;
     float power = 1.5f;
     float clamp = 0.98f;
-    /// Multiplies the multiplier. ASSAO has it as a constant; here the caller may change it.
+    /// Multiplies the multiplier: the product is held under 10. ASSAO has it as a constant; here the caller may change it.
     float strength = 4.3f;
     /// The occlusion fades between these two distances.
     float fadeFrom = 50.0f;

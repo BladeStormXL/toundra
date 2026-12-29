@@ -931,6 +931,14 @@ void CheckRecords() {
             return FloatAt(bytes, 168, 0);
         };
 
+        for (const uint32_t width : { FOG_GRID_WIDTH_BOUNDS.least, FogSettings().gridWidth, FOG_GRID_WIDTH_BOUNDS.most }) {
+            SceneFrame large = frame;
+            large.frame.width = 1920;
+            large.frame.height = 1080;
+            const FogPlan plan = PlanOne({ .gridWidth = width, .gridHeight = FogGridHeight(width) }, large, {});
+            Expect(plan.drawn && plan.width == width && plan.height == width * 9 / 16, "the widths of the grid to choose from");
+        }
+
         for (const float far : { FOG_GRID_FAR_BOUNDS.least, FOG_GRID_FAR_BOUNDS.most, 50.0f, 1.0e6f }) {
             values.farEnd = far;
             GiveFogGrid(PlanOne({}, frame, {}, {}, SOME_VIEW, values), slots, values, given);

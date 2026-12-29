@@ -443,6 +443,29 @@ void CheckSettings() {
     between.farDensity = 10;
     Expect(GrassDensityAt(between, 319.9f) == 0 && GrassDensityAt(between, 100.0f) == 256, "a far density under one step");
 
+    thin.thinFrom = 0.0f;
+    Expect(GrassDensityAt(thin, 0.0f) == 256 && GrassDensityAt(thin, 160.0f) == 160, "thinning from the feet on");
+
+    for (const float never : { 1.0f, 2.0f }) {
+        thin.thinFrom = never;
+        Expect(GrassDensityAt(thin, 319.9f) == 256, "and never");
+    }
+
+    thin.thinFrom = std::numeric_limits<float>::quiet_NaN();
+    Expect(GrassDensityAt(thin, 160.0f) == 256 && GrassDensityAt(thin, 240.0f) == 160, "a start that is no number is the usual one");
+
+    // Far beyond the usual distance: nothing here counts by it.
+    GrassSettings far = settings;
+    far.groundEffectDist = 5000.0f;
+    far.groundEffectFade = 4375.0f;
+    far.farDensity = 0;
+    GrassLampInputs inputs;
+    inputs.lampLists = true;
+    const GrassLampPlan lamps = PlanGrassLamps(far, SomeFrame(), {}, inputs, {});
+    Bytes fade(GRASS_FADE_BYTES);
+    Expect(GrassDensityAt(far, 2500.0f) == 256 && GrassDensityAt(far, 3750.0f) == 128 && GrassDensityAt(far, 4999.0f) == 0 && lamps.drawn && lamps.side == 10000.0f && lamps.size == 1024, "the density and the lamps of a far distance");
+    Expect(FillGrassFade(far, fade) && AllNumbers(fade) && Near(4375.0f * FloatAt(fade, 0, 0) + FloatAt(fade, 0, 1), 1.0f) && Near(5000.0f * FloatAt(fade, 0, 0) + FloatAt(fade, 0, 1), 0.0f), "and its fade");
+
     bool steps = true;
 
     for (float distance = 0.0f; distance < 330.0f; distance += 0.37f) {

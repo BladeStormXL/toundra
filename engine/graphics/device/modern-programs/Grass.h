@@ -47,6 +47,10 @@ namespace ModernPrograms {
 
 /// The density the plants of a chunk are planted with: the most a player can ask for.
 constexpr uint32_t GRASS_FULL_DENSITY = 256;
+/// What a player may choose GrassSettings::groundEffectDensity, farDensity and thinFrom between. Nothing here bounds groundEffectDist.
+constexpr Bounds<uint32_t> GRASS_DENSITY_BOUNDS = { 16, GRASS_FULL_DENSITY };
+constexpr Bounds<uint32_t> GRASS_FAR_DENSITY_BOUNDS = { 0, GRASS_FULL_DENSITY };
+constexpr Bounds<float> GRASS_THIN_FROM_BOUNDS = { 0.0f, 1.0f };
 /// The sizes GrassSettings::lampPictureSize is held between.
 constexpr uint32_t SMALLEST_GRASS_LAMP_PICTURE = 64;
 /// 2048 is 80 MB of pictures: more is refused, so that no setting can take the memory of a small card.
@@ -82,7 +86,7 @@ struct GrassSettings {
     /// A chunk changes density by whole steps as the eye moves, with no fade of its own: the plants of a step come and go
     /// at once. Past groundEffectFade the dither hides it; nearer, it shows.
     uint32_t farDensity = GRASS_FULL_DENSITY;
-    /// The share of groundEffectDist at which the thinning starts.
+    /// The share of groundEffectDist at which the thinning starts: 0 from the feet on, 1 never.
     float thinFrom = 0.5f;
     /// The plants read the shadow of the sun from its maps (SceneWays::shadowMaps). Off, they are lit all over.
     bool sunShadows = true;

@@ -177,7 +177,8 @@ bool FillSunShadows(const SceneFrame& frame, const SunShadows& shadows, std::spa
         map.farthestAndSize = { shadows.maps[i].farthest, shadows.size, 0.0f, 0.0f };
     }
 
-    const float texel = 1.0f / shadows.size;
+    // A map has a texel at least: the size divides.
+    const float texel = 1.0f / std::max(1.0f, shadows.size);
     block.points[0] = { -texel, -texel, texel, -texel };
     block.points[1] = { -texel, texel, texel, texel };
     block.count.x = std::max(count, 1u);
