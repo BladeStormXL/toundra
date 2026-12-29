@@ -695,8 +695,7 @@ ProgramPair ShadowMaskPrograms() {
 bool FillShadowMask(const SceneFrame& frame, const PassSettings& settings, const SunShadows& shadows, std::span<std::byte> to) {
     SunShadows read = shadows;
     read.count = std::min(shadows.count, Maps(settings));
-    // A size of 0 divides.
-    read.size = std::max(shadows.size, 1.0f);
+    read.size = MapSide(shadows);
 
     MaskBlock block = {};
 

@@ -486,10 +486,16 @@ void CheckOcclusionBlock() {
     Expect(FloatAt(least, 6, 2) == Of::HORIZON_BOUNDS.least && FloatAt(largest, 6, 2) == Of::HORIZON_BOUNDS.most && FloatAt(least, 8, 0) == 1.0f && FloatAt(largest, 8, 0) == 0.0f && FloatAt(least, 14, 2) == Of::DETAIL_BOUNDS.least && FloatAt(largest, 14, 2) == Of::DETAIL_BOUNDS.most
             && FloatAt(least, 7, 3) == Of::ADAPTIVE_LIMIT_BOUNDS.least && FloatAt(largest, 7, 3) == Of::ADAPTIVE_LIMIT_BOUNDS.most, "in every row");
     Expect(all(std::numeric_limits<float>::quiet_NaN()) == defaults, "and what is no number is the default");
-    SunShadows small;
-    small.size = 0.0f;
-    Bytes shadows(SUN_SHADOWS_BYTES);
-    Expect(FillSunShadows(frame, small, shadows) && AllNumbers(shadows), "maps without a size divide by nothing");
+
+    SunShadows one;
+    one.count = 1;
+
+    for (const float size : { 0.0f, std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity() }) {
+        one.size = size;
+        Bytes shadows(SUN_SHADOWS_BYTES);
+        Bytes mask(SHADOW_MASK_BYTES);
+        Expect(FillSunShadows(frame, one, shadows) && AllNumbers(shadows) && FillShadowMask(frame, settings, one, mask) && AllNumbers(mask), "a map without a size divides by nothing");
+    }
 
     Bytes untouched(OCCLUSION_BYTES, UNTOUCHED);
     Expect(!FillOcclusion(frame, view, settings, values, 4, untouched) && untouched[0] == UNTOUCHED, "no fifth quarter");

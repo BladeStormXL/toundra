@@ -162,8 +162,13 @@ bool FillLamp(const SceneFrame& frame, const Lamp& lamp, std::span<std::byte> to
     return Give(record, to);
 }
 
+float MapSide(const SunShadows& shadows) {
+    return std::isfinite(shadows.size) ? std::max(shadows.size, 1.0f) : 1.0f;
+}
+
 bool FillSunShadows(const SceneFrame& frame, const SunShadows& shadows, std::span<std::byte> to) {
     ShadowsBlock block = {};
+    const float side = MapSide(shadows);
     const uint32_t count = std::min(shadows.count, MAX_SHADOW_MAPS);
 
     for (uint32_t i = 0; i < count; i++) {
@@ -174,11 +179,10 @@ bool FillSunShadows(const SceneFrame& frame, const SunShadows& shadows, std::spa
         }
 
         map.part = { 0.0f, 0.0f, 1.0f, 1.0f };
-        map.farthestAndSize = { shadows.maps[i].farthest, shadows.size, 0.0f, 0.0f };
+        map.farthestAndSize = { shadows.maps[i].farthest, side, 0.0f, 0.0f };
     }
 
-    // A map has a texel at least: the size divides.
-    const float texel = 1.0f / std::max(1.0f, shadows.size);
+    const float texel = 1.0f / side;
     block.points[0] = { -texel, -texel, texel, -texel };
     block.points[1] = { -texel, texel, texel, texel };
     block.count.x = std::max(count, 1u);
