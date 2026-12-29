@@ -8,6 +8,7 @@
 #include <iterator>
 #include <limits>
 #include <map>
+#include "engine/core/files/SFile2-Core.h"
 #include "engine/console/ConsoleVar.h"
 #include "engine/graphics/SurfaceEffects.h"
 #include "engine/graphics/particles/ParticleSystem2.h"
