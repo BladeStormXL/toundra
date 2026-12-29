@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
 #include <unordered_set>
 #include "game/extensions/HookListFormat.h"
 
@@ -940,9 +941,9 @@ bool Pdb::Load(const char* path, std::string& error) {
     }
 
     std::vector<uint8_t> bytes;
-    _fseeki64(file, 0, SEEK_END);
-    bytes.resize(static_cast<size_t>(_ftelli64(file)));
-    _fseeki64(file, 0, SEEK_SET);
+    std::error_code failed;
+    const uintmax_t size = std::filesystem::file_size(path, failed);
+    bytes.resize(failed ? 0 : static_cast<size_t>(size));
     const bool whole = fread(bytes.data(), 1, bytes.size(), file) == bytes.size();
     fclose(file);
 
