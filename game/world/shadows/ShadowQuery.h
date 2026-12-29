@@ -15,7 +15,7 @@ extern CVar* g_shadowScissor;
 extern CVar* g_shadowInstancing;
 extern CVar* g_shadowStaticMaps;
 extern CVar* g_shadowFitView;
-extern CVar* g_shadowMaps;
+extern CVar* g_shadowNumCascades;
 extern CVar* g_shadowTextureSize;
 extern CVar* g_shadowSoft;
 

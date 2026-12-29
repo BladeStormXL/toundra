@@ -2360,14 +2360,7 @@ void DayNight::DNClouds::SetLOD(uint32_t lod, uint32_t rowsPerUpdate) {
 }
 
 bool CWorldParam::CloudLODCallback(CVar* var, const char* oldValue, const char* value, void* arg) {
-    int32_t lod = SStrToInt(value);
-
-    if (lod < 0) {
-        lod = 0;
-    } else if (lod > 3) {
-        lod = 3;
-    }
-
+    const int32_t lod = SStrToInt(value);
     DayNight::g_clouds.SetLOD(lod, 0);
 
     if (oldValue) {
@@ -2615,7 +2608,7 @@ void DayNight::LoadMap(int32_t mapId) {
     info.showSky = 1;
     info.flashBlend = 0;
     DayNight::s_lightFlags = 0;
-    s_cvSkyCloudLOD = CVar::Register("SkyCloudLOD", nullptr, CVAR_FLAGS::CVAR_NONE, "0", CWorldParam::CloudLODCallback, 1, false, nullptr, false);
+    s_cvSkyCloudLOD = CVar::Register("SkyCloudLOD", nullptr, CVAR_FLAGS::CVAR_NONE, "0", CWorldParam::CloudLODCallback, 1, false, nullptr, false, CVarLimits::Whole(0, 3));
     ConsoleCommandRegister("SkySunGlare", SkySunGlare, CATEGORY_GRAPHICS, "0, 1");
 #ifdef TOUNDRA_DEBUG_FEATURES
     DayNightDebugRegisterConsoleCommands();

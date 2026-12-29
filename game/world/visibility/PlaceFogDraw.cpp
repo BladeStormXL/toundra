@@ -50,7 +50,7 @@ uint8_t Byte(float value) {
 } // namespace
 
 void PlaceFogDraw::Register() {
-    s_placeFogs = CVar::Register("modernPlaceFogs", "Particles, ribbons and the ground past the far clip have the fogs of the newer client, as what is near them (0-1)", CVAR_FLAGS::CVAR_ARCHIVE, "1", nullptr, CATEGORY_GRAPHICS, false, nullptr, false);
+    s_placeFogs = CVar::Register("modernPlaceFogs", "Particles, ribbons and the ground past the far clip have the fogs of the newer client, as what is near them (0-1)", CVAR_FLAGS::CVAR_ARCHIVE, "1", nullptr, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Switch());
 }
 
 void PlaceFogDraw::Open() {

@@ -37,6 +37,9 @@ struct Setting {
     const char* name;
     const char* help;
     float Values::*place;
+    /// How far it goes: past the ends there is nothing to see of it, or nothing left.
+    float least;
+    float most;
     /// What it is when no level of GraphicsQuality gives it a value.
     float standard = 0.0f;
 };

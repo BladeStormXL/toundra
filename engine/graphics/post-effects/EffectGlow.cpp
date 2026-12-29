@@ -59,7 +59,7 @@ void EffectGlow::SetParameters(int32_t numParams, const int32_t* params) {
 }
 
 EffectGlow::EffectGlow() {
-    this->m_cvar = CVar::Register("ffxGlow", "full screen glow effect", CVAR_FLAGS::CVAR_ARCHIVE, this->m_defaultEnabled ? "1" : "0", FFX::CVarCallback, 1, false, nullptr, false);
+    this->m_cvar = CVar::Register("ffxGlow", "full screen glow effect", CVAR_FLAGS::CVAR_ARCHIVE, this->m_defaultEnabled ? "1" : "0", FFX::CVarCallback, 1, false, nullptr, false, CVarLimits::Switch());
 
     FFX::Tex* fullInputs[] = { &FFX::s_full };
     FFX::Tex* quartInputs[] = { &FFX::s_quart[0] };

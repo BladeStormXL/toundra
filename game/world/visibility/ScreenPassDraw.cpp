@@ -1,6 +1,5 @@
 #include "game/world/visibility/ScreenPassDraw.h"
 
-#include <algorithm>
 #include "engine/console/ConsoleVar.h"
 #include "engine/console/Types.h"
 #include "engine/graphics/device/CGxDevice.h"
@@ -11,12 +10,13 @@
 #include "game/world/World.h"
 #include "game/world/WorldParam.h"
 #include "game/world/buildings/BuildingScene.h"
+#include "game/world/lighting/ViewFrame.h"
 #include "game/world/map/CMap.h"
 
 namespace {
 
 CVar* s_ssao;
-CVar* s_ssaoBlur;
+CVar* s_assaoBlurPassCount;
 CVar* s_shadowMode;
 CVar* s_prepassModels;
 CVar* s_depthFade;
@@ -36,18 +36,14 @@ constexpr float OCCLUSION_CLAMP = 0.98f;
 /// Multiplies the multiplier. Chosen here.
 constexpr float OCCLUSION_STRENGTH = 2.0f;
 
-CVar* Add(const char* name, const char* help, const char* value) {
-    return CVar::Register(name, help, CVAR_FLAGS::CVAR_ARCHIVE, value, nullptr, CATEGORY_GRAPHICS, false, nullptr, false);
-}
-
-uint32_t Number(const CVar* setting, int32_t most) {
-    return static_cast<uint32_t>(std::clamp(setting->m_intValue, 0, most));
+CVar* Add(const char* name, const char* help, const char* value, const CVarLimits& limits) {
+    return CVar::Register(name, help, CVAR_FLAGS::CVAR_ARCHIVE, value, nullptr, CATEGORY_GRAPHICS, false, nullptr, false, limits);
 }
 
 ModernPrograms::PassSettings ReadSettings() {
     ModernPrograms::PassSettings settings;
-    settings.ssao = Number(s_ssao, 4);
-    settings.ssaoBlur = Number(s_ssaoBlur, 2);
+    settings.ssao = static_cast<uint32_t>(s_ssao->m_intValue);
+    settings.ssaoBlur = static_cast<uint32_t>(s_assaoBlurPassCount->m_intValue);
     // Without maps of the sun there is nothing for the mask to read.
     const bool fitted = CShadowCache::IsFitted();
     const uint32_t maps = fitted ? CShadowCache::s_mapCount : ModernPrograms::MAX_SHADOW_MAPS;
@@ -55,9 +51,8 @@ ModernPrograms::PassSettings ReadSettings() {
     settings.shadowBlendCascades = s_shadowBlendCascades->m_intValue != 0;
     // Only the maps fitted to the view leave a margin around what they hold for the wider read.
     settings.shadowSoft = fitted && CShadowCache::s_fit.soft;
-    // One light is the sun. What reads the mask reads the picture of the lamps with it, and no longer finds the lamps itself: with
-    // another pass drawn the lamps are in their picture whatever the setting says.
-    settings.localLights = (s_localLights->m_intValue != 0 || settings.ssao || settings.shadowMaps) && CWorldParam::cvar_maxLights->m_intValue > 1;
+    // That of the player alone too.
+    settings.localLights = ViewFrame::HasLamps();
     settings.lightFormat = s_lightBufferPacked->m_intValue ? ModernPrograms::LightImageFormat::Packed : ModernPrograms::LightImageFormat::Float16;
     settings.motion = false;
     // The see-through models that fade against the depth take the one the passes need: without a pass they do not fade.
@@ -76,15 +71,15 @@ ScreenPassRenderer* Renderer() {
 } // namespace
 
 void ScreenPassDraw::Register() {
-    s_ssao = Add("ssao", "The occlusion of the corners on the maps that the programs of the newer client draw (0-4), 0 for none", "4");
-    s_ssaoBlur = Add("ssaoBlur", "How many times the occlusion of the corners is smoothed (0-2)", "2");
-    s_shadowMode = Add("shadowMode", "The shadow of the sun on the ground and the walls of the maps that the programs of the newer client draw (0-1), 0 for none", "1");
-    s_shadowBlendCascades = Add("shadowBlendCascades", "Mixes two shadow maps of the sun where they meet (0-1)", "1");
-    s_localLights = Add("localLights", "On the maps that the programs of the newer client draw the lamps light the ground and the walls through a picture of the screen (0-1). At 0 each surface finds its lamps itself, unless ssao or shadowMode is on: what reads their pictures reads the one of the lamps too", "1");
-    s_lightBufferPacked = Add("lightBufferPacked", "The picture of the lamps takes half the memory, for the same picture within 1 of 255 (0-1)", "0");
-    s_prepassModels = Add("prepassModels", "On the maps that the programs of the newer client draw the models give their depth before the colours, so that the occlusion of the corners sees furniture, fences and trees, and the card works out no colour behind them (0-1)", "1");
-    s_depthFade = Add("DepthBasedOpacity", "On the maps that the programs of the newer client draw mist and other see-through models fade out where they come near the ground and the walls (0-1). It needs ssao, shadowMode or localLights: with all three at 0 there is no depth to fade against", "1");
-    s_depthEqual = Add("prepassDepthEqual", "After the prepass of the passes over the screen the colours are drawn where the depth is equal, without writing it (0-1)", "1");
+    s_ssao = Add("ssao", "The occlusion of the corners on the maps that the programs of the newer client draw (0-4), 0 for none", "4", CVarLimits::Whole(0, 4));
+    s_assaoBlurPassCount = Add("assaoBlurPassCount", "How many times the occlusion of the corners is smoothed (0-2)", "2", CVarLimits::Whole(0, 2));
+    s_shadowMode = Add("shadowMode", "The shadow of the sun on the ground and the walls of the maps that the programs of the newer client draw (0-1), 0 for none", "1", CVarLimits::Switch());
+    s_shadowBlendCascades = Add("shadowBlendCascades", "Mixes two shadow maps of the sun where they meet (0-1)", "1", CVarLimits::Switch());
+    s_localLights = Add("localLights", "The lamps of the maps that the programs of the newer client draw give light (0-1). The one the player carries has its own setting, playerLamp", "1", CVarLimits::Switch());
+    s_lightBufferPacked = Add("lightBufferPacked", "The picture of the lamps takes half the memory, for the same picture within 1 of 255 (0-1)", "0", CVarLimits::Switch());
+    s_prepassModels = Add("prepassModels", "On the maps that the programs of the newer client draw the models give their depth before the colours, so that the occlusion of the corners sees furniture, fences and trees, and the card works out no colour behind them (0-1)", "1", CVarLimits::Switch());
+    s_depthFade = Add("DepthBasedOpacity", "On the maps that the programs of the newer client draw mist and other see-through models fade out where they come near the ground and the walls (0-1). It needs ssao, shadowMode, localLights or playerLamp: with all of them at 0 there is no depth to fade against", "1", CVarLimits::Switch());
+    s_depthEqual = Add("prepassDepthEqual", "After the prepass of the passes over the screen the colours are drawn where the depth is equal, without writing it (0-1)", "1", CVarLimits::Switch());
 }
 
 bool ScreenPassDraw::AsksForModels() {
@@ -127,6 +122,10 @@ bool ScreenPassDraw::IsOpen() {
 
 bool ScreenPassDraw::ShowsSunShadows() {
     return !s_shadowMode || s_shadowMode->m_intValue > 0;
+}
+
+bool ScreenPassDraw::ShowsLamps() {
+    return !s_localLights || s_localLights->m_intValue != 0;
 }
 
 bool ScreenPassDraw::HasPasses() {

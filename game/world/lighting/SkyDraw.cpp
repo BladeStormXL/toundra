@@ -60,8 +60,8 @@ bool DitherCallback(CVar* var, const char* oldValue, const char* value, void* ar
     return true;
 }
 
-CVar* Add(const char* name, const char* help, const char* value) {
-    return CVar::Register(name, help, CVAR_FLAGS::CVAR_ARCHIVE, value, nullptr, CATEGORY_GRAPHICS, false, nullptr, false);
+CVar* Add(const char* name, const char* help, const char* value, const CVarLimits& limits) {
+    return CVar::Register(name, help, CVAR_FLAGS::CVAR_ARCHIVE, value, nullptr, CATEGORY_GRAPHICS, false, nullptr, false, limits);
 }
 
 SkyRenderer* Renderer() {
@@ -308,15 +308,15 @@ void FillInputs(ViewSky& view) {
 } // namespace
 
 void SkyDraw::Register() {
-    s_modernSky = Add("modernSky", "On the maps the programs of the newer client draw, draws the sky too with the programs of the player's files (0-1), 0 for the sky of the game", "1");
-    s_sky = Add("sky", "With modernSky: a sky (0-1), 0 for the colour of the horizon alone", "1");
-    s_domeOnly = Add("domeOnly", "With modernSky: the colours of the sky alone, without anything on them (0-1). The cheapest sky", "0");
-    s_skyBoxes = Add("skyBoxes", "With modernSky: the skies that are models (0-1)", "1");
-    s_skyClouds = Add("skyClouds", "With modernSky: the clouds (0-1). How fine they are is SkyCloudLOD", "1");
-    s_planets = Add("planets", "With modernSky: the sun and the moons (0-1)", "1");
-    s_stars = Add("stars", "With modernSky: the stars (0-1)", "1");
-    s_sunGlow = Add("sunGlow", "With modernSky: the colour of the sun in the sky around it (0-1)", "1");
-    s_dither = CVar::Register("dither", "A fine noise that hides the steps between the colours (0-1): in the sky with modernSky, and in the whole picture with RenderFormat 1", CVAR_FLAGS::CVAR_ARCHIVE, "1", DitherCallback, CATEGORY_GRAPHICS, false, nullptr, false);
+    s_modernSky = Add("modernSky", "On the maps the programs of the newer client draw, draws the sky too with the programs of the player's files (0-1), 0 for the sky of the game", "1", CVarLimits::Switch());
+    s_sky = Add("sky", "With modernSky: a sky (0-1), 0 for the colour of the horizon alone", "1", CVarLimits::Switch());
+    s_domeOnly = Add("domeOnly", "With modernSky: the colours of the sky alone, without anything on them (0-1). The cheapest sky", "0", CVarLimits::Switch());
+    s_skyBoxes = Add("skyBoxes", "With modernSky: the skies that are models (0-1)", "1", CVarLimits::Switch());
+    s_skyClouds = Add("skyClouds", "With modernSky: the clouds (0-1). How fine they are is SkyCloudLOD", "1", CVarLimits::Switch());
+    s_planets = Add("planets", "With modernSky: the sun and the moons (0-1)", "1", CVarLimits::Switch());
+    s_stars = Add("stars", "With modernSky: the stars (0-1)", "1", CVarLimits::Switch());
+    s_sunGlow = Add("sunGlow", "With modernSky: the colour of the sun in the sky around it (0-1)", "1", CVarLimits::Switch());
+    s_dither = CVar::Register("dither", "A fine noise that hides the steps between the colours (0-1): in the sky with modernSky, and in the whole picture with RenderFormat 1", CVAR_FLAGS::CVAR_ARCHIVE, "1", DitherCallback, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Switch());
 }
 
 std::optional<CImVector> SkyDraw::PlainColour() {

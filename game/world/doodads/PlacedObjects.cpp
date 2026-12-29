@@ -143,7 +143,7 @@ bool IsModel(uint32_t file) {
 } // namespace
 
 void PlacedObjects::Register() {
-    s_setting = CVar::Register("modernPlacedObjects", "Shows the objects that the tables of the newer client place on its maps, beside those of their tiles (0-1), from the next map loaded on", CVAR_FLAGS::CVAR_ARCHIVE, "1", nullptr, CATEGORY_GRAPHICS, false, nullptr, false);
+    s_setting = CVar::Register("modernPlacedObjects", "Shows the objects that the tables of the newer client place on its maps, beside those of their tiles (0-1), from the next map loaded on", CVAR_FLAGS::CVAR_ARCHIVE, "1", nullptr, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Switch());
 }
 
 void PlacedObjects::LoadMap(int32_t mapId) {

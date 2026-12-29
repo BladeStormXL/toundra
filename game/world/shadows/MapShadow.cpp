@@ -93,6 +93,9 @@ void CWorldScene::BuildViewMatrices(const C3Vector& position) {
     CShadowQuery::s_cutoffHeight = position.z + 2.0f;
 }
 
+/// In texels: under this the maps fitted to the view show no shape any more.
+static constexpr uint32_t LEAST_FITTED_SIZE = 256;
+
 void CShadowQuery::Initialize() {
     CShadowCache::SetMatrixCallback(CShadowQuery::MatrixCallback);
     CShadowCache::SetFrustumCallback(CShadowQuery::FrustumCallback);
@@ -100,15 +103,15 @@ void CShadowQuery::Initialize() {
     CShadowCache::SetRenderCallback(CShadowQuery::RenderCallback);
     CShadowCache::SetUpdateCallback(CShadowMaps::Update);
 
-    g_shadowCull = CVar::Register("shadowCull", "enable shadow frustum culling", CVAR_FLAGS::CVAR_NONE, "1", nullptr, CATEGORY_DEFAULT, false, nullptr, false);
-    g_shadowScissor = CVar::Register("shadowScissor", "enable scissoring when rendering shadowmaps", CVAR_FLAGS::CVAR_NONE, "1", nullptr, CATEGORY_DEFAULT, false, nullptr, false);
-    g_shadowInstancing = CVar::Register("shadowInstancing", "enable instancing when rendering shadowmaps", CVAR_FLAGS::CVAR_NONE, "1", nullptr, CATEGORY_DEFAULT, false, nullptr, false);
-    g_shadowStaticMaps = CVar::Register("shadowStaticMaps", "keep the shadows of what does not move from frame to frame: 0 none, 1 or 2 the two far maps, 3 the last map, 4 all", CVAR_FLAGS::CVAR_NONE, "1", nullptr, CATEGORY_DEFAULT, false, nullptr, false);
+    g_shadowCull = CVar::Register("shadowCull", "enable shadow frustum culling", CVAR_FLAGS::CVAR_NONE, "1", nullptr, CATEGORY_DEFAULT, false, nullptr, false, CVarLimits::Switch());
+    g_shadowScissor = CVar::Register("shadowScissor", "enable scissoring when rendering shadowmaps", CVAR_FLAGS::CVAR_NONE, "1", nullptr, CATEGORY_DEFAULT, false, nullptr, false, CVarLimits::Switch());
+    g_shadowInstancing = CVar::Register("shadowInstancing", "enable instancing when rendering shadowmaps", CVAR_FLAGS::CVAR_NONE, "1", nullptr, CATEGORY_DEFAULT, false, nullptr, false, CVarLimits::Switch());
+    g_shadowStaticMaps = CVar::Register("shadowStaticMaps", "keep the shadows of what does not move from frame to frame: 0 none, 1 or 2 the two far maps, 3 the last map, 4 all", CVAR_FLAGS::CVAR_NONE, "1", nullptr, CATEGORY_DEFAULT, false, nullptr, false, CVarLimits::Whole(0, 4));
 
-    g_shadowFitView = CVar::Register("shadowFitView", "fit the shadow maps of the sun to what the camera sees, 0 for squares around the player", CVAR_FLAGS::CVAR_ARCHIVE, "1", nullptr, CATEGORY_GRAPHICS, false, nullptr, false);
-    g_shadowMaps = CVar::Register("shadowMaps", "the most shadow maps of the sun fitted to the view (1-4)", CVAR_FLAGS::CVAR_ARCHIVE, "4", nullptr, CATEGORY_GRAPHICS, false, nullptr, false);
-    g_shadowTextureSize = CVar::Register("shadowTextureSize", "the most texels on a side of a shadow map of the sun fitted to the view (256-4096)", CVAR_FLAGS::CVAR_ARCHIVE, "2048", nullptr, CATEGORY_GRAPHICS, false, nullptr, false);
-    g_shadowSoft = CVar::Register("shadowSoft", "how wide the soft edges of the shadows of the sun are (0-2), 0 for hard ones", CVAR_FLAGS::CVAR_ARCHIVE, "1", nullptr, CATEGORY_GRAPHICS, false, nullptr, false);
+    g_shadowFitView = CVar::Register("shadowFitView", "fit the shadow maps of the sun to what the camera sees, 0 for squares around the player", CVAR_FLAGS::CVAR_ARCHIVE, "1", nullptr, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Switch());
+    g_shadowNumCascades = CVar::Register("shadowNumCascades", "the most shadow maps of the sun fitted to the view (1-4)", CVAR_FLAGS::CVAR_ARCHIVE, "4", nullptr, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Whole(1, CShadowCache::NUM_MAPS));
+    g_shadowTextureSize = CVar::Register("shadowTextureSize", "the most texels on a side of a shadow map of the sun fitted to the view (256-4096)", CVAR_FLAGS::CVAR_ARCHIVE, "2048", nullptr, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Whole(LEAST_FITTED_SIZE, 4096));
+    g_shadowSoft = CVar::Register("shadowSoft", "how wide the soft edges of the shadows of the sun are (0-2), 0 for hard ones", CVAR_FLAGS::CVAR_ARCHIVE, "1", nullptr, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Whole(0, 2));
 
     CShadowCache::Initialize();
 }
@@ -140,14 +143,14 @@ static ShadowFit FindFit() {
     fit.blend = true;
     fit.reach = REACH;
 
-    fit.maps = std::min(fit.maps, static_cast<uint32_t>(std::clamp(g_shadowMaps->m_intValue, 1, static_cast<int32_t>(CShadowCache::NUM_MAPS))));
+    fit.maps = std::min(fit.maps, static_cast<uint32_t>(g_shadowNumCascades->m_intValue));
 
     // The static maps and their tiles are laid for sizes that halve.
-    while (fit.size > 256 && static_cast<int32_t>(fit.size) > g_shadowTextureSize->m_intValue) {
+    while (fit.size > LEAST_FITTED_SIZE && static_cast<int32_t>(fit.size) > g_shadowTextureSize->m_intValue) {
         fit.size /= 2;
     }
 
-    fit.softEdge = fit.soft ? SOFT_EDGES[std::clamp(g_shadowSoft->m_intValue, 0, 2)] : 0.0f;
+    fit.softEdge = fit.soft ? SOFT_EDGES[g_shadowSoft->m_intValue] : 0.0f;
     fit.soft = fit.softEdge > 0.0f;
     fit.blend = !s_blend || s_blend->m_intValue != 0;
     return fit;

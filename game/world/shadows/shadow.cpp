@@ -25,7 +25,6 @@
 #include "engine/math/C44Matrix.h"
 #include "engine/math/C33Matrix.h"
 #include "engine/graphics/shader-effects/Types.h"
-#include <cstdio>
 
 static const int32_t FADETEX_WIDTH = 64;
 static const int32_t FADETEX_HEIGHT = 8;
@@ -206,7 +205,7 @@ void ShadowInit() {
     s_shadowBlobTexture = TextureCreate("Textures\\ShadowBlob.blp", CGxTexFlags(), &status, 1);
     s_shadowAddTexture = TextureCreate(FADETEX_WIDTH, FADETEX_HEIGHT, GxTex_Argb8888, GxTex_Argb8888, CGxTexFlags(), nullptr, ShadowAddCallback, "ShadowAdd", 0);
     s_shadowModTexture = TextureCreate(FADETEX_WIDTH, FADETEX_HEIGHT, GxTex_Argb8888, GxTex_Argb8888, CGxTexFlags(), nullptr, ShadowModCallback, "ShadowMod", 0);
-    s_cvShadowLOD = CVar::Register("shadowLOD", "Unit shadow LOD", CVAR_FLAGS::CVAR_ARCHIVE, "1", ShadowLODCallback, CATEGORY_GRAPHICS, false, nullptr, false);
+    s_cvShadowLOD = CVar::Register("shadowLOD", "Unit shadow LOD", CVAR_FLAGS::CVAR_ARCHIVE, "1", ShadowLODCallback, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Switch());
     s_cvExtShadowQuality = CVar::Lookup("extShadowQuality");
     STORM_ASSERT(s_cvExtShadowQuality);
 }
@@ -682,20 +681,11 @@ CVar* s_cvExtShadowQuality;
 CVar* s_cvShadowLOD;
 
 bool ShadowLODCallback(CVar* var, const char* oldValue, const char* value, void* arg) {
-    uint32_t lod;
-    sscanf(value, "%d", &lod);
+    ShadowSetLOD(SStrToInt(value));
 
-    if (lod <= 1) {
-        ShadowSetLOD(lod);
+    char buffer[256];
+    SStrPrintf(buffer, sizeof(buffer), "Shadow LOD set to %d", s_shadowLOD);
+    ConsoleWrite(buffer, DEFAULT_COLOR);
 
-        char buffer[256];
-        sprintf(buffer, "Shadow LOD set to %d", s_shadowLOD);
-        ConsoleWrite(buffer, DEFAULT_COLOR);
-
-        return true;
-    }
-
-    ConsoleWrite("Shadow LOD must be in the range (0, 1)", DEFAULT_COLOR);
-
-    return false;
+    return true;
 }

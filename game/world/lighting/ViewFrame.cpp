@@ -36,11 +36,6 @@ ModernPrograms::Matrix Values(const C44Matrix& matrix) {
     return values;
 }
 
-/// One light is the sun.
-bool HasLamps() {
-    return CWorldParam::cvar_maxLights->m_intValue > 1;
-}
-
 } // namespace
 
 ViewFrame& ViewFrame::OfView(const C44Matrix& toView) {
@@ -133,10 +128,14 @@ void ViewFrame::FindLampsOfMap() {
 
 void ViewFrame::FindLamps() {
     const C3Vector& eye = CWorldScene::s_activeWorldView;
-    this->FindLampsOfMap();
     this->m_lamps.clear();
-    // Only so many are taken: those behind the camera must not have the places.
-    std::ranges::copy_if(this->m_lampsOfMap, std::back_inserter(this->m_lamps), [this](const ModernPrograms::Lamp& lamp) { return ReachesView(this->m_frame.frame, lamp); });
+
+    if (ScreenPassDraw::ShowsLamps()) {
+        this->FindLampsOfMap();
+        // Only so many are taken: those behind the camera must not have the places.
+        std::ranges::copy_if(this->m_lampsOfMap, std::back_inserter(this->m_lamps), [this](const ModernPrograms::Lamp& lamp) { return ReachesView(this->m_frame.frame, lamp); });
+    }
+
     std::ranges::sort(this->m_lamps, {}, [](const ModernPrograms::Lamp& lamp) {
         const ModernPrograms::Vector3& place = lamp.place;
         return std::tuple(place.x * place.x + place.y * place.y + place.z * place.z, place.x, place.y, place.z, lamp.end, lamp.colour.x, lamp.colour.y, lamp.colour.z);
@@ -169,6 +168,10 @@ void ViewFrame::FindLamps() {
             this->m_lamps.insert(this->m_lamps.begin(), lamp);
         }
     }
+}
+
+bool ViewFrame::HasLamps() {
+    return ScreenPassDraw::ShowsLamps() || PlayerLamp::IsLit();
 }
 
 std::span<const ModernPrograms::Lamp> ViewFrame::Lamps() {
@@ -204,8 +207,8 @@ void ViewFrame::FitToGameShadows(ModernPrograms::Light& light) {
 void ViewFrame::FindQuality(bool hasSunMaps, ModernPrograms::BuildingQuality& quality, ModernPrograms::SceneWays& ways) {
     quality.shadows = hasSunMaps;
     quality.localLights = HasLamps();
-    quality.reflections = CWorldParam::cvar_modernBuildingReflections->m_intValue != 0;
-    quality.layers = CWorldParam::cvar_modernBuildingLayers->m_intValue != 0;
+    quality.reflections = CWorldParam::cvar_modernReflections->m_intValue != 0;
+    quality.layers = CWorldParam::cvar_modernMaterialLayers->m_intValue != 0;
     // Nothing here makes a picture for them.
     quality.occlusion = false;
     quality.fogGrid = false;

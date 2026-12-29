@@ -20,8 +20,8 @@ class View;
  * without any of these programs such a map goes back to the older drawing. On an older map that is not drawn so, and at 0, nothing is told to
  * the device and nothing is kept. All of it is for the main thread.
  *
- * Other settings may change at any time. extShadowQuality at 0 leaves the ground without shadows of its own. MaxLights counts the sun and
- * the lamps of a chunk: at 1 there is no lamp. With neither, their pictures for the programs of the newer client are not drawn, and their
+ * Other settings may change at any time. extShadowQuality at 0 leaves the ground without shadows of its own. localLights at 0 leaves it
+ * without the lamps of the map. With neither, their pictures for the programs of the newer client are not drawn, and their
  * memory is given back after some seconds; modernGroundLightScale says how fine these are.
  */
 namespace GroundDraw {

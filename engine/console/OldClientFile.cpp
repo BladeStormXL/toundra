@@ -25,7 +25,6 @@ constexpr const char* SHARED[] = {
     "baseMip",
     "shadowLevel",
     "componentTextureLevel",
-    "MaxLights",
     "specular",
     "textureFilteringMode",
 };

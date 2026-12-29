@@ -1,6 +1,5 @@
 #include "game/world/visibility/ScreenFogDraw.h"
 
-#include <algorithm>
 #include <cmath>
 #include <vector>
 #include "engine/console/ConsoleVar.h"
@@ -9,7 +8,6 @@
 #include "engine/graphics/device/Gx.h"
 #include "engine/graphics/device/ScreenFogRenderer.h"
 #include "engine/math/C44Matrix.h"
-#include "game/world/WorldParam.h"
 #include "game/world/lighting/MapFogs.h"
 #include "game/world/lighting/ViewFrame.h"
 
@@ -45,20 +43,20 @@ LastView s_last;
 constexpr float JUMP = 50.0f;
 constexpr float COSINE_OF_JUMP = 0.7071f;
 
-CVar* Add(const char* name, const char* help, const char* value) {
-    return CVar::Register(name, help, CVAR_FLAGS::CVAR_ARCHIVE, value, nullptr, CATEGORY_GRAPHICS, false, nullptr, false);
+CVar* Add(const char* name, const char* help, const char* value, const CVarLimits& limits) {
+    return CVar::Register(name, help, CVAR_FLAGS::CVAR_ARCHIVE, value, nullptr, CATEGORY_GRAPHICS, false, nullptr, false, limits);
 }
 
-uint32_t Number(const CVar* setting, int32_t most) {
-    return static_cast<uint32_t>(std::clamp(setting->m_intValue, 0, most));
+uint32_t Number(const CVar* setting) {
+    return static_cast<uint32_t>(setting->m_intValue);
 }
 
 Modern::FogSettings ReadSettings() {
     Modern::FogSettings settings;
     settings.volumeFog = s_volumeFog->m_intValue != 0;
-    settings.volumeFogLevel = Number(s_volumeFogLevel, 4);
-    settings.graphicsComputeEffects = Number(s_computeEffects, 4);
-    settings.blend = static_cast<Modern::FogBlend>(Number(s_blend, 3));
+    settings.volumeFogLevel = Number(s_volumeFogLevel);
+    settings.graphicsComputeEffects = Number(s_computeEffects);
+    settings.blend = static_cast<Modern::FogBlend>(Number(s_blend));
     settings.bodyShadows = s_shadows->m_intValue != 0;
     settings.lamps = s_lamps->m_intValue != 0;
     return settings;
@@ -116,13 +114,13 @@ ScreenFogRenderer* Renderer() {
 
 void ScreenFogDraw::Register() {
     // One of the choices of GraphicsQuality, which are made before.
-    s_volumeFog = Add("volumeFog", "The lit bodies of fog of the maps that the programs of the newer client draw (0-1). They need ssao, shadowMode or localLights: with all three at 0 there is no depth to lay them over", "1");
-    s_volumeFogLevel = Add("volumeFogLevel", "The bodies of fog of a higher level are left out (0-4)", "4");
+    s_volumeFog = Add("volumeFog", "The lit bodies of fog of the maps that the programs of the newer client draw (0-1). They need ssao, shadowMode, localLights or playerLamp: with all of them at 0 there is no depth to lay them over", "1", CVarLimits::Switch());
+    s_volumeFogLevel = Add("volumeFogLevel", "The bodies of fog of a higher level are left out (0-4)", "4", CVarLimits::Whole(0, 4));
     s_computeEffects = CVar::Lookup("graphicsComputeEffects");
-    s_blend = Add("volumeFogBlend", "How the lit fog is mixed with that of the frame before: 0 not at all, 1 as it is, 2 held to what is around it across the screen, 3 in depth as well", "1");
-    s_shadows = Add("volumeFogShadows", "The lit fog has the shadow of the sun (0-1)", "1");
-    s_lamps = Add("volumeFogLamps", "The lamps light the fog around them (0-1)", "1");
-    s_boxes = Add("volumeFogBoxes", "The bodies of fog in the shape of a box are drawn too, not the balls alone (0-1)", "1");
+    s_blend = Add("volumeFogBlend", "How the lit fog is mixed with that of the frame before: 0 not at all, 1 as it is, 2 held to what is around it across the screen, 3 in depth as well", "1", CVarLimits::Whole(0, 3));
+    s_shadows = Add("volumeFogShadows", "The lit fog has the shadow of the sun (0-1)", "1", CVarLimits::Switch());
+    s_lamps = Add("volumeFogLamps", "The lamps light the fog around them (0-1)", "1", CVarLimits::Switch());
+    s_boxes = Add("volumeFogBoxes", "The bodies of fog in the shape of a box are drawn too, not the balls alone (0-1)", "1", CVarLimits::Switch());
 }
 
 void ScreenFogDraw::Open() {
@@ -164,7 +162,7 @@ void ScreenFogDraw::Open() {
     view.frame = frame.Frame();
     view.bodies = s_bodies;
     view.sunMaps = frame.Sun().count;
-    view.lamps = view.settings.lamps && CWorldParam::cvar_maxLights->m_intValue > 1;
+    view.lamps = view.settings.lamps && ViewFrame::HasLamps();
     // There is no picture of noise: no fog moves by itself.
     view.moment.frameNumber = static_cast<uint32_t>(g_theGxDevicePtr->m_frameCount);
     view.startAgain = s_last.frame < 0 || s_last.frame != g_theGxDevicePtr->m_frameCount - 1 || s_last.map != MapFogs::Generation() || HasJumped(s_last, eye, view.frame.frame.groundToView);

@@ -10,7 +10,7 @@ CVar* g_shadowStaticMaps;
 
 CVar* g_shadowFitView;
 
-CVar* g_shadowMaps;
+CVar* g_shadowNumCascades;
 
 CVar* g_shadowTextureSize;
 

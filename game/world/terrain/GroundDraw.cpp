@@ -48,6 +48,8 @@ namespace {
 /// The most point lights a view gives its ground: each vertex looks through them all for the nearest to its chunk. They are those of the
 /// nearest chunks, so past this many a chunk far away has fewer of its own, or none.
 constexpr size_t MOST_LIGHTS = 32;
+/// And for one chunk.
+constexpr uint32_t LAMPS_OF_CHUNK = 3;
 /// Of the pictures of the shadows and the lamps, to the screen.
 constexpr float LEAST_LIGHTING_SCALE = 0.25f;
 /// In yards. Nothing that moves goes that far from one frame to the next: the camera was put elsewhere.
@@ -322,9 +324,8 @@ bool MakeView(GroundView& view) {
     FillView(*world, toView, C3Vector(0.0f, 0.0f, 0.0f), view, lightRecord);
     // Without room for them the ground has no shadows, for one frame.
     lightRecord.shadow = ScreenPassDraw::ShowsSunShadows() ? AddShadowRecords(*world, toView).outside : 0;
-    // One is the sun.
-    view.lampsOfChunk = static_cast<uint32_t>(std::clamp(CWorldParam::cvar_maxLights->m_intValue - 1, 0, GXVK_GROUND_MOST_LAMPS));
-    view.lightingScale = std::clamp(CWorldParam::cvar_modernGroundLightScale->m_floatValue, LEAST_LIGHTING_SCALE, 1.0f);
+    view.lampsOfChunk = ScreenPassDraw::ShowsLamps() ? LAMPS_OF_CHUNK : 0;
+    view.lightingScale = CWorldParam::cvar_modernGroundLightScale->m_floatValue;
     std::array<GxVk::LocalLightGpu, MOST_LIGHTS> locals = {};
     const size_t lights = FindLights(locals, view.lampsOfChunk);
 

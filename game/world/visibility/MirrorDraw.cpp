@@ -179,7 +179,7 @@ std::optional<MirroredView> ViewOf(float height) {
 bool MakePicture() {
     CRect window = { 0.0f, 0.0f, 0.0f, 0.0f };
     g_theGxDevicePtr->CapsWindowSize(window);
-    const int32_t downscale = std::clamp(s_downscale->m_intValue, 0, MOST_DOWNSCALE);
+    const int32_t downscale = s_downscale->m_intValue;
     const uint32_t width = std::max(static_cast<uint32_t>(window.maxX - window.minX) >> downscale, 1u);
     const uint32_t height = std::max(static_cast<uint32_t>(window.maxY - window.minY) >> downscale, 1u);
 
@@ -572,9 +572,9 @@ bool MirrorReading::IsOf(float lowest, float highest) const {
 }
 
 void MirrorDraw::Register() {
-    const auto add = [](const char* name, const char* help, const char* value) { return CVar::Register(name, help, CVAR_FLAGS::CVAR_ARCHIVE, value, nullptr, CATEGORY_GRAPHICS, false, nullptr, false); };
-    s_mirror = add("modernWaterMirror", "With modernWater and waterDetail and reflectionMode at 3: draws the scene a second time for the water that reflects (0-1)", "1");
-    s_downscale = add("reflectionDownscale", "With modernWaterMirror: how many times the size of the picture the water mirrors is halved (0-4)", "0");
+    const auto add = [](const char* name, const char* help, const char* value, const CVarLimits& limits) { return CVar::Register(name, help, CVAR_FLAGS::CVAR_ARCHIVE, value, nullptr, CATEGORY_GRAPHICS, false, nullptr, false, limits); };
+    s_mirror = add("modernWaterMirror", "With modernWater and waterDetail and reflectionMode at 3: draws the scene a second time for the water that reflects (0-1)", "1", CVarLimits::Switch());
+    s_downscale = add("reflectionDownscale", "With modernWaterMirror: how many times the size of the picture the water mirrors is halved (0-4)", "0", CVarLimits::Whole(0, MOST_DOWNSCALE));
 }
 
 void MirrorDraw::Find() {

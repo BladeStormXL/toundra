@@ -19,7 +19,7 @@ class CMapChunk;
  *
  * They are choices of the player, read each frame: modernGrass (0 for the grass of the game), groundEffectDensity and groundEffectDist as the
  * grass of the game has them, groundEffectFade, modernGrassFarDensity, modernGrassShadows, modernGrassLamps, modernGrassLampSize and
- * modernGrassWind. Nothing waits: a view that is not ready has the grass of the game. On the main thread.
+ * grassWind. Nothing waits: a view that is not ready has the grass of the game. On the main thread.
  */
 namespace GrassDraw {
 

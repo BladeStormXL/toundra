@@ -78,8 +78,8 @@ struct Look {
 /// It only grows, until Close: a sheet keeps the place of its own.
 std::deque<Look> s_looks;
 
-CVar* Add(const char* name, const char* help, const char* value) {
-    return CVar::Register(name, help, CVAR_FLAGS::CVAR_ARCHIVE, value, nullptr, CATEGORY_GRAPHICS, false, nullptr, false);
+CVar* Add(const char* name, const char* help, const char* value, const CVarLimits& limits) {
+    return CVar::Register(name, help, CVAR_FLAGS::CVAR_ARCHIVE, value, nullptr, CATEGORY_GRAPHICS, false, nullptr, false, limits);
 }
 
 WaterRenderer* Renderer() {
@@ -87,7 +87,7 @@ WaterRenderer* Renderer() {
 }
 
 Modern::WaterSettings ReadSettings() {
-    const auto level = [](const CVar* var) { return static_cast<uint32_t>(std::max(var->m_intValue, 0)); };
+    const auto level = [](const CVar* var) { return static_cast<uint32_t>(var->m_intValue); };
     Modern::WaterSettings settings;
     settings.waterDetail = level(s_waterDetail);
     settings.reflectionMode = level(s_reflectionMode);
@@ -479,13 +479,13 @@ bool MakeReady(Liquid::CRenderer& renderer, bool hasLitFog);
 } // namespace
 
 void WaterDraw::Register() {
-    s_modernWater = Add("modernWater", "On the maps the programs of the newer client draw, draws the water too with the programs of the player's files (0-1), 0 for the water of the game", "1");
-    s_waterDetail = Add("waterDetail", "With modernWater: 0 for the water of the game, 1 mirrors the colour of the sky alone, 2 and 3 what is on the screen too (0-3)", "3");
-    s_reflectionMode = Add("reflectionMode", "With modernWater: lowers what the water mirrors, on the scale of waterDetail (0-3). 0 mirrors nothing", "3");
-    s_rippleDetail = Add("rippleDetail", "With modernWater: the ripples on the water (0-2). Those of the game are drawn at every level", "2");
-    s_refraction = Add("refraction", "What lies under the water, with modernWater, and behind the particles that bend it is seen bent through them (0-2). 0 for a water nothing is seen through and particles that bend nothing, 1 from a smaller picture", "2");
-    s_modernWaterBelow = Add("modernWaterBelow", "With modernWater: the same programs for a surface seen from under it too (0-1). They only bend what is over it, and the game draws no sky there while the camera is in a liquid", "0");
-    s_modernWaves = Add("modernWaves", "With modernWater: the waves have the sizes and the speeds each liquid's row gives them (0-1). 0: every water has small ones at one speed", "1");
+    s_modernWater = Add("modernWater", "On the maps the programs of the newer client draw, draws the water too with the programs of the player's files (0-1), 0 for the water of the game", "1", CVarLimits::Switch());
+    s_waterDetail = Add("waterDetail", "With modernWater: 0 for the water of the game, 1 mirrors the colour of the sky alone, 2 and 3 what is on the screen too (0-3)", "3", CVarLimits::Whole(0, 3));
+    s_reflectionMode = Add("reflectionMode", "With modernWater: lowers what the water mirrors, on the scale of waterDetail (0-3). 0 mirrors nothing", "3", CVarLimits::Whole(0, 3));
+    s_rippleDetail = Add("rippleDetail", "With modernWater: the ripples on the water (0-2). Those of the game are drawn at every level", "2", CVarLimits::Whole(0, 2));
+    s_refraction = Add("refraction", "What lies under the water, with modernWater, and behind the particles that bend it is seen bent through them (0-2). 0 for a water nothing is seen through and particles that bend nothing, 1 from a smaller picture", "2", CVarLimits::Whole(0, 2));
+    s_modernWaterBelow = Add("modernWaterBelow", "With modernWater: the same programs for a surface seen from under it too (0-1). They only bend what is over it, and the game draws no sky there while the camera is in a liquid", "0", CVarLimits::Switch());
+    s_modernWaves = Add("modernWaves", "With modernWater: the waves have the sizes and the speeds each liquid's row gives them (0-1). 0: every water has small ones at one speed", "1", CVarLimits::Switch());
 }
 
 bool WaterDraw::IsWater(uint32_t type) {

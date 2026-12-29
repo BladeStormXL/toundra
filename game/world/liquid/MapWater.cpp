@@ -691,7 +691,7 @@ void CMap::QueryLiquidSounds(C3Vector* pos, float radius, TSGrowableArray<World:
 }
 
 void CMap::CreateWaterRipple(const C3Vector& pos, float facing, float size, float duration, float width, float growth, int32_t type, int32_t player) {
-    if (CWorld::s_waterRipples && !World::s_waterLOD) {
+    if (CWorld::s_waterRipples) {
         float alpha = 1.0f;
 
         if (width < 0.16666667f) {

@@ -10,21 +10,21 @@ namespace DetailLevels {
 namespace {
 
 constexpr Setting SETTINGS[] = {
-    { "doodadLodScale", "How far the furniture of the newer maps keeps its detail, in hundredths of entityLodDist", &Values::doodadLodScale },
-    { "entityLodDist", "The yards from one level of detail of a newer model to the next", &Values::entityLodDist },
-    { "entityLodOffset", "The yards within which a newer model is always whole", &Values::entityLodOffset, 10.0f },
-    { "entityShadowFadeScale", "How far the shadows of creatures go. Nothing reads it yet", &Values::entityShadowFadeScale },
-    { "lodObjectCullSize", "The size on the screen under which an object of a newer map is not drawn", &Values::lodObjectCullSize },
-    { "lodObjectCullDist", "The yards within which no object is left out for its size", &Values::lodObjectCullDist, 30.0f },
-    { "lodObjectMinSize", "The size an object counts for at least when it is left out for its size", &Values::lodObjectMinSize },
-    { "lodObjectFadeScale", "How slowly an object goes away that is left out for its size", &Values::lodObjectFadeScale },
-    { "lodObjectSizeScale", "Scales the size of all objects when they are left out for their size", &Values::lodObjectSizeScale, 1.0f },
-    { "wmoLodDist", "The yards within which a newer building is whole", &Values::wmoLodDist },
-    { "wmoLodDistScale", "Scales wmoLodDist", &Values::wmoLodDistScale, 1.0f },
-    { "terrainLodDist", "The yards within which the ground of a newer map is whole", &Values::terrainLodDist },
-    { "TerrainLodDiv", "How far the coarse ground of a newer map keeps its detail", &Values::terrainLodDiv },
-    { "horizonStart", "The yards the horizon begins at. Nothing reads it yet", &Values::horizonStart },
-    { "horizonClip", "How far the horizon goes. Nothing reads it yet", &Values::horizonClip },
+    { "doodadLodScale", "How far the furniture of the newer maps keeps its detail, in hundredths of entityLodDist", &Values::doodadLodScale, 50, 200 },
+    { "entityLodDist", "The yards from one level of detail of a newer model to the next", &Values::entityLodDist, 5, 50 },
+    { "entityLodOffset", "The yards within which a newer model is always whole", &Values::entityLodOffset, 0, 100, 10.0f },
+    { "entityShadowFadeScale", "How far the shadows of creatures go. Nothing reads it yet", &Values::entityShadowFadeScale, 10, 50 },
+    { "lodObjectCullSize", "The size on the screen under which an object of a newer map is not drawn", &Values::lodObjectCullSize, 5, 35 },
+    { "lodObjectCullDist", "The yards within which no object is left out for its size", &Values::lodObjectCullDist, 0, 300, 30.0f },
+    { "lodObjectMinSize", "The size an object counts for at least when it is left out for its size", &Values::lodObjectMinSize, 0, 30 },
+    { "lodObjectFadeScale", "How slowly an object goes away that is left out for its size", &Values::lodObjectFadeScale, 50, 300 },
+    { "lodObjectSizeScale", "Scales the size of all objects when they are left out for their size", &Values::lodObjectSizeScale, 0.5f, 4, 1.0f },
+    { "wmoLodDist", "The yards within which a newer building is whole", &Values::wmoLodDist, 250, 1583 },
+    { "wmoLodDistScale", "Scales wmoLodDist", &Values::wmoLodDistScale, 0.5f, 4, 1.0f },
+    { "terrainLodDist", "The yards within which the ground of a newer map is whole", &Values::terrainLodDist, 200, 1583 },
+    { "TerrainLodDiv", "How far the coarse ground of a newer map keeps its detail", &Values::terrainLodDiv, 384, 1536 },
+    { "horizonStart", "The yards the horizon begins at. Nothing reads it yet", &Values::horizonStart, 400, 4000 },
+    { "horizonClip", "How far the horizon goes. Nothing reads it yet", &Values::horizonClip, 1500, 10000 },
 };
 
 /// The density of a model whose factor is 1, and how far a factor goes.

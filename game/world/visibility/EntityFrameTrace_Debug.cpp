@@ -282,7 +282,7 @@ int32_t ConsoleCommand_EntityFrameTrace(const char* command, const char* argumen
 
 void EntityFrameTraceRegisterConsoleCommands() {
     ConsoleCommandRegister("entityFrameTrace", ConsoleCommand_EntityFrameTrace, CATEGORY_DEBUG, "start | stop | dump: checks the deferred entity callbacks against the original order, into Logs\\EntityFrameTrace.log");
-    s_cvDeferred = CVar::Register("entityLogicDeferred", "1: the entity callbacks run after the cull. 0: in the middle of it, as in the original", CVAR_FLAGS::CVAR_NONE, "1", nullptr, CATEGORY_DEBUG, false, nullptr, false);
+    s_cvDeferred = CVar::Register("entityLogicDeferred", "1: the entity callbacks run after the cull. 0: in the middle of it, as in the original", CVAR_FLAGS::CVAR_NONE, "1", nullptr, CATEGORY_DEBUG, false, nullptr, false, CVarLimits::Switch());
     // Register archives every variable; a route left at 0 must not come back in the next session.
     s_cvDeferred->m_flags &= ~CVAR_FLAGS::CVAR_ARCHIVE;
 }

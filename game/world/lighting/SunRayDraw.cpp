@@ -130,7 +130,7 @@ ModernPrograms::SunRayLight LightOfPlace() {
 } // namespace
 
 void SunRayDraw::Register() {
-    s_sunShafts = CVar::Register("sunShafts", "Where the programs of the newer client draw the map, the rays of the sun between what hides it (0-2). 0 for the glare alone, 1 for rays with hard edges", CVAR_FLAGS::CVAR_ARCHIVE, "2", nullptr, CATEGORY_GRAPHICS, false, nullptr, false);
+    s_sunShafts = CVar::Register("sunShafts", "Where the programs of the newer client draw the map, the rays of the sun between what hides it (0-2). 0 for the glare alone, 1 for rays with hard edges", CVAR_FLAGS::CVAR_ARCHIVE, "2", nullptr, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Whole(0, 2));
 }
 
 std::optional<SunRayDraw::Rays> SunRayDraw::Choose() {
