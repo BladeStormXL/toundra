@@ -70,7 +70,7 @@ from are read only; the interface may change them at the login screen.
 | Setting | Meaning |
 |---|---|
 | `storageFolder` | The folder that holds `v2`, a full path or one from the folder of the client |
-| `storageAddress` | The web server, as `files.example.org` (https) or `http://127.0.0.1:8080`. What it gives is kept in `Data/Storage` |
+| `storageAddress` | The web server, as `files.example.org` (https) or `http://127.0.0.1:8080`. What it gives is kept in `Data` |
 | `storageProduct` | The product of the storage; empty when a folder has only one, or for `wow_335` of a server |
 | `storageLooseFolders` | Folders with files that go before those of the storage, separated by `;`, the first one first. Each holds the tree of the game (`Interface\...`, `World\...`) |
 | `storageDownload` | What is downloaded of the files the game does not need to start. 0 (default): those it reads. 1: all of them, while it is played. 2: all of them before it starts. With 1 and 2 they come only when the disk has room for all of them |

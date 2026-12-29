@@ -8,7 +8,7 @@ class StartWindow;
  * Where the client takes its files from in place of the MPQ archives (StorageFiles), and its settings.
  *
  * `storageFolder` names a storage on this computer. Without it `storageAddress`, of realmlist.wtf, names a web server that has one: its files are
- * kept in Data\Storage, and what a start needs comes before the login screen. Without either the archives are read.
+ * kept in Data, and what a start needs comes before the login screen. Without either the archives are read.
  *
  * All of it is for the main thread.
  */

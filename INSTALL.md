@@ -76,7 +76,7 @@ At the first start the game says how much there is to download and how much room
 - **Download everything first**: nothing is left to wait for in the game.
 
 The windows of the game come from that server too, and your computer runs them: go on only with a server you trust. You can stop the download
-at any time, it goes on at the next start. The files are kept in `Data\Storage`. The next starts ask nothing and download only what changed;
+at any time, it goes on at the next start. The files are kept in `Data`. The next starts ask nothing and download only what changed;
 when the server does not answer, the game says so and starts with the files that are there.
 
 ## 4. Extensions (optional)

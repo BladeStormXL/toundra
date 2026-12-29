@@ -57,6 +57,12 @@ std::filesystem::path PieceStore::PathOfFile(uint32_t number, const char* extens
     return this->m_options.folder / (name + extension);
 }
 
+bool PieceStore::IsOwnFile(const std::filesystem::path& path) {
+    uint32_t number = 0;
+    std::filesystem::path data = path;
+    return (path.extension() == L".data" || path.extension() == L".index") && ParseName(data.replace_extension(L".data"), number);
+}
+
 uint64_t PieceStore::GetRoom() const {
     uint64_t free = 0;
 

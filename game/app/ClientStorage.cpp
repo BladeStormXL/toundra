@@ -354,7 +354,7 @@ static bool GoesOnWaiting() {
 }
 
 static bool OpenServer(std::string& error) {
-    s_state.store = Casc::PathOf(SFile::m_basePath) / "Data" / "Storage";
+    s_state.store = Casc::PathOf(SFile::m_basePath) / "Data";
     Casc::ServerOptions options;
     options.address = TextOf(s_state.address);
     options.product = *TextOf(s_state.product) ? TextOf(s_state.product) : USUAL_PRODUCT;
@@ -478,7 +478,7 @@ static uint64_t StoreSize() {
     for (std::filesystem::directory_iterator it(s_state.store, failed), end; !failed && it != end; it.increment(failed)) {
         std::error_code unknown;
 
-        if (it->is_regular_file(unknown)) {
+        if (Casc::PieceStore::IsOwnFile(it->path()) && it->is_regular_file(unknown)) {
             size += it->file_size(unknown);
         }
     }

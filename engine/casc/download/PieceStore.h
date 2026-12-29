@@ -74,6 +74,9 @@ class PieceStore {
     /// Reads the indexes. A folder that is not there yet is an empty store. False with the reason.
     bool Open(std::string& error);
 
+    /// Whether a file of its folder has a name of the store's: the folder may hold others, which it leaves alone.
+    static bool IsOwnFile(const std::filesystem::path& path);
+
     /// Null when nothing of the piece is here.
     const Piece* Find(const PieceId& id) const { return this->m_table.Find(id); }
     bool IsWhole(const PieceId& id) const {
