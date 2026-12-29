@@ -24,7 +24,7 @@ class CDetailDoodadData {
     uint32_t askedAgain;
     bool isAbsent;
 
-    /// How long a file that could not be opened is left alone, in milliseconds. It may still be on its way to this computer.
+    /// How long a file that could not be opened is left alone, in milliseconds. What keeps it from being opened may pass.
     static constexpr uint32_t ASKED_AGAIN_AFTER = 3000;
 
     int32_t Load();

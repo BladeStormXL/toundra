@@ -67,14 +67,31 @@ constexpr float SIZE_SPREAD = 0.33f;
 
 /** A model with its picture, which only a map of the newer rows asks for. */
 struct NewerPlant {
+    /// How often a file that is there, but cannot be opened, is asked for: for about a minute. Then the grass of its chunks comes without it.
+    static constexpr uint32_t MOST_TRIES = 60000 / CDetailDoodadData::ASKED_AGAIN_AFTER;
+
     CM2Model* model = nullptr;
     HTEXTURE texture = nullptr;
     uint32_t flags = 0;
     float sway = 1.0f;
     float push = 0.0f;
+    /// The file of the model, 0 for one that is not there, and when it is asked for again as long as there is no model.
+    uint32_t file = 0;
+    uint32_t tries = 0;
+    uint32_t askedAgain = 0;
+
+    void AskModel() {
+        this->model = World::s_m2Scene->CreateModel(FileKey(this->file), 0);
+        this->tries++;
+        this->askedAgain = FrameTime::s_curTimeMs + CDetailDoodadData::ASKED_AGAIN_AFTER;
+
+        if (!this->model && this->tries >= MOST_TRIES) {
+            this->file = 0;
+        }
+    }
 
     /// Whether nothing more is to come.
-    bool IsDone() const { return !this->model || this->texture || this->model->m_shared->GetLoadState() == ModelLoadState::Refused; }
+    bool IsDone() const { return this->model ? this->texture || this->model->m_shared->GetLoadState() == ModelLoadState::Refused : !this->file; }
 };
 
 /** A row of GroundEffectDoodad, of the newer or of the older table. */
@@ -312,7 +329,12 @@ const NewerPlant* FindNewerPlant(uint32_t row) {
     plant.flags = values->flags;
     plant.sway = values->animScale;
     plant.push = values->pushScale;
-    plant.model = values->model && CMap::ModelIsThere(values->model) ? World::s_m2Scene->CreateModel(FileKey(values->model), 0) : nullptr;
+    plant.file = values->model && CMap::ModelIsThere(values->model) ? values->model : 0;
+
+    if (plant.file) {
+        plant.AskModel();
+    }
+
     return &plant;
 }
 
@@ -327,6 +349,14 @@ bool LoadNewerPlant(uint32_t row) {
 
     NewerPlant& plant = found->second;
 
+    if (!plant.model && static_cast<int32_t>(FrameTime::s_curTimeMs - plant.askedAgain) >= 0) {
+        plant.AskModel();
+    }
+
+    if (!plant.model) {
+        return plant.IsDone();
+    }
+
     if (!plant.model->IsLoaded(0, 0) || !plant.model->EnsureInitialized()) {
         return plant.IsDone();
     }
@@ -338,6 +368,7 @@ bool LoadNewerPlant(uint32_t row) {
         // It has nothing to be drawn with.
         plant.model->Release();
         plant.model = nullptr;
+        plant.file = 0;
     }
 
     return true;
