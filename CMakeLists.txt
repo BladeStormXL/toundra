@@ -94,11 +94,12 @@ if (TOUNDRA_ASSERTIONS)
     add_compile_definitions(TOUNDRA_ASSERTIONS=1)
 endif ()
 
-# Off by default: RenderBench (tools/render-bench), which draws the game world with no server to compare and measure the
+# The programs of the two options below are not part of this repository: they come from a folder "tools" put beside the others.
+# Off by default: RenderBench, which draws the game world with no server to compare and measure the
 # renderer.
 option(TOUNDRA_RENDER_BENCH "Build the RenderBench tool" OFF)
 
-# Off by default: ScriptedWorld (tools/scripted-world), the client with a scripted server in place of its connection, to
+# Off by default: ScriptedWorld, the client with a scripted server in place of its connection, to
 # prove it in a world with no server and no person.
 option(TOUNDRA_SCRIPTED_WORLD "Build the ScriptedWorld tool" OFF)
 

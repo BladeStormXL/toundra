@@ -162,7 +162,6 @@ checks, `bench [channels]` the mixing time, `scene [channels]` one number for th
 | `game/ui/` | One folder a topic: `chat`, `quests`, `group`, `trade`, `map`, `character`, `action-bars`, `login`, ... |
 | `game/world/` | The map, terrain, buildings, doodads, liquid, weather, lighting, shadows, visibility, queries, cameras, time |
 | `third-party/` | Libraries linked from their upstream sources, `xvid-decoder` (x64 movie decoder that replaces the original 32-bit `DivxDecoder.dll`) and `hook-list` (makes the list of the functions that can be hooked) |
-| `tools/` | `render-bench`, `scripted-world` (the client with a scripted server) and the test programs. The client is built without this folder too |
 | `resources/`, `cmake/` | The executables' icon; the toolchain file and the build's scripts |
 
 The CMake libraries keep the names of the original client's modules (`Storm`, `Gx`, `WorldClient`, ...) and do not

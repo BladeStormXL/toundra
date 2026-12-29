@@ -10,7 +10,7 @@
  * may use, which processors the system lets this process use, and how their cores are laid out.
  *
  * Nothing here is tuned to one computer. The functions that work the answers out take what the system reports as plain
- * values, so the reports of other computers can be checked on any one (tools/hardware-test).
+ * values, so the reports of other computers can be checked on any one.
  */
 namespace Processor {
     /**

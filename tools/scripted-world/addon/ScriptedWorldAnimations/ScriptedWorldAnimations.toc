@@ -1,4 +1,0 @@
-## Interface: 30300
-## Title: ScriptedWorld Animations
-## Notes: Animations with numbers and targets of their own, for a picture in any scene, as host_drawing.dll of ExtHostTest lets the scripts ask for them with the table "drawing". The DLL goes next to the program under the name the client loads. Cells.tga is four cells in the middle of its file, pink beside them: pink in the picture is a pixel of a neighbour.
-ScriptedWorldAnimations.lua

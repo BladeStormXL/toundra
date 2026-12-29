@@ -24,3 +24,6 @@ compile_commands.json
 
 # Local documentation
 /docs/
+
+# Test programs kept beside the client, in a repository of their own
+/tools/
