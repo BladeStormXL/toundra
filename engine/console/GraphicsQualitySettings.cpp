@@ -209,12 +209,14 @@ void MakeSettingsForRaids() {
 
 } // namespace
 
-void Register() {
+void Register(uint32_t firstLevel) {
+    const bool isUntouched = std::ranges::none_of(Settings(), [](const Setting& setting) { return LineOf(setting.name).has_value(); })
+        && std::ranges::none_of(Choices(), [](const Choice& choice) { return LineOf(choice.name).has_value(); });
     JOBS_ASSERT_SERIAL();
     s_isSetting = true;
     s_isOnMapForRaids = false;
     s_usesRaids = false;
-    MakeChoices(s_usual, HIGHEST_LEVEL);
+    MakeChoices(s_usual, isUntouched ? std::min(firstLevel, HIGHEST_LEVEL) : HIGHEST_LEVEL);
     MakeChoices(s_raids, std::min(RAID_LEVEL, static_cast<uint32_t>(CVar::Lookup(QUALITY)->m_intValue)));
     s_isSetting = false;
 }

@@ -311,6 +311,7 @@ class CGxDeviceVulkan : public CGxDevice {
 
     // Window.cpp
     void* DeviceWindow() override;
+    GxAdapterInfo Adapter() const override;
     int32_t DeviceWM(EGxWM wm, uintptr_t param1, uintptr_t param2) override;
     void CapsWindowSize(CRect& dst) override;
     void CapsWindowSizeInScreenCoords(CRect& dst) override;

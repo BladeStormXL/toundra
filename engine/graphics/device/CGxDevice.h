@@ -233,6 +233,8 @@ class CGxDevice {
     virtual void DeviceSetGamma(float gamma);
     virtual void DeviceSetGamma(const CGxGammaRamp& ramp);
     virtual void* DeviceWindow() = 0;
+    /// The card this one is made on; without a name where there is none.
+    virtual GxAdapterInfo Adapter() const { return {}; }
     virtual void DeviceTakeScreenShot();
     virtual void DeviceReadScreenShot(uint32_t& w, uint32_t& h, const CImVector*& pixels);
     virtual void DeviceReadPixels(CiRect& rect, TSGrowableArray<CImVector>& pixels) = 0;

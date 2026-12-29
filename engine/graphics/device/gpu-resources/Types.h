@@ -63,6 +63,9 @@ struct GxAdapterInfo {
     std::string name;
     /// It is part of the processor and shares its memory.
     bool isLowPower = false;
+    /// The processor itself draws.
+    bool isSoftware = false;
+    uint64_t videoMemory = 0;
 };
 
 enum EGxMasterEnables {

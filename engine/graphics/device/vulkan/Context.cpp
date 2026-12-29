@@ -1276,6 +1276,10 @@ void Context::DestroyImage(Image& image) {
     image = Image();
 }
 
+uint64_t Context::VideoMemorySize() const {
+    return VideoMemory(this->m_memory);
+}
+
 VideoMemoryUse Context::VideoMemoryInUse() {
     const uint32_t heap = VideoHeap(this->m_memory);
     VmaBudget budgets[VK_MAX_MEMORY_HEAPS] = {};

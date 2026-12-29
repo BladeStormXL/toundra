@@ -14,6 +14,7 @@
 #include "engine/base/CmdLine.h"
 #include "engine/console/ConsoleCommand.h"
 #include "engine/console/ConsoleVar.h"
+#include "engine/console/GraphicsQuality.h"
 #include "engine/console/IConsole.h"
 #include "engine/graphics/device/CGxDevice.h"
 #include "engine/graphics/device/gpu-resources/Types.h"
@@ -52,6 +53,8 @@ static bool s_hardwareDetected;
 static bool s_hwChanged;
 
 static bool s_hwDetect;
+
+static bool s_isFirstStart;
 
 static int32_t s_defaultsApplied;
 
@@ -319,6 +322,8 @@ void ConsoleDeviceInitialize(const char* title, bool unused2, bool unused3) {
         exit(0);
     }
 
+    // Every start that came as far as the device has left the line.
+    s_isFirstStart = !CVar::Lookup("hwDetect");
     s_cvHwDetect = CVar::Register("hwDetect", "do hardware detection", CVAR_FLAGS::CVAR_ARCHIVE, "1", nullptr, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Switch());
     ConsoleDetectDetectHardware(s_hardware, s_hwChanged);
     s_hardwareDetected = true;
@@ -816,6 +821,17 @@ static bool CVGxRefreshCallback(CVar* var, const char* oldValue, const char* val
 
 static bool CVVideoOptionsVersionCallback(CVar* var, const char* oldValue, const char* value, void* arg) {
     return true;
+}
+
+uint32_t FindFirstQuality() {
+    if (!s_isFirstStart || !g_theGxDevicePtr) {
+        return GraphicsQuality::HIGHEST_LEVEL;
+    }
+
+    const GxAdapterInfo card = g_theGxDevicePtr->Adapter();
+    const uint32_t level = card.name.empty() ? GraphicsQuality::HIGHEST_LEVEL : HardwareChoice::FirstQuality(card.isLowPower, card.isSoftware, card.videoMemory >> 20);
+    GxLog("First start: graphicsQuality %u for %s", level, card.name.c_str());
+    return level;
 }
 
 /// 0 is no limit. The most only keeps a mistake out: no screen shows that many. Behind other windows it is that of retail.

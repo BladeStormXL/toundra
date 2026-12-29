@@ -68,8 +68,13 @@ struct Range {
 /// How far a setting of the table, a choice or graphicsQuality goes: for whoever shows a slider. Nothing for another name.
 std::optional<Range> RangeOf(std::string_view name);
 
-/// Makes graphicsQuality and the choices, before the settings that are read by the name of a choice.
-void Register();
+/**
+ * Makes graphicsQuality and the choices, before the settings that are read by the name of a choice.
+ *
+ * @param firstLevel  of graphicsQuality at a first start, where the file has no line for anything of the table. A file that lacks graphicsQuality alone gets
+ * the highest
+ */
+void Register(uint32_t firstLevel = HIGHEST_LEVEL);
 /// Gives the settings what the file lacks, once all of them are there. One that is made later finds its value waiting.
 void Fill();
 /// The highest level again, whatever was changed, and that of raids.

@@ -891,6 +891,12 @@ void CGxDeviceVulkan::ScenePresent() {
     }
 }
 
+GxAdapterInfo CGxDeviceVulkan::Adapter() const {
+    const VkPhysicalDeviceProperties& card = this->m_vk.m_properties;
+    const bool isLowPower = card.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU || card.deviceType == VK_PHYSICAL_DEVICE_TYPE_VIRTUAL_GPU;
+    return { card.deviceName, isLowPower, card.deviceType == VK_PHYSICAL_DEVICE_TYPE_CPU, this->m_vk.VideoMemorySize() };
+}
+
 void CGxDeviceVulkan::IFollowTargetRate() {
     const bool isWanted = CGxDevice::s_targetFrames != 0;
     this->m_frames.SetTimed(isWanted);

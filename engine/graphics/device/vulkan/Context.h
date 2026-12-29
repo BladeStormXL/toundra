@@ -184,6 +184,8 @@ class Context {
      * memory in MB of one that has no more, where an allocation above it fails.
      */
     VideoMemoryUse VideoMemoryInUse();
+    /// All the card has, for a part of the processor what it may have of the system's.
+    uint64_t VideoMemorySize() const;
 
     /**
      * The largest sample count up to @p count that colour and depth targets both support.

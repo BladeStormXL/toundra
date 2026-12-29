@@ -360,7 +360,7 @@ static constexpr float MOST_FAR_CLIP = 1583.0f;
 static constexpr float MOST_GROUND_EFFECT_DIST = MOST_FAR_CLIP / 2.0f;
 
 void CWorldParam::Initialize() {
-    GraphicsQuality::Register();
+    GraphicsQuality::Register(FindFirstQuality());
     CWorldParam::cvar_farClipOverride = CVar::Register("farClipOverride", "Override old world graphic settings", CVAR_FLAGS::CVAR_ARCHIVE, "0", nullptr, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Switch());
     CWorldParam::cvar_mapShadows = CVar::Register("mapShadows", "Video option: Toggle map shadows", CVAR_FLAGS::CVAR_ARCHIVE, "1", CWorldParam::MapShadowsCallback, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Switch());
     CWorldParam::cvar_shadowLevel = CVar::Register("shadowLevel", "How small the shadows drawn on the ground of the older maps are (0-1), from the next start on", CVAR_FLAGS::CVAR_ARCHIVE, "1", nullptr, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Whole(0, 1));
@@ -419,7 +419,7 @@ void CWorldParam::Initialize() {
     });
     CVar::Register("spellEffectLevel", "Video Option: Spell Effects", CVAR_FLAGS::CVAR_ARCHIVE, "9", nullptr, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Whole(0, 9));
 
-    // Another card changes nothing of it: how well the world is drawn is what the player chose, and the highest until then.
+    // Another card changes nothing of it: how well the world is drawn is what the player chose, and what the first one was given until then.
     GraphicsQuality::Fill();
     AddConsoleDeviceDefaultCallback(CWorldParam::SetDefaults);
 }
