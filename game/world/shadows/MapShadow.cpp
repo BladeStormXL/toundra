@@ -7,7 +7,10 @@
 #include "engine/console/Types.h"
 #include "engine/storm/storm.h"
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <iterator>
+#include <span>
 #include "engine/models/M2Light.h"
 #include "engine/graphics/shader-effects/ShadowCache.h"
 #include "game/entities/manager/ObjectMgrClient.h"
@@ -344,8 +347,10 @@ void CShadowQuery::AllocBuffers() {
         ShadowQueryBuffers& buffers = CShadowQuery::s_bandBuffers[i];
         buffers.m_groupCount = 0;
         buffers.m_untextured.m_count = 0;
+        buffers.m_untextured.m_isSorted = false;
         buffers.m_untextured.m_maxCount = 0x2000;
         buffers.m_textured.m_count = 0;
+        buffers.m_textured.m_isSorted = false;
         buffers.m_textured.m_maxCount = 0x2000;
 
         if (!buffers.m_groups) {
@@ -364,6 +369,22 @@ void CShadowQuery::AllocBuffers() {
             buffers.m_textured.m_batches = static_cast<CModelBatch*>(SMemAlloc(sizeof(CModelBatch) * 0x2000, __FILE__, __LINE__, 0));
         }
     }
+}
+
+void CShadowQuery::SortBuffers(int32_t lastBand) {
+    if (!g_shadowInstancing->m_intValue) {
+        return;
+    }
+
+    std::array<CModelBatchList*, 2 * std::size(CShadowQuery::s_bandBuffers)> lists;
+    uint32_t count = 0;
+
+    for (int32_t band = 0; band <= lastBand; band++) {
+        lists[count++] = &CShadowQuery::s_bandBuffers[band].m_untextured;
+        lists[count++] = &CShadowQuery::s_bandBuffers[band].m_textured;
+    }
+
+    CModelBatchList::Optimize(std::span(lists).first(count));
 }
 
 int32_t CShadowQuery::QueryCallback(CShadowCacheQueryData& data, uint32_t frame) {
@@ -414,6 +435,7 @@ int32_t CShadowQuery::QueryCallback(CShadowCacheQueryData& data, uint32_t frame)
         }
     }
 
+    CShadowQuery::SortBuffers(data.m_lastBand);
     return 1;
 }
 
