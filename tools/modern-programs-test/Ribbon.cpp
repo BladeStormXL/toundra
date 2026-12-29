@@ -169,9 +169,18 @@ void CheckSteps() {
     for (const uint32_t steps : { 0u, RIBBON_STEPS_BOUNDS.least, RIBBON_STEPS, RIBBON_STEPS_BOUNDS.most, 9u, UINT32_MAX }) {
         const uint32_t held = std::clamp(steps, RIBBON_STEPS_BOUNDS.least, RIBBON_STEPS_BOUNDS.most);
         Bytes block(RIBBON_CURVE_BYTES);
-        Expect(FillRibbonCurve(pieces, block, steps) && AllNumbers(block) && FloatAt(block, 0, 1) == static_cast<float>(held), "the steps in the block of a curve");
+        const bool areHeld = FillRibbonCurve(pieces, block, steps) && AllNumbers(block) && FloatAt(block, 0, 1) == static_cast<float>(held);
+        const bool startsWithin = RibbonFirstVertex(RIBBON_MOST_PIECES, steps) == 2 * RIBBON_MOST_PIECES * held;
+        Expect(areHeld, "the steps in the block of a curve");
+        Expect(startsWithin, "the first vertex of a draw goes by the same steps");
         Expect(steps != RIBBON_STEPS || block == usual, "the usual steps are those of a draw that says nothing");
         Expect(RibbonVertices(RIBBON_MOST_PIECES, steps) == 2 * (RIBBON_MOST_PIECES * held + 1) && RibbonVertices(RIBBON_MOST_PIECES, steps) <= RIBBON_MOST_VERTICES && RibbonVertices(0, steps) == 0, "no draw has more vertices than there are numbers");
+
+        // With other steps the corners would be read outside of the block.
+        if (!areHeld || !startsWithin) {
+            continue;
+        }
+
         bool meets = true;
 
         for (uint32_t piece = 0; piece <= RIBBON_MOST_PIECES; piece++) {
