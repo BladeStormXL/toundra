@@ -24,11 +24,17 @@ set(WOWDECOMP_HOOKS_IN
 )
 
 # But these: what runs for each object, tile, group, particle or draw of each frame. A new kind of model, tile or building is hooked where it
-# is read, and every reader is in. So is a file with both.
+# is read, and every reader is in. So is a file with both: there, what draws is marked HOOK_KEPT (engine/base/HookPoint.h).
 set(WOWDECOMP_HOOKS_OUT
     # They carry the hooks and the calls of the extensions.
     game/ecs
     game/extensions
+    # The memory: a hook that asks for some would call itself.
+    engine/base/SIMD.cpp
+    engine/blizzard-core/memory
+    engine/storm/SMem.cpp
+    # The mathematics.
+    game/world/queries/CWorldMath.cpp
     # The models: their animation, their detail, their lights, their order, their draws.
     engine/models/DetailLevels.cpp
     engine/models/M2ElementSort.cpp
@@ -177,6 +183,8 @@ function (wowdecomp_hooks_list program)
     target_link_options(${program} PRIVATE $<$<CONFIG:Release>:-Wl,-Xlink=-pdbaltpath:$<TARGET_FILE_BASE_NAME:${program}>.pdb>
         -Wl,--major-subsystem-version=99,--minor-subsystem-version=0)
     add_dependencies(${program} HookList)
+    # Another list or other promised points: the program is linked again, and its list made and checked.
+    set_property(TARGET ${program} APPEND PROPERTY LINK_DEPENDS $<TARGET_FILE:HookList> ${CMAKE_SOURCE_DIR}/tools/hook-list/points.txt)
     add_custom_command(TARGET ${program} POST_BUILD
         COMMAND $<TARGET_FILE:HookList> $<TARGET_FILE:${program}> --source ${CMAKE_SOURCE_DIR} ${options} --put 1
             --text $<TARGET_FILE_DIR:${program}>/$<TARGET_FILE_BASE_NAME:${program}>.hooks.txt

@@ -169,14 +169,8 @@ namespace {
                 return false;
             }
 
-            // What the linker of the program left there: instructions that do nothing, whole.
-            for (uint32_t i = 0; i < HookList::PLACE_BEFORE; i++) {
-                if (!strchr("\x66\x90\x0F\x1F\x44\x84\x80\x2E\x40", code[i]) && code[i]) {
-                    return false;
-                }
-            }
-
-            return true;
+            // As game/extensions/HooksTable.cpp wants to find them: sixteen instructions that do nothing.
+            return std::all_of(code, code + HookList::PLACE_BEFORE, [](uint8_t byte) { return byte == 0x90; });
         }
     };
 
@@ -217,12 +211,30 @@ namespace {
             return found->second;
         }
 
+        // The line that names a function. Its first code may be of a line further down, when nothing is done with its arguments before.
+        static size_t NamedAt(const std::vector<std::string>& lines, const Listed& listed) {
+            const size_t code = std::min<size_t>(listed.function->line, lines.size());
+            std::string name = listed.function->name.substr(0, listed.function->name.find('<'));
+
+            if (const size_t scope = name.rfind("::"); scope != std::string::npos) {
+                name.erase(0, scope + 2);
+            }
+
+            for (size_t at = code; at > 0 && code - at < 24; at--) {
+                if (lines[at - 1].find(name + "(") != std::string::npos) {
+                    return at;
+                }
+            }
+
+            return code;
+        }
+
         // What stands right above a function: the lines of its declaration, its marks, its comment.
         void Above(Listed& listed) {
             const std::vector<std::string>& lines = this->Lines(listed.file);
             std::vector<std::string> comment;
 
-            for (size_t at = std::min<size_t>(listed.function->line, lines.size()), first = at; at > 0 && first - at < 24; at--) {
+            for (size_t at = NamedAt(lines, listed), first = at; at > 0 && first - at < 24; at--) {
                 std::string line = lines[at - 1];
                 line.erase(0, line.find_first_not_of(" \t"));
 
