@@ -222,12 +222,8 @@ int32_t CGxDeviceVulkan::ICreateWindow(CGxFormat& format) {
         windowClass.lpfnWndProc = CGxDeviceVulkan::WindowProc;
         windowClass.hInstance = instance;
         windowClass.lpszClassName = s_windowClassName;
-        windowClass.hIcon = static_cast<HICON>(LoadImageA(instance, "BlizzardIcon.ico", IMAGE_ICON, 0, 0, LR_DEFAULTSIZE));
-        windowClass.hCursor = LoadCursorA(instance, "BlizzardCursor.cur");
-
-        if (!windowClass.hCursor) {
-            windowClass.hCursor = LoadCursorA(nullptr, IDC_ARROW);
-        }
+        windowClass.hIcon = static_cast<HICON>(LoadImageA(instance, "ClientIcon", IMAGE_ICON, 0, 0, LR_DEFAULTSIZE));
+        windowClass.hCursor = LoadCursorA(nullptr, IDC_ARROW);
 
         this->m_hwndClass = RegisterClassExA(&windowClass);
 

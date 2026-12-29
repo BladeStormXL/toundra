@@ -340,7 +340,7 @@ void ProgressWindow::Window::Open() {
     windowClass.cbSize = sizeof(windowClass);
     windowClass.lpfnWndProc = &Window::WindowProc;
     windowClass.hInstance = instance;
-    windowClass.hIcon = static_cast<HICON>(LoadImageA(instance, "BlizzardIcon.ico", IMAGE_ICON, 0, 0, LR_DEFAULTSIZE | LR_SHARED));
+    windowClass.hIcon = static_cast<HICON>(LoadImageA(instance, "ClientIcon", IMAGE_ICON, 0, 0, LR_DEFAULTSIZE | LR_SHARED));
     windowClass.hCursor = LoadCursorA(nullptr, IDC_ARROW);
     windowClass.hbrBackground = GetSysColorBrush(COLOR_BTNFACE);
     windowClass.lpszClassName = L"ProgressWindow";
