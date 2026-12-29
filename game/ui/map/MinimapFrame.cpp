@@ -675,10 +675,10 @@ void MINIMAPTILE::Render(uint32_t index, const CImVector* color) {
 }
 
 void MINIMAPTILE::UpdateQuad(uint32_t index, C2Vector center, float scale, float layoutScale, float width) {
-    STORM_ASSERT(index < ARRSIZE(s_quads));
     this->m_flags &= ~MINIMAPTILE::FLAGS::QUAD_BUILT;
 
-    if (index >= 4) {
+    // Out of doors only the first four tiles are used.
+    if (index >= ARRSIZE(s_quads)) {
         return;
     }
 
