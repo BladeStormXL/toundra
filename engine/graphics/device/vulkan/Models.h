@@ -10,6 +10,7 @@
 #include <ankerl/unordered_dense.h>
 #include "engine/graphics/device/ModelRenderer.h"
 #include "engine/graphics/device/vulkan/Buildings.h"
+#include "engine/graphics/device/vulkan/FoldedPipelines.h"
 #include "engine/graphics/device/vulkan/GroundMemory.h"
 #include "engine/graphics/device/vulkan/GroundPipelines.h"
 #include "engine/graphics/device/vulkan/PlayerPrograms.h"
@@ -200,6 +201,8 @@ class Models {
         /// that is drawn once there is a depth to fade against, or none any more.
         bool isComplete = false;
         VkPipeline pipeline = VK_NULL_HANDLE;
+        /// Null for what is never folded.
+        FoldedPipelines::Folds* folds = nullptr;
         uint64_t askedIn = 0;
     };
 
@@ -263,9 +266,9 @@ class Models {
      *
      * @param ahead            as for GroundPipelines::Get
      * @param asksRefused      asks again for programs that were refused
-     * @param[out] pipeline    set when the state is Ready
+     * @return the state; the pipeline and its folds when that is Ready
      */
-    Choice::State FindPipeline(const ModernPrograms::ModelKind& kind, bool namesBones, ModelCover cover, const TargetFormats& targets, bool ahead, bool asksRefused, VkPipeline& pipeline);
+    Choice FindPipeline(const ModernPrograms::ModelKind& kind, bool namesBones, ModelCover cover, const TargetFormats& targets, bool ahead, bool asksRefused);
     /**
      * What an item is drawn with. A blended one whose material asks for a soft edge has two pipelines, both asked for: with a hard edge
      * it is drawn while the other is on its way, or refused.
@@ -287,7 +290,8 @@ class Models {
     VkDescriptorSet FindSet(const SceneOfPicture& scene);
     /// @return 0 without room
     VkDeviceAddress WritePlaces(const ModelPass& pass, const ModelItem& item);
-    bool WriteItem(const ModelPass& pass, const ModelItem& item, const Choice& choice, std::span<std::byte> pixelRecord, std::span<std::byte> vertexRecord);
+    /// @param[in,out] fields  those of the scene come in, and the values in the blocks of the draw take their places
+    bool WriteItem(const ModelPass& pass, const ModelItem& item, const Choice& choice, std::span<std::byte> pixelRecord, std::span<std::byte> vertexRecord, DrawFields& fields);
     bool WriteDecal(const ModelPass& pass, const ModelItem& item, std::span<std::byte> pixelRecord, std::span<std::byte> vertexRecord);
     void WaitOnce();
     /// What the programs are asked for: that of the world, or what of it a sky or a window has.
@@ -300,6 +304,8 @@ class Models {
     std::shared_ptr<TranslatedPrograms> m_programs;
     /// Those of the models alone, so that they do not wait for those of the ground and of the buildings.
     GroundPipelines m_maker;
+    /// Of the colours of what has no effect on it, but for the decals.
+    FoldedPipelines m_folded;
     std::vector<Pair> m_pairs;
     ankerl::unordered_dense::map<uint64_t, Choice> m_choices;
     std::vector<TargetFormats> m_targetsSeen;
@@ -349,6 +355,10 @@ class Models {
     ModernPrograms::SceneWays m_ways;
     const SceneOfPicture* m_scene = nullptr;
     VkDeviceAddress m_sceneBlock = 0;
+    /// Those of m_scene, with the block of the scene.
+    DrawFields m_fields;
+    /// Where the block of a surface is filled, for the values in it to be read back.
+    std::vector<std::byte> m_surface;
     VkDeviceAddress m_projection = 0;
     VkDescriptorSet m_set = VK_NULL_HANDLE;
     /// Where what several items share was written: the places by run and by what they take of a state, the material and the edge fade

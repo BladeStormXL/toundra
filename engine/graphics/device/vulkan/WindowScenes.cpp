@@ -165,8 +165,9 @@ const SceneOfPicture* WindowScenes::Make(const Modern::SceneFrame& frame, const 
         return nullptr;
     }
 
-    const std::span<std::byte> to = std::as_writable_bytes(std::span(slice.data, SCENE_OF_WINDOW_BYTES));
-    memset(slice.data + UNREAD, 0, UNREAD_BYTES);
+    // Filled apart, for the values in it to be read back.
+    std::array<std::byte, SCENE_OF_WINDOW_BYTES> blocks = {};
+    const std::span<std::byte> to = blocks;
     const bool isFilled = Modern::FillExtraLight(frame, to.subspan(EXTRA_LIGHT, Modern::EXTRA_LIGHT_BYTES)) && Modern::FillModelLight(frame, {}, to.subspan(LIGHT, Modern::MODEL_LIGHT_BYTES))
         && Modern::FillProjection(frame, to.subspan(PROJECTION, Modern::PROJECTION_BYTES)) && Modern::FillScreen(frame, to.subspan(SCREEN, Modern::SCREEN_BYTES))
         && Modern::FillLightCells(ONE_CELL, list != nullptr, to.subspan(CELLS, Modern::LIGHT_CELLS_BYTES)) && Modern::FillSunShadows(frame, {}, to.subspan(SHADOWS, Modern::SUN_SHADOWS_BYTES));
@@ -175,7 +176,12 @@ const SceneOfPicture* WindowScenes::Make(const Modern::SceneFrame& frame, const 
         return nullptr;
     }
 
+    memcpy(slice.data, blocks.data(), blocks.size());
     this->m_scene = {};
+    this->m_scene.fields.Take(FieldBlock::Cells, to.subspan(CELLS, Modern::LIGHT_CELLS_BYTES));
+    this->m_scene.fields.Take(FieldBlock::ExtraLight, to.subspan(EXTRA_LIGHT, Modern::EXTRA_LIGHT_BYTES));
+    this->m_scene.fields.Take(FieldBlock::Light, to.subspan(LIGHT, Modern::MODEL_LIGHT_BYTES));
+    this->m_scene.fields.Take(FieldBlock::Shadows, to.subspan(SHADOWS, Modern::SUN_SHADOWS_BYTES));
     this->m_scene.frame = frame;
     this->m_scene.frame.frame.fogs = {};
     this->m_scene.frame.groupFogs = {};
