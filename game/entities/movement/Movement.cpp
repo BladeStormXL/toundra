@@ -1579,13 +1579,20 @@ void CMovement_C::SkipTime(uint32_t time) {
 /// Of the active mover, in milliseconds: the time the server was not told of yet.
 static uint32_t s_timeHeld;
 
-void CMovement_C::Hold(uint32_t time) {
+void CMovement_C::Hold(uint32_t time, uint32_t lastTime) {
     CMovementGlobals* const globals = MovementGetGlobals();
-    globals->SetNextHeartBeatTime(globals->GetNextHeartBeatTime() + time);
-    s_timeHeld += time;
+    globals->SetNextHeartBeatTime(globals->GetNextHeartBeatTime() + (time - lastTime));
+    s_timeHeld += time - lastTime;
+    const CPlayerMoveEvent* const event = this->m_moveQueue.Head();
+    const bool isAsked = event && static_cast<int32_t>(time - event->eventTime) >= 0;
 
-    if (s_timeHeld >= 500) {
+    if (isAsked || s_timeHeld >= 500) {
         CMovement_C::TellTimeHeld();
+    }
+
+    if (isAsked) {
+        globals->SetCurrUpdateTime(time);
+        this->UpdatePlayerMovement(time);
     }
 }
 
@@ -2633,7 +2640,7 @@ void CMovement_C::MoveUnits(uint32_t time, uint32_t lastUpdateTime) {
         if (mover->m_flags & MOVEMENTFLAG_SPLINE_ENABLED) {
             mover->SkipTime(time - lastUpdateTime);
         } else if (isHeld) {
-            mover->Hold(time - lastUpdateTime);
+            mover->Hold(time, lastUpdateTime);
         } else {
             mover->TakeLinkAhead();
             mover->ExecuteMovement(time, lastUpdateTime);

@@ -332,8 +332,9 @@ class CMovement_C : public CMovementShared {
     uint32_t CollideRequestMove(uint32_t time, uint32_t timeElapsed, C3Vector move);
     void OnSplineStop(uint32_t eventTime);
     void SkipTime(uint32_t time);
-    /// The same, told now and then only: for the active mover, that is held for as long as its ground takes to come.
-    void Hold(uint32_t time);
+    /// The same, told now and then only: for the active mover, that is held for as long as its ground takes to come. What the player or the
+    /// server asked of it is done, the way it goes is not.
+    void Hold(uint32_t time, uint32_t lastTime);
     int32_t UpdatePlayerMovement(uint32_t time);
     int32_t UpdatePitch(uint32_t time, CPlayerMoveEvent* event);
     void SetCollisionHeight(float height);
