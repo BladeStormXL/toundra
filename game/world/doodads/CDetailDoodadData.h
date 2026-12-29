@@ -20,6 +20,12 @@ class CDetailDoodadData {
     const GroundEffectDoodadRow* groundEffectDoodad;
     CM2Model* model;
     HTEXTURE texture;
+    /// Once its file could not be opened: when it is asked for again.
+    uint32_t askedAgain;
+    bool isAbsent;
+
+    /// How long a file that could not be opened is left alone, in milliseconds. It may still be on its way to this computer.
+    static constexpr uint32_t ASKED_AGAIN_AFTER = 3000;
 
     int32_t Load();
 

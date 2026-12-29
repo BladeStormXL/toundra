@@ -36,6 +36,7 @@
 #include "game/world/map/Types.h"
 #include "game/world/World.h"
 #include "game/world/terrain/GrassDraw.h"
+#include "game/world/time/FrameTime.h"
 #include "engine/graphics/shader-effects/Types.h"
 
 static constexpr uint32_t DETAILDOODAD_VS_POINT_LIGHTS = 2;
@@ -614,13 +615,20 @@ int32_t CDetailDoodad::InitializeRenderState() {
 int32_t CDetailDoodadData::Load() {
     if (!this->model) {
         STORM_ASSERT(groundEffectDoodad);
+
+        if (this->isAbsent && static_cast<int32_t>(FrameTime::s_curTimeMs - this->askedAgain) < 0) {
+            return 0;
+        }
+
         char path[260];
         size_t length = SStrCopy(path, "World\\NoDXT\\Detail\\", STORM_MAX_STR);
         SStrCopy(path + length, this->groundEffectDoodad->path, STORM_MAX_STR);
 
         this->model = World::s_m2Scene->CreateModel(path, 0);
+        this->isAbsent = !this->model;
 
         if (!this->model) {
+            this->askedAgain = FrameTime::s_curTimeMs + ASKED_AGAIN_AFTER;
             return 0;
         }
 
@@ -768,7 +776,12 @@ void CDetailDoodad::Destroy() {
 
 bool CDetailDoodad::IsRefused(uint32_t id) {
     const CDetailDoodadData* const data = id < CDetailDoodad::s_doodadList.Count() ? CDetailDoodad::s_doodadList[id] : nullptr;
-    return !data || !data->model || data->model->IsRefused();
+    return !data || (data->model && data->model->IsRefused());
+}
+
+bool CDetailDoodad::IsAbsent(uint32_t id) {
+    const CDetailDoodadData* const data = id < CDetailDoodad::s_doodadList.Count() ? CDetailDoodad::s_doodadList[id] : nullptr;
+    return data && data->isAbsent;
 }
 
 int32_t CDetailDoodad::LoadModel(uint32_t id) {

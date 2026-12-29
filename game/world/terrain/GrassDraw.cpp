@@ -98,6 +98,9 @@ struct Kept {
     uint32_t density = 0;
     /// The last view it was in.
     uint32_t seen = 0;
+    /// It has none only because a file could not be opened, and is asked for again at this time.
+    bool isForNow = false;
+    uint32_t askedAgain = 0;
 };
 
 enum class Planting : uint8_t {
@@ -349,11 +352,11 @@ bool HasOlderPlants(const CMapChunk& chunk) {
     return std::ranges::any_of(chunk.tile->Layers(*chunk.data), [](const TerrainLayer& layer) { return layer.effect && !FindEffect(layer) && g_table<GroundEffectTextureRow>.FindStock(static_cast<int32_t>(layer.effect)); });
 }
 
-/// Whether the game never sets a plant on a chunk: it waits for all models of its older rows, and one of them has no row or its file is refused.
-bool HasNoGamePlants(const CMapChunk& chunk) {
-    return std::ranges::any_of(chunk.tile->Layers(*chunk.data), [](const TerrainLayer& layer) {
+/// Whether this is so of the model of any older row of a chunk. The game sets no plant on it before all of them are there.
+bool IsAnyGameModel(const CMapChunk& chunk, bool (*is)(uint32_t row)) {
+    return std::ranges::any_of(chunk.tile->Layers(*chunk.data), [is](const TerrainLayer& layer) {
         const GroundEffectTextureRow* const effect = layer.effect ? g_table<GroundEffectTextureRow>.FindStock(static_cast<int32_t>(layer.effect)) : nullptr;
-        return effect && std::ranges::any_of(effect->doodadId, [](uint32_t row) { return row && CDetailDoodad::IsRefused(row); });
+        return effect && std::ranges::any_of(effect->doodadId, [is](uint32_t row) { return row && is(row); });
     });
 }
 
@@ -591,17 +594,21 @@ Planting Plant(GrassRenderer& renderer, CDetailDoodadInst& inst, uint32_t upTo) 
     if (isBare) {
         chunk.CreateDetailDoodads();
 
-        if (inst.isBare && !HasNoGamePlants(chunk)) {
-            return Planting::Later;
-        }
-
-        // Without one of its models the chunk has no plant near the eye either.
         if (inst.isBare) {
+            // Without one of its models the chunk has no plant near the eye either.
+            const bool isRefused = IsAnyGameModel(chunk, CDetailDoodad::IsRefused);
+
+            if (!isRefused && !IsAnyGameModel(chunk, CDetailDoodad::IsAbsent)) {
+                return Planting::Later;
+            }
+
             Kept none;
             none.seen = s_view;
             none.density = GRASS_FULL_DENSITY;
+            none.isForNow = !isRefused;
+            none.askedAgain = FrameTime::s_curTimeMs + CDetailDoodadData::ASKED_AGAIN_AFTER;
             Replace(renderer, KeyOf(chunk), none);
-            return Planting::Done;
+            return isRefused ? Planting::Done : Planting::Later;
         }
 
         for (const CDetailDoodadInstBatch& batch : inst.batches) {
@@ -949,8 +956,7 @@ bool GrassDraw::Draw() {
     GrassView view;
     view.settings = ReadSettings(s_distance);
     view.thinning = FindThinning(view.settings);
-    // A chunk of the view the card has nothing of.
-    bool isAnyBare = false;
+    const uint32_t now = FrameTime::s_curTimeMs;
 
     for (CDetailDoodadInst* inst = list.Head(); inst; inst = list.Next(inst)) {
         // The settings leave nothing of the grass out there.
@@ -963,20 +969,21 @@ bool GrassDraw::Draw() {
             kept->second.seen = s_view;
             s_viewPlants += kept->second.plants;
 
-            if (kept->second.density < FindPlanted(inst->chunk->distToCamera)) {
+            // Once the game has set its plants, near the eye, they are there.
+            const bool isOver = kept->second.isForNow && (!inst->isBare || static_cast<int32_t>(now - kept->second.askedAgain) >= 0);
+
+            if (isOver || kept->second.density < FindPlanted(inst->chunk->distToCamera)) {
                 s_missing.push_back(inst);
             }
         } else {
             s_missing.push_back(inst);
-            isAnyBare = true;
         }
     }
 
     // Without room the view of an older map is the game's as a whole, and stays so. What the newer rows name is not in the game: the card
     // draws what it has, and what lacks is not to wait. So it is with far grass, whose end only has to come nearer, and once it came all the
-    // way: the card has the view then, and only takes a moment to be done with what went.
-    const auto isOnCard = [isAnyBare] { return s_takesRows || IsFar() || (s_room.IsCut() && !isAnyBare); };
-    const uint32_t now = FrameTime::s_curTimeMs;
+    // way: the card has the view then, and only takes a moment to be done with what went. A chunk that comes into view waits no longer than that.
+    const auto isOnCard = [] { return s_takesRows || IsFar() || (s_room.IsCut() && s_viewPlants); };
 
     if (s_room.IsHeld(now) || s_room.IsMakingRoom()) {
         // What goes out of view leaves its room to what is asked for next.
