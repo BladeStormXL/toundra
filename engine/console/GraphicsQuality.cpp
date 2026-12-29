@@ -131,7 +131,8 @@ struct Further {
 /// Where who reads a setting takes more than its levels give.
 constexpr Further FURTHER[] = {
     { "environmentDetail", { 0.5f, 2.0f } },
-    { "groundEffectDist", { 0.0f, MOST_GRASS_DIST } },
+    // Half of the most farclip is.
+    { "groundEffectDist", { 0.0f, 791.5f } },
     { "shadowSoft", { 0.0f, 2.0f } },
     { "shadowTextureSize", { 256.0f, 4096.0f } },
     { "modernGroundLightScale", { 0.25f, 1.0f } },
