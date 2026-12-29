@@ -3393,6 +3393,12 @@ static void CheckRibbonEmitter() {
     }
 
     Check(isKept && edges.front().tint.alpha == 0.25f && ribbon->GetLeastAlpha() == 0.0f, "and keep them as they age, %zu edges now", edges.size());
+
+    // A colour of a file that is no number.
+    const float none = std::numeric_limits<float>::quiet_NaN();
+    move(2.0f, none, none, 0.2f);
+    move(3.0f, none, 1.0f, 0.2f);
+    Check(std::ranges::all_of(edges, [](const CRibbonEmitter::Edge& edge) { return edge.tint.alpha >= 0.0f && edge.tint.alpha <= 1.0f && edge.tint.colour.x >= 0.0f && edge.tint.colour.x <= 1.0f; }), "a colour that is no number is 0 in the %zu edges", edges.size());
     ribbon->DecRef();
 
     // One edge a second and a life of 0.6 seconds: enough for a curve, and for the keys of a colour that moves.
