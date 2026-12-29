@@ -279,7 +279,7 @@ CImVector s_deadSelectionColor = CImVector(COLOR_GRAY_127_BGRA);
 const char* g_macroTaint = "";
 
 /// In the world, where addons run. All that say which server the client talks to, and where its files come from.
-static const char* s_readOnlyCVars[] = { "realmList", "realmName", "decorateAccountName", "realmlistbn", "portal", "serverAlert", "storageAddress", "storageProduct", "storageFolder", "storageLooseFolders" };
+static const char* s_readOnlyCVars[] = { "realmList", "realmName", "decorateAccountName", "realmlistbn", "portal", "serverAlert", "storageAddress", "storageProduct", "storageKey", "storageFolder", "storageLooseFolders", "storageExtensions" };
 
 static UIErrorInfo s_errorInfo[ERR_MAX_VALUE] = {
     { "ERR_INV_FULL", ERRORTEXT_UIERROR, "NONE", VUI_INVENTORYFULL, 0 },

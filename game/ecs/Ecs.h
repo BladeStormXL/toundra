@@ -265,7 +265,7 @@ namespace Ecs {
     /**
      * Loads WarcraftXL64.dll from the folder of the executable, by its full path, and starts it. Absent: nothing, not
      * a line. Not loadable, without ext_host_start or refusing to start: one line in the log of the client, and
-     * nothing of it stays.
+     * nothing of it stays. Once the storage of the game is open, and what a server gives of it was checked.
      */
     void ExtensionHostLoad();
     /** The same for a DLL at a full path. True when it is loaded and has started. */
