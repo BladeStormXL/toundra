@@ -44,7 +44,6 @@ struct ModelShadowLook {
     float edgeStrength = 0.0f;
 };
 
-constexpr uint32_t MODEL_COVER_PICTURES = 3;
 /// The ways the vertex program knows to lay the pictures of a cover, by number.
 constexpr uint32_t MODEL_COVER_LAYS = 9;
 constexpr uint32_t MODEL_COVER_LAID_BY_MODEL = 0;
@@ -92,22 +91,6 @@ struct ModelEffects {
 // ---------------------------------------------------------------------------------------------------------------
 // The plan of a batch
 // ---------------------------------------------------------------------------------------------------------------
-
-/// A draw of an effect.
-enum class ModelEffectPart : uint8_t {
-    /// ModelEffects::glow, added.
-    Glow,
-    /// ModelEffects::look, in place of the batch.
-    Look,
-    /// ModelEffects::cover laid over, added. It covers by its alpha. Only on a batch that writes its depth.
-    Layer,
-    /// A cut: what burns at the edge of the holes, added.
-    Band,
-    /// A cut of a batch that writes no depth, in place of the batch. It has no light: the files have no such program with one.
-    CutBatch,
-    /// A cut in the pass that writes depth and normals, in place of the programs of that pass.
-    CutDepth,
-};
 
 struct ModelEffectPlan {
     /// In place of the programs of the prepass: the holes are in the depth.
