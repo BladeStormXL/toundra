@@ -58,7 +58,6 @@ add_link_options($<$<CONFIG:Debug>:-Wl,--pdb=>)
 if (NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
     message(FATAL_ERROR "Toundra builds for x64 only.")
 endif ()
-add_compile_definitions(TOUNDRA_ARCH_64=1)
 
 set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/lib)
 set(CMAKE_LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/lib)
