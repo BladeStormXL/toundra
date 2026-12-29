@@ -1,5 +1,7 @@
 #include "engine/graphics/post-effects/EffectGlow.h"
+#include <cmath>
 #include "engine/console/ConsoleVar.h"
+#include "engine/console/Types.h"
 #include "engine/graphics/post-effects/PassBox4.h"
 #include "engine/graphics/post-effects/PassGauss4.h"
 #include "engine/graphics/post-effects/PassGlow.h"
@@ -52,7 +54,7 @@ void EffectGlow::SetParameters(int32_t numParams, const int32_t* params) {
     color.b = params[2];
     color.g = params[2];
     color.r = params[2];
-    color.a = params[1];
+    color.a = static_cast<uint8_t>(std::lround(params[1] * this->m_userMult->m_floatValue));
 
     static_cast<PassGlowBase*>(this->m_altPasses[PASS_STAGE::COMBINE_PASS])->m_color = color;
     static_cast<PassGlowBase*>(this->m_passes[PASS_STAGE::COMBINE_PASS])->m_color = color;
@@ -60,6 +62,7 @@ void EffectGlow::SetParameters(int32_t numParams, const int32_t* params) {
 
 EffectGlow::EffectGlow() {
     this->m_cvar = CVar::Register("ffxGlow", "full screen glow effect", CVAR_FLAGS::CVAR_ARCHIVE, this->m_defaultEnabled ? "1" : "0", FFX::CVarCallback, 1, false, nullptr, false, CVarLimits::Switch());
+    this->m_userMult = CVar::Register("bloomUserMult", "Strength of the glow of ffxGlow (0-1), at once", CVAR_FLAGS::CVAR_ARCHIVE, "1", nullptr, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Between(0.0f, 1.0f));
 
     FFX::Tex* fullInputs[] = { &FFX::s_full };
     FFX::Tex* quartInputs[] = { &FFX::s_quart[0] };

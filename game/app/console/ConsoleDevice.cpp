@@ -598,6 +598,26 @@ static bool CVResampleQualityCallback(CVar* var, const char* oldValue, const cha
     return true;
 }
 
+static bool CVBrightnessCallback(CVar* var, const char* oldValue, const char* value, void* arg) {
+    CGxDevice::s_pictureColours.brightness = SStrToFloat(value);
+    return true;
+}
+
+static bool CVContrastCallback(CVar* var, const char* oldValue, const char* value, void* arg) {
+    CGxDevice::s_pictureColours.contrast = SStrToFloat(value);
+    return true;
+}
+
+static bool CVColorblindSimulatorCallback(CVar* var, const char* oldValue, const char* value, void* arg) {
+    CGxDevice::s_pictureColours.blindness = SStrToInt(value);
+    return true;
+}
+
+static bool CVColorblindWeaknessFactorCallback(CVar* var, const char* oldValue, const char* value, void* arg) {
+    CGxDevice::s_pictureColours.blindnessStrength = SStrToFloat(value);
+    return true;
+}
+
 static bool CVLowLatencyModeCallback(CVar* var, const char* oldValue, const char* value, void* arg) {
     CGxDevice::s_wantsLowLatency = SStrToInt(value) != 0;
     return true;
@@ -886,6 +906,10 @@ void RegisterGxCVars() {
     s_cvTargetFPS = CVar::Register("targetFPS", "The frames a second useTargetFPS holds (8-200). At once", CVAR_FLAGS::CVAR_ARCHIVE, "60", CVTargetFPSCallback, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Whole(8, 200));
     s_cvUseTargetFPS = CVar::Register("useTargetFPS", "The world's picture gets smaller by itself while the card is too slow for targetFPS, and RenderScale again after (0-1). At once. With gxMultisample above 1 each new size stops the game for a moment: there are fewer then", CVAR_FLAGS::CVAR_ARCHIVE, "0", CVUseTargetFPSCallback, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Switch());
     CVar::Register("DynamicRenderScaleMin", "The smallest picture useTargetFPS may take, in windows (0.333-1). At once", CVAR_FLAGS::CVAR_ARCHIVE, "0.333333", CVDynamicRenderScaleMinCallback, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Between(CGxDevice::LEAST_RENDER_SCALE, 1.0f));
+    CVar::Register("Brightness", "Brightness of the whole picture (0-100), at once: 50 leaves it as it is", CVAR_FLAGS::CVAR_ARCHIVE, "50", CVBrightnessCallback, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Between(0.0f, PictureColours::MOST_LEVEL));
+    CVar::Register("Contrast", "Contrast of the whole picture (0-100), at once: 50 leaves it as it is", CVAR_FLAGS::CVAR_ARCHIVE, "50", CVContrastCallback, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Between(0.0f, PictureColours::MOST_LEVEL));
+    CVar::Register("colorblindSimulator", "Help for the colour blind: 0 none, 1 protanopia, 2 deuteranopia, 3 tritanopia, at once", CVAR_FLAGS::CVAR_ARCHIVE, "0", CVColorblindSimulatorCallback, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Whole(0, 3));
+    CVar::Register("colorblindWeaknessFactor", "Strength of colorblindSimulator (0-1)", CVAR_FLAGS::CVAR_ARCHIVE, "0.5", CVColorblindWeaknessFactorCallback, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Between(0.0f, 1.0f));
 
     // The rate of the first format, the desktop's: a rate no screen is asked about would fall on any nearby one.
     SStrPrintf(value, sizeof(value), "%u", format.refreshRate);

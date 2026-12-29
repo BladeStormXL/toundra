@@ -14,6 +14,7 @@
 #include "engine/graphics/device/vulkan/Frames.h"
 #include "engine/graphics/device/vulkan/Pipelines.h"
 #include "engine/graphics/device/vulkan/LastCopyPass.h"
+#include "engine/graphics/device/vulkan/PictureColoursPass.h"
 #include "engine/graphics/device/vulkan/ResamplePass.h"
 #include "engine/graphics/device/vulkan/Swapchain.h"
 #include "engine/graphics/device/shader-translator/Interface.h"
@@ -191,6 +192,9 @@ class CGxDeviceVulkan : public CGxDevice {
     GxVk::LastCopyPass m_lastCopy;
     /// Brings the picture of the world to the size of the window's.
     GxVk::ResamplePass m_resample;
+    GxVk::PictureColoursPass m_colours;
+    /// While a finished picture is shown: what s_pictureColours made of it. Null where they leave it as it is.
+    GxVk::Image* m_coloured = nullptr;
     WaitBeforeInput m_waitBeforeInput;
     /// How long the frame under way was held back before its input.
     int64_t m_heldBack = 0;
@@ -255,8 +259,6 @@ class CGxDeviceVulkan : public CGxDevice {
     int32_t DeviceCreate(void* window, const CGxFormat& format) override;
     void DeviceDestroy() override;
     int32_t DeviceSetFormat(const CGxFormat& format) override;
-    void DeviceSetGamma(float gamma) override;
-    void DeviceSetGamma(const CGxGammaRamp& ramp) override;
     void DeviceOverride(EGxOverride override, uint32_t value) override;
     void LogCrashInfo(char* buffer, uint32_t size) override;
     void ScenePresent() override;
@@ -340,13 +342,11 @@ class CGxDeviceVulkan : public CGxDevice {
      */
     void IEnterFullScreen();
     /**
-     * Gives the desktop its display mode, its gamma and its pointer back.
+     * Gives the desktop its display mode and its pointer back.
      *
      * @param minimize  minimize the window when it was at another resolution than the desktop's
      */
     void ILeaveFullScreen(bool minimize);
-    /// Sets m_gammaRamp on the monitor in full screen, or the system's ramp back.
-    void IApplyGamma(bool enable);
     /// Shows the hardware cursor now when the pointer is over the window.
     void ICursorShow();
     static LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam);
@@ -520,6 +520,8 @@ class CGxDeviceVulkan : public CGxDevice {
      * The back buffer with one sample, resolved when it has several, outside a pass and ready to be copied from.
      */
     GxVk::Image& IBackBufferSource();
+    /// The finished picture with s_pictureColours, or null: they change nothing, or nothing is there to draw them.
+    GxVk::Image* IDrawColours();
     /**
      * The texture an image belongs to; null for the device's own images.
      */

@@ -11,9 +11,9 @@
 #include "engine/graphics/device/EmergencyMem.h"
 #include "engine/graphics/device/gpu-resources/Types.h"
 #include "engine/graphics/device/CGxFormat.h"
-#include "engine/graphics/device/CGxGammaRamp.h"
 #include "engine/graphics/device/CGxLight.h"
 #include "engine/graphics/device/CGxMatrixStack.h"
+#include "engine/graphics/device/PictureColours.h"
 #include "engine/graphics/device/gpu-resources/CGxTex.h"
 #include "engine/graphics/device/Types.h"
 #include "engine/storm/stpl.h"
@@ -158,8 +158,6 @@ class CGxDevice {
     CGxFormat m_format;
     CGxCaps m_caps;
     uint32_t m_baseMipLevel;
-    CGxGammaRamp m_gammaRamp;
-    CGxGammaRamp m_systemGammaRamp;
     GxWindowProc m_windowProc;
     int32_t m_context;
     int32_t m_intF5C;
@@ -230,8 +228,6 @@ class CGxDevice {
     virtual void DeviceDestroy();
     virtual int32_t DeviceSetFormat(const CGxFormat& format);
     virtual void DeviceSetBaseMipLevel(uint32_t baseMipLevel);
-    virtual void DeviceSetGamma(float gamma);
-    virtual void DeviceSetGamma(const CGxGammaRamp& ramp);
     virtual void* DeviceWindow() = 0;
     /// The card this one is made on; without a name where there is none.
     virtual GxAdapterInfo Adapter() const { return {}; }
@@ -415,6 +411,9 @@ class CGxDevice {
     static int32_t s_resampleQuality;
     /// dither: such a picture gets a noise when it is copied to a window of 8 bits, with the program of the player's files.
     static bool s_wantsLastCopyNoise;
+    /// Brightness, Contrast, Gamma and the help for the colour blind: the device follows with the next picture it shows, by the programs of the player's
+    /// files.
+    static PictureColours s_pictureColours;
     /// LowLatencyMode: a frame waits before it reads its input, not after. The device follows from the next frame on.
     static bool s_wantsLowLatency;
     /// foldedPipelines: once values that switch parts of a program off have been drawn for some seconds, the program is made without these parts.
@@ -492,7 +491,6 @@ class CGxDevice {
     void CursorSetDepth(float depth);
     uint32_t DeviceBaseMipLevel();
     void DeviceClearScreenShot();
-    void DeviceGamma(CGxGammaRamp& ramp);
     void DeviceGetRenderTarget(EGxBuffer buffer, CGxTex*& texture);
     void GetSurveyModeInfo(uint32_t& desktopWidth, uint32_t& desktopHeight, uint32_t& desktopBpp, uint32_t& width, uint32_t& height, uint32_t& bpp);
     void InitLights();
