@@ -53,6 +53,11 @@ a result, or to do the work instead. Left out are the drawing of the world and w
 may do; every reader of files is in. The program holds the list the client searches. The build writes the same for people, `Toundra.hooks.txt`,
 and `tools/hook-list` makes a C header of the functions you name. The table "hooks" of `game/extensions/ext_tables.h` says how to use them and what to respect.
 
+For an extension in C++, `cmake --build build/x64 --target HookHeaders` makes the headers of all these functions, `bin/Toundra-hooks-<commit>.zip`.
+They are those of this very build: one header for each source file, `wxl/hooks/<file>.hpp`, with the type, the name and the numbers of each
+function. When several source files have one name, the folders above it that tell them apart come before: `wxl/hooks/win64/Log.hpp`.
+`tools/hook-list/headers-check.sh` checks them.
+
 ## Files from a storage
 
 The files of the game can also come from a CASC storage in a folder, laid out as a TACT web server gives it (`v2/products/...`

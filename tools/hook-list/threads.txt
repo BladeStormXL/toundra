@@ -1,0 +1,113 @@
+# Functions that run on other threads than the main one, for the headers of the hooks. HookList follows what they call by itself, but only
+# plain calls: what a thread reaches by a function pointer, a virtual method or a std::function stands here too. A * stands for any text; what
+# the compiler made of a lambda has the place of the lambda in its name. A name that is no function of the program any more stops HookList.
+# What only a build for developers has is not here. Nor are SchedulerThreadProc, of which the only one is the main thread, and what draws
+# for a frame, which waits for its jobs: those jobs are here.
+
+# The jobs shared between the processors, the std::thread, and the jobs of JobThreads and of the makers of characters.
+Jobs::For<*>::__invoke
+std::__1::__thread_proxy<*
+std::__1::__function::__func<*AsyncFileRead.cpp:*',void ()>::operator()
+std::__1::__function::__func<*CharacterSheet.cpp:*',void ()>::operator()
+std::__1::__function::__func<*CoarseGroundDraw.cpp:*',void ()>::operator()
+std::__1::__function::__func<*CoarseGroundKeep.cpp:*',void ()>::operator()
+std::__1::__function::__func<*MapArea.cpp:*',void ()>::operator()
+std::__1::__function::__func<*Releases.cpp:*',void ()>::operator()
+std::__1::__function::__func<*TerrainSquares.cpp:*',void ()>::operator()
+
+# The functions of the threads.
+AsyncFileReadThread
+CCharacterComponent::ThreadProc
+CharacterSheet.cpp!`anonymous namespace'::MakerThread
+Grunt::Timer::ThreadProc
+GxVk::GamePipelines::Run
+Jobs.cpp!`anonymous namespace'::ThreadProc
+JobThreads.cpp!`anonymous namespace'::ThreadProc
+MiniDumpThreadProc
+ProcessCompletionCallbackThread
+ProgressWindow::Window::Run
+ReadResponseData
+S_Thread::s_SLaunchThread
+StreamingThreadProc
+System_Log::LogThread
+System_MPQGlobals::Worker::ThreadProc
+System_Thread::ThreadStarter
+System_Thread::ThreadWorker::Executive
+WaitPumpingNetwork
+WowConnectionNet::NetworkThreadProc
+WowConnectionNet::WorkerThreadProc
+
+# What Windows calls: on threads of its own, on that of a window which is not the game's, on the one where a fault happened.
+ExceptionFilterWin32
+InternetCallback
+ProgressWindow::Window::WindowProc
+ReportBrokenCalls
+
+# What the threads that read files are given to do.
+CMapArea::ParseCallback
+CMapObj::ParseCallback
+CMapObjGroup::ParseCallback
+IOChecksumUnit::ChecksumJob
+IOMopaqSectorReadUnit::DecompressSectors
+IOMopaqSectorWriteUnit::CompressBlock
+ModelBoneSetFile::Parse
+ModelFileLoad::ReadModelFile
+ModelFileLoad::ReadSkinFile
+ModelGeometryStore::Make*
+ModelGeometryStore::Take
+ModelKeysLoad::Read
+ModelLevelLoad::Read
+SoundEngine.cpp!`anonymous namespace'::ArchiveFile::read
+SoundEngine.cpp!`anonymous namespace'::ArchiveFile::size
+Tables.cpp!`anonymous namespace'::Read<*
+
+# What each thread makes for itself when it first asks.
+Toundra::Thread::LocalObject<*>::Delete
+Toundra::Thread::LocalObject<*>::New
+
+# What the threads of the network tell.
+BattlenetApplication::WC*
+Grunt::ClientLink::Call
+Grunt::ClientLink::Cmd*
+Grunt::ClientLink::Expired
+Grunt::ClientLink::WC*
+ClientServices::FileData
+ClientServices::GetCdKeys
+ClientServices::GetLoginServer
+ClientServices::LoginServerStatus
+ClientServices::RealmEnumCallback
+GruntLogin::CantConnect
+GruntLogin::Connected
+GruntLogin::Disconnected
+GruntLogin::GetLogonMethod
+GruntLogin::GetMatrixProof
+GruntLogin::GetPinInfo
+GruntLogin::GetTokenInfo
+GruntLogin::GetVersionProof
+GruntLogin::LogonResult
+GruntLogin::NextSecurityState
+GruntLogin::ReconnectResult
+GruntLogin::SetMatrixInfo
+GruntLogin::SetPinInfo
+GruntLogin::SetTokenInfo
+InitializePropContext
+Login::FileData
+Login::GetCdKeys
+Login::GetFileStatus
+Login::OnlineIdle
+Login::RealmListResult
+NetClient::WC*
+
+# What the thread of a download tells.
+DownloadFileCallback::Completed
+DownloadFileCallback::GetContentLength
+DownloadFileCallback::ReceivedData
+DownloadFileCallback::Stop
+DownloadFileCallback::WantData
+System_Streaming::HttpCallback::Completed
+System_Streaming::HttpCallback::ReceivedData
+Toundra::Streaming::TransportHttpCallback::Completed
+Toundra::Streaming::TransportHttpCallback::ReceivedData
+Toundra::Streaming::TransportHttpCallback::Stop
+Tracker::TrackerHttpDataDownloadCallBack::Completed
+Tracker::TrackerHttpDataDownloadCallBack::ReceivedData
