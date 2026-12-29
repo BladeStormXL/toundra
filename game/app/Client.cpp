@@ -433,6 +433,11 @@ static int32_t EnableCallback(const void* data, void* param) {
 
 static void SetDefaults(OPTION_PAGE page) {
     if (page == OPTION_PAGE_0) {
+        if (s_desktopGammaCvar) {
+            s_desktopGammaCvar->Set("0", true, false, false, true);
+            s_desktopGammaCvar->Update();
+        }
+
         if (s_gammaCvar) {
             s_gammaCvar->Set("1.0", true, false, false, true);
             s_gammaCvar->Update();
@@ -2051,6 +2056,7 @@ uint32_t ClientSetTimer(uint32_t delay, EVENTHANDLERGUIDFUNC handler, uint64_t g
 
 static const char* s_filterNames[] = { "general", "world", "ui", "animation", "models", "objects", "sound", "movement", "network" };
 
+CVar* s_desktopGammaCvar;
 CVar* s_gammaCvar;
 
 static CVar* s_cvErrorFilter;
@@ -2285,8 +2291,18 @@ static bool ErrorDisplayFilterCallback(CVar* var, const char* oldValue, const ch
     return true;
 }
 
+// With the brightness of the desktop the screen is left as Windows has it.
+static void ApplyGamma(bool ofDesktop, float gamma) {
+    g_theGxDevicePtr->DeviceSetGamma(ofDesktop ? 1.0f : gamma);
+}
+
 static bool GammaCallback(CVar* var, const char* oldValue, const char* value, void* arg) {
-    g_theGxDevicePtr->DeviceSetGamma(SStrToFloat(value));
+    ApplyGamma(s_desktopGammaCvar->m_intValue != 0, SStrToFloat(value));
+    return true;
+}
+
+static bool DesktopGammaCallback(CVar* var, const char* oldValue, const char* value, void* arg) {
+    ApplyGamma(SStrToInt(value) != 0, s_gammaCvar ? s_gammaCvar->m_floatValue : 1.0f);
     return true;
 }
 
@@ -2328,6 +2344,7 @@ void ClientRegisterConsoleCommands() {
     s_cvErrorLevelMin = CVar::Register("ErrorLevelMin", nullptr, CVAR_FLAGS::CVAR_NONE, "2", ErrorDisplayMinLevelCallback, CATEGORY_DEBUG, false, nullptr, false, CVarLimits::Whole(0, 3));
     s_cvErrorLevelMax = CVar::Register("ErrorLevelMax", nullptr, CVAR_FLAGS::CVAR_NONE, "3", ErrorDisplayMaxLevelCallback, CATEGORY_DEBUG, false, nullptr, false, CVarLimits::Whole(0, 3));
     s_cvErrorFilter = CVar::Register("ErrorFilter", nullptr, CVAR_FLAGS::CVAR_NONE, "all", ErrorDisplayFilterCallback, CATEGORY_DEBUG, false, nullptr, false);
+    s_desktopGammaCvar = CVar::Register("DesktopGamma", nullptr, CVAR_FLAGS::CVAR_NONE, "0", DesktopGammaCallback, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Switch());
     s_gammaCvar = CVar::Register("Gamma", nullptr, CVAR_FLAGS::CVAR_NONE, "1.0", GammaCallback, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Between(0.3f, 2.8f));
     g_lastCharacterIndexVar = CVar::Register("lastCharacterIndex", "Last character selected", CVAR_FLAGS::CVAR_NONE, "0", nullptr, CATEGORY_GAME, false, nullptr, false);
     g_readTOSVar = CVar::Register("readTOS", "Status of the TOS", CVAR_FLAGS::CVAR_NONE, "0", nullptr, CATEGORY_GAME, false, nullptr, false);

@@ -472,6 +472,7 @@ bool CVar::Set(const char* value, bool setValue, bool setReset, bool setDefault,
         corrected = this->m_limits->Corrected(value);
 
         if (!corrected) {
+            ConsolePrintf("%s takes a number from %g to %g.", this->m_key.m_str, this->m_limits->Lowest(), this->m_limits->most);
             return true;
         }
 

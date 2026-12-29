@@ -12,7 +12,6 @@ constexpr uint32_t CHARACTER = CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CHARACTER;
 
 constexpr UnreadSettings::Setting SETTINGS[] = {
     // The device and the picture.
-    { "DesktopGamma", "0", MACHINE },
     { "fixedFunction", "0", MACHINE },
     { "gxAspect", "1", MACHINE },
     { "gxCursor", "1", MACHINE },

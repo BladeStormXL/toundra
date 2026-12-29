@@ -153,6 +153,7 @@ extern CVar* s_cvExpansionMovie;
 extern CVar* s_cvMovie;
 extern CVar* s_cvTextureFilteringMode;
 extern uint8_t s_expansionLevel;
+extern CVar* s_desktopGammaCvar;
 extern CVar* s_gammaCvar;
 extern WOW_LOCALE s_locale;
 extern const char* s_iniLocaleNames[NUM_LOCALES];

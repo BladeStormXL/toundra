@@ -95,7 +95,7 @@ static bool ChaosModeHandler(CVar* var, const char* oldValue, const char* value,
 }
 
 void SI2::RegisterSoundEngineCVars() {
-    CVar::Register("Sound_NumChannels", "number of sound channels", CVAR_FLAGS::CVAR_NONE, "32", nullptr, 7, false, nullptr, false, CVarLimits::Whole(12, 128));
+    CVar::Register("Sound_NumChannels", "number of sound channels", CVAR_FLAGS::CVAR_NONE, "32", nullptr, 7, false, nullptr, false, CVarLimits::Whole(32, 128)); // the slider of 3.3.5 goes by 32 from the least
     CVar::Register("Sound_EnableReverb", "", CVAR_FLAGS::CVAR_NONE, "0", EnableReverbHandler, 7, false, nullptr, false, CVarLimits::Switch());
     CVar::Register("Sound_OutputDriverIndex", "", CVAR_FLAGS::CVAR_NONE, "0", OutputDriverIndexHandler, 7, false, nullptr, false);
     CVar::Register("Sound_OutputDriverName", "", CVAR_FLAGS::CVAR_NONE, "Primary Sound Driver", nullptr, 7, false, nullptr, false);

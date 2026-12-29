@@ -1627,7 +1627,7 @@ BOOL CGGameUI::CanPerformAction(uint32_t action) {
 void CGGameUI::InitializeFrameXML() {
     CGChat::Pause();
 
-    g_taintLogCVar = CVar::Register("taintLog", "Whether taint logging is enabled", CVAR_FLAGS::CVAR_NONE, "0", SetTaintLogCallback, 5, false, nullptr, false, CVarLimits::Switch());
+    g_taintLogCVar = CVar::Register("taintLog", "Log of the taint of scripts: 0 none, 1 the actions that were blocked, 2 everything", CVAR_FLAGS::CVAR_NONE, "0", SetTaintLogCallback, 5, false, nullptr, false, CVarLimits::Whole(0, 2));
     g_scriptProfileCVar = CVar::Register("scriptProfile", "Whether or not script profiling is enabled", CVAR_FLAGS::CVAR_NONE, "0", nullptr, 5, false, nullptr, false, CVarLimits::Switch());
 
     CRect windowRect = { 0.0f, 0.0f, 0.0f, 0.0f };

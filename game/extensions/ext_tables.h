@@ -374,7 +374,8 @@ typedef struct ext_interface_api {
      * When, in the login screens: once their first file is about to load, so from a script file of theirs, from an OnLoad,
      * from the function of set_load for EXT_INTERFACE_GLUE with `after` 1, and later from a script function, an event or
      * a frame. In the game: the same, from the first file of its table of contents on (after them only, in a client before
-     * the one that says so here), so before the addons of the player, until the interface begins to go.
+     * the one that says so here), so before the addons of the player, until the interface begins to go. The texts the
+     * client later formats are taken as they stand when that list ends: one that a file of yours replaced has to take the same values.
      *
      * A load may be asked from a file of another load, 8 deep at most. Asked from an OnLoad, a frame of the files that
      * inherits a virtual template still being loaded at that moment is made without it, with a line in the log.

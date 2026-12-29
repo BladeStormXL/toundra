@@ -4,7 +4,7 @@
 #include <span>
 
 /**
- * Settings of the 3.3.5 client that nothing reads any more.
+ * Settings of the 3.3.5 client that nothing in the code of the client reads any more.
  *
  * They are known to the console and to scripts, and a value is kept in the file of their scope: the interface of 3.3.5
  * and its addons read and write them, and a name that is missing is an error of theirs. None has limits, a callback or a
