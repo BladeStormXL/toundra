@@ -1,0 +1,68 @@
+#pragma once
+
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <string_view>
+#include <vector>
+#include "engine/casc/Catalogue.h"
+#include "engine/casc/PackedFile.h"
+
+/**
+ * The files of the game out of a storage in Blizzard's network format (engine/casc) and of the loose folders over it, in place
+ * of the archives. SFile asks it last; without a storage none of it answers.
+ *
+ * Open and Mount are for the thread that starts the client, while no other one asks for files. The others are for any thread. The
+ * storage stays open until the process ends.
+ */
+namespace StorageFiles {
+
+/** Where a file is: in a loose folder, or in the storage. */
+struct Place {
+    /// The path of the loose file; empty for one of the storage.
+    std::string loosePath;
+    Casc::CatalogueEntry entry;
+};
+
+/**
+ * Finds the storage and which files it has. Nothing of it is found by its name before Mount.
+ *
+ * @param folder         as a web server gives it, with v2/products in it; from the folder of the client, or a whole path
+ * @param product        empty: the only one of the folder
+ * @param cataloguePath  the file the list of its files is kept in
+ * @return false with the reason
+ */
+bool Open(const std::string& folder, const std::string& product, const std::string& cataloguePath, std::string& error);
+bool IsOpen();
+/// Whether its files are found: from Mount on.
+bool IsMounted();
+/// The languages (Casc::Language) the files of the storage are for.
+uint32_t GetLanguages();
+/// Which storage it is and what it holds, for a log.
+std::string Describe();
+
+/**
+ * From here on its files are found: those for `language` and those for all, never one for another language only.
+ *
+ * @param looseFolders  folders with the tree of the game, asked before the storage, the first one first
+ */
+void Mount(uint32_t language, const std::vector<std::string>& looseFolders);
+
+/**
+ * The file of a name. "fdid\<number>.<extension>" is the file of that number, whatever the extension, when no loose folder has
+ * one of that very name.
+ */
+bool Find(const char* name, Place& place);
+/// The same in the storage only.
+bool FindStored(const char* name, Casc::CatalogueEntry& entry);
+/// Never null; its Check says whether it can be read.
+std::unique_ptr<Casc::PackedFile> OpenFile(const Casc::CatalogueEntry& entry);
+
+/// Whole paths, with their last separator, in the order they are asked in.
+const std::vector<std::string>& GetLooseFolders();
+/// The names of the storage that start with `prefix`, in any case, and that a read finds.
+void ListStored(std::string_view prefix, int32_t (*callback)(const char* name, void* param), void* param);
+/// The same, with those of the loose folders first. Each name is told once, whatever its case. A callback that answers 0 ends it.
+void List(std::string_view prefix, int32_t (*callback)(const char* name, void* param), void* param);
+
+} // namespace StorageFiles

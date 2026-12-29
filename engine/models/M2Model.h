@@ -374,8 +374,7 @@ class CM2Model {
 #endif
 
     static TSGrowableArray<M2ModelCallback> s_callbacks;
-    static TSGrowableArray<C3Vector> s_collisionPositions;
-    static TSGrowableArray<uint32_t> s_collisionCodes;
+
 
     static int32_t __stdcall SequenceCallback(M2SequenceCallback callback, CM2Model* model, uint32_t boneId, uint32_t sequenceId, int32_t interrupted, uint32_t time, uint32_t sequenceIndex, uint32_t startTime, uint64_t param);
     static void RenderModelBatchesShadowMap(const CModelBatchList& untextured, const CModelBatchList& textured);

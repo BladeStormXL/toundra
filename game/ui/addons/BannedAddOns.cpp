@@ -1,5 +1,6 @@
 #include "game/ui/addons/BannedAddOns.h"
 #include <cstring>
+#include "engine/base/HookPoint.h"
 #include "engine/platform/OsFile.h"
 #include "engine/storm/storm.h"
 #include "engine/storm/crypto/MD5.h"
@@ -182,6 +183,7 @@ BannedAddOnCache* FindBannedAddOn(const char* name, const char* version) {
     return nullptr;
 }
 
+HOOK_KEPT // which addon is never loaded
 bool IsBannedAddOn(const char* name, const char* version) {
     return FindBannedAddOn(name, version) != nullptr;
 }

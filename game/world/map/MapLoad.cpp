@@ -26,6 +26,7 @@
 #include <malloc.h>
 #include <cstring>
 #include <cmath>
+#include "engine/base/HookPoint.h"
 #include "engine/base/Handle.h"
 #include "engine/base/ObjectAlloc.h"
 #include "engine/base/RCString.h"
@@ -645,14 +646,15 @@ void CMap::PlaceGlobalBuilding(const TerrainMap& map) {
 void CMap::LoadWdt() {
     SFileImpl* file = nullptr;
     SFileOpenFile(CMap::wdtFilename, &file);
+    const bool isUnreadable = !file && SFile::WasUnreadable();
 
-    if (!file) {
+    if (!file && !isUnreadable) {
         SErrDisplayAppFatal("CMap::LoadWdt() failed %s\n", CMap::wdtFilename);
     }
 
-    const uint32_t size = SFileGetFileSize(file, nullptr);
+    const uint32_t size = isUnreadable ? 0 : SFileGetFileSize(file, nullptr);
     const std::unique_ptr<std::byte[]> bytes = std::make_unique_for_overwrite<std::byte[]>(size ? size : 1);
-    const bool wasRead = SFileReadFile(file, bytes.get(), size, nullptr, nullptr, 0) != 0;
+    const bool wasRead = !isUnreadable && SFileReadFile(file, bytes.get(), size, nullptr, nullptr, 0) != 0;
     SFileCloseFile(file);
 
     ReadReport report;
@@ -687,6 +689,7 @@ void CMap::LoadWdt() {
     CMap::ValidateShaders();
 }
 
+HOOK_KEPT // the lights of a draw
 void CMapStaticEntity::SelectUnderwater(CM2Lighting* lighting) {
     if (!(this->staticFlags & MAP_STATIC_FLAGS::MAP_STATIC_FLAG_IN_LIQUID)) {
         lighting->m_flags = (lighting->m_flags & ~CM2Lighting::LIQUID_SIDES_MASK) | CM2Lighting::ABOVE_LIQUID;

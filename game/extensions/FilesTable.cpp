@@ -52,7 +52,7 @@ namespace ExtensionTables {
         OpenFile open;
 
         if (!SFile::OpenEx(nullptr, name, 0, &open.m_file) || !open.m_file) {
-            return EXT_FILE_NOT_FOUND;
+            return SFile::WasUnreadable() ? EXT_FILE_NOT_READ : EXT_FILE_NOT_FOUND;
         }
 
         uint32_t sizeHigh = 0;

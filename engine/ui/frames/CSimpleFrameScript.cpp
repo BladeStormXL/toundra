@@ -7,6 +7,7 @@
 #include "engine/ui/frames/CSimpleFrame.h"
 #include "engine/memory/CDataAllocator.h"
 #include "engine/base/Coordinate.h"
+#include "engine/base/HookPoint.h"
 #include "engine/base/Status.h"
 #include "engine/ui/frames/CBackdropGenerator.h"
 #include "engine/ui/animations/CSimpleAlphaAnim.h"
@@ -582,6 +583,7 @@ static int32_t Script_IsEventRegistered(lua_State* L) {
     return 1;
 }
 
+HOOK_KEPT // lets any script change the attributes in combat
 static int32_t Script_AllowAttributeChanges(lua_State* L) {
     CSimpleFrame* frame = static_cast<CSimpleFrame*>(FrameScript_GetObjectThis(L, CSimpleFrame::GetObjectType()));
 
@@ -592,6 +594,7 @@ static int32_t Script_AllowAttributeChanges(lua_State* L) {
     return 0;
 }
 
+HOOK_KEPT // a secure script asks it before it acts
 static int32_t Script_CanChangeAttribute(lua_State* L) {
     CSimpleFrame* frame = static_cast<CSimpleFrame*>(FrameScript_GetObjectThis(L, CSimpleFrame::GetObjectType()));
 

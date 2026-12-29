@@ -2,6 +2,7 @@
 #include <cstdint>
 #include "engine/ui/frames/CScriptRegion.h"
 #include "engine/base/Coordinate.h"
+#include "engine/base/HookPoint.h"
 #include "engine/base/Status.h"
 #include "engine/ui/frames/CFramePoint.h"
 #include "engine/ui/animations/CSimpleAnimGroup.h"
@@ -18,6 +19,7 @@
 #include "third-party/lua-5.1/src/lauxlib.h"
 #include "third-party/lua-5.1/src/lua.h"
 
+HOOK_KEPT // a secure script asks it before it acts
 static int32_t Script_IsProtected(lua_State* L) {
     CScriptRegion* region = static_cast<CScriptRegion*>(FrameScript_GetObjectThis(L, CScriptRegion::GetObjectType()));
 
@@ -36,6 +38,7 @@ static int32_t Script_IsProtected(lua_State* L) {
     return 2;
 }
 
+HOOK_KEPT // a secure script asks it before it acts
 static int32_t Script_CanChangeProtectedState(lua_State* L) {
     CScriptRegion* region = static_cast<CScriptRegion*>(FrameScript_GetObjectThis(L, CScriptRegion::GetObjectType()));
 

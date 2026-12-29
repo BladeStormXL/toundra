@@ -2876,7 +2876,7 @@ int wmain(int argc, wchar_t** argv) {
         lua_State* L = FrameScript_GetContext();
         const ext_interface_api& interface_ = ExtensionTables::g_interface;
         FrameScript_RegisterFunction("DRegister", ClientRegister);
-        CHECK(interface_.struct_size == 80);
+        CHECK(interface_.struct_size == 88);
 
         for (const char* wrong : { ".", ".Add", "DLib.", "DLib..Add", "DLib.Add.More", "a.b.c", ".DLib.Add" }) {
             CHECK(interface_.register_function(wrong, TestTemp, nullptr) == 0 && interface_.register_function(wrong, nullptr, nullptr) == 0);
@@ -3220,6 +3220,7 @@ int wmain(int argc, wchar_t** argv) {
 
     ListsCases();
     ProgressCases();
+    StorageCases();
     ShaderCases();
     XmlCases();
     DrawingCases();

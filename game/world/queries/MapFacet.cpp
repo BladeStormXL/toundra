@@ -3,10 +3,12 @@
 #include "game/world/lighting/WorldLightingConstants.h"
 #include "game/world/map/MapDefs.h"
 #include "engine/graphics/shader-effects/ShadowCache.h"
+#include <algorithm>
 #include <cfloat>
 #include <malloc.h>
 #include <cstring>
 #include <cmath>
+#include <vector>
 #include "engine/base/Handle.h"
 #include "engine/base/ObjectAlloc.h"
 #include "engine/base/RCString.h"
@@ -54,6 +56,7 @@
 #include "game/world/liquid/CChunkLiquid.h"
 #include "game/world/map/CMapBaseObjLink.h"
 #include "game/world/queries/CWorldMath.h"
+#include "game/world/queries/QueryAhead.h"
 #include "game/world/lighting/DayNight.h"
 #include "game/world/lighting/DayNight__DNInfo.h"
 #include "game/world/doodads/DetailDoodad.h"
@@ -250,6 +253,11 @@ bool CMap::CreateFlightBoundsFacets(int32_t areaX, int32_t areaY, CAaBox* box, W
 }
 
 void CMap::AppendMapObjFacets(CMapDoodadDef* def, CAaBox* box, World::FacetData* facets) {
+    // A model that is not ready makes itself ready when it is asked.
+    if (!(def->model->m_runtimeFlags & M2_FLAGS::M2_INITIALIZED) && QueryAhead::Fail()) {
+        return;
+    }
+
     uint32_t first = facets->facets.Count();
 
     def->model->GetCollisionFacets(*box, def->mat, facets->facets);
@@ -262,9 +270,41 @@ void CMap::AppendMapObjFacets(CMapDoodadDef* def, CAaBox* box, World::FacetData*
     }
 }
 
-void CMap::AppendDestructibleFacets(World::ObjectCollisionData* data, CAaBox* box, World::FacetData* facets, WOWGUID guid) {
+void CMap::ObjectSetSolidBounds(CMapEntity* entity, const CAaBox& bounds) {
+    if (memcmp(&entity->solidBounds, &bounds, sizeof(CAaBox))) {
+        entity->solidBounds = bounds;
+        CMap::SolidsChanged();
+    }
+}
+
+const World::ObjectCollisionAnswer& CMap::AskObject(CMapEntity& entity, uint32_t flags) {
+    if (!entity.lastAnswer) {
+        entity.lastAnswer = std::make_unique<World::ObjectCollisionAnswer>();
+    }
+
+    World::ObjectCollisionAnswer& answer = *entity.lastAnswer;
+    answer.guid = WOWGUID{ entity.funcParam64 };
+    answer.isSolid = World::s_objectCollisionCallback(&answer.guid, entity.funcParam32, &answer.data, flags);
+    return answer;
+}
+
+bool CMap::AreAsGuessed(const std::vector<GuessedObject>& objects, uint32_t flags) {
+    return std::ranges::all_of(objects, [flags](const GuessedObject& object) {
+        const World::ObjectCollisionAnswer& guess = object.answer;
+        const World::ObjectCollisionAnswer& now = CMap::AskObject(*object.entity, flags);
+
+        if (!now.isSolid || !guess.isSolid) {
+            return now.isSolid == guess.isSolid;
+        }
+
+        return now.guid == guess.guid && now.data.m_model == guess.data.m_model && !memcmp(&now.data.m_bounds, &guess.data.m_bounds, sizeof(CAaBox))
+            && !memcmp(&now.data.m_mat, &guess.data.m_mat, sizeof(C44Matrix));
+    });
+}
+
+void CMap::AppendDestructibleFacets(const World::ObjectCollisionData& data, CAaBox* box, World::FacetData* facets, WOWGUID guid) {
     uint32_t first = facets->facets.Count();
-    data->m_model->GetCollisionFacets(*box, data->m_mat, facets->facets);
+    data.m_model->GetCollisionFacets(*box, data.m_mat, facets->facets);
     uint32_t count = facets->facets.Count();
     facets->facetIds.SetCount(count);
 
@@ -324,6 +364,19 @@ bool CMap::GetMapObjFacets(CFrustum* frustum, World::FacetData* facets, uint32_t
     return result;
 }
 
+/// What the box query of this thread already took: an object hangs on several groups and chunks. Kept for its memory.
+static thread_local std::vector<const CMapBaseObj*> t_taken;
+
+/** Notes that the box query of this thread takes an object. False when it already had it. */
+static bool Take(const CMapBaseObj& object) {
+    if (std::ranges::find(t_taken, &object) != t_taken.end()) {
+        return false;
+    }
+
+    t_taken.push_back(&object);
+    return true;
+}
+
 bool CMap::GetDoodadDefFacets(TSList<CMapBaseObjLink, TSGetExplicitLink<CMapBaseObjLink> >* linkList, CAaBox* box, World::FacetData* facets, uint32_t flags) {
     if (!(flags & WORLD_QUERY_DOODAD_MASK)) {
         return true;
@@ -332,7 +385,7 @@ bool CMap::GetDoodadDefFacets(TSList<CMapBaseObjLink, TSGetExplicitLink<CMapBase
     for (CMapBaseObjLink* link = linkList->Head(); link; link = linkList->Next(link)) {
         CMapDoodadDef* def = static_cast<CMapDoodadDef*>(link->owner);
 
-        if ((def->flags & MAPOBJ_FLAG_NO_HITTEST) || def->queryTag == CMap::s_queryTag || !def->model) {
+        if ((def->flags & MAPOBJ_FLAG_NO_HITTEST) || !def->model) {
             continue;
         }
 
@@ -340,23 +393,26 @@ bool CMap::GetDoodadDefFacets(TSList<CMapBaseObjLink, TSGetExplicitLink<CMapBase
             continue;
         }
 
-        CAaBox bbox = def->collideExt;
-
-        if (!(def->flags & MAPOBJ_FLAG_PREPARED)) {
-            def->staticFlags |= MAP_STATIC_FLAGS::MAP_STATIC_FLAG_STREAMING_LOAD_PENDING;
-            CAaBox modelBox = def->model->m_shared->m_boundingBox;
-            CWorldMath::TransformAABox(def->mat, modelBox, bbox);
-        }
-
-        if (box->Intersects(bbox)) {
-            if (def->flags & MAPOBJ_FLAG_PREPARED) {
+        if (def->flags & MAPOBJ_FLAG_PREPARED) {
+            if (box->Intersects(def->collideExt) && Take(*def)) {
                 CMap::AppendMapObjFacets(def, box, facets);
-            } else {
-                World::AddAaBoxFacets(&bbox, facets);
             }
+
+            continue;
         }
 
-        def->queryTag = CMap::s_queryTag;
+        if (QueryAhead::Fail()) {
+            return false;
+        }
+
+        def->staticFlags |= MAP_STATIC_FLAGS::MAP_STATIC_FLAG_STREAMING_LOAD_PENDING;
+        CAaBox modelBox = def->model->m_shared->m_boundingBox;
+        CAaBox bbox;
+        CWorldMath::TransformAABox(def->mat, modelBox, bbox);
+
+        if (box->Intersects(bbox) && Take(*def)) {
+            World::AddAaBoxFacets(&bbox, facets);
+        }
     }
 
     return true;
@@ -374,18 +430,46 @@ void CMap::QueryDestructibleFacets(TSList<CMapBaseObjLink, TSGetExplicitLink<CMa
             break;
         }
 
-        if (entity->queryTag == CMap::s_queryTag || (entity->staticFlags & MAP_STATIC_FLAGS::MAP_STATIC_FLAG_HIDDEN)) {
+        if (!box->Intersects(entity->solidBounds)) {
+#if defined(WOWDECOMP_ASSERTIONS)
+            if (!QueryAhead::IsRunning()) {
+                World::ObjectCollisionData told;
+                WOWGUID owner{ entity->funcParam64 };
+                STORM_ASSERT(!World::s_objectCollisionCallback(&owner, entity->funcParam32, &told, flags) || !box->Intersects(told.m_bounds));
+            }
+#endif
             continue;
         }
 
-        World::ObjectCollisionData data;
-        WOWGUID guid = WOWGUID{ entity->funcParam64 };
 
-        if (World::s_objectCollisionCallback(&guid, entity->funcParam32, &data, flags) && box->Intersects(data.m_bounds)) {
-            CMap::AppendDestructibleFacets(&data, box, facets, guid);
+        if ((entity->staticFlags & MAP_STATIC_FLAGS::MAP_STATIC_FLAG_HIDDEN) || !Take(*entity)) {
+            continue;
         }
 
-        entity->queryTag = CMap::s_queryTag;
+        // What an object is like, only the object says, on the main thread. Ahead of it the last answer is the guess.
+        if (QueryAhead* ahead = QueryAhead::GetRunning()) {
+            const World::ObjectCollisionAnswer* guess = entity->lastAnswer.get();
+
+            if (!guess || (guess->isSolid && (guess->data.m_model != entity->model || !(entity->model->m_runtimeFlags & M2_FLAGS::M2_INITIALIZED)))) {
+                QueryAhead::Fail();
+                return;
+            }
+
+            ahead->Guess(*entity, *guess);
+
+            if (guess->isSolid && box->Intersects(guess->data.m_bounds)) {
+                CMap::AppendDestructibleFacets(guess->data, box, facets, guess->guid);
+            }
+
+            continue;
+        }
+
+        const World::ObjectCollisionAnswer& answer = CMap::AskObject(*entity, flags);
+
+        if (answer.isSolid && box->Intersects(answer.data.m_bounds)) {
+            STORM_ASSERT(!memcmp(&answer.data.m_bounds, &entity->solidBounds, sizeof(CAaBox)));
+            CMap::AppendDestructibleFacets(answer.data, box, facets, answer.guid);
+        }
     }
 }
 
@@ -467,7 +551,7 @@ bool CMap::GetChunkFacets(int32_t chunkX, int32_t chunkY, CiRect* subRect, CFrus
     return first != facetData->facets.Count();
 }
 
-bool CMap::GetMapObjFacets(CAaBox* queryBox, CAaBox* box, World::FacetData* facets, uint32_t flags, uint32_t* status) {
+bool CMap::GetMapObjFacets(CAaBox* queryBox, CAaBox* box, World::FacetData* facets, uint32_t flags) {
     CAaBox localBox;
     localBox.b = C3Vector(0.0f, 0.0f, 0.0f);
     localBox.t = C3Vector(0.0f, 0.0f, 0.0f);
@@ -521,14 +605,7 @@ bool CMap::GetMapObjFacets(CAaBox* queryBox, CAaBox* box, World::FacetData* face
 
         if (owner->TestBounds(localBox)) {
             if (flags & WORLD_QUERY_WMO_MASK) {
-                World::TriData::ResetPools();
-                World::TriData triData;
-                owner->GetTris(localBox, flags, &triData, def);
-                World::TriDataToFacetData(&triData, facets, def->objectGuid);
-
-                if (status) {
-                    *status |= World::TriData::statusFlags;
-                }
+                owner->AppendFacets(localBox, flags, *facets, *def);
             }
 
             if (flags & WORLD_QUERY_LIQUID_MASK) {
@@ -693,14 +770,17 @@ bool CMap::QueryFacets(CFrustum* frustum, World::FacetData* facetData, uint32_t 
     return facetData->facets.Count() != 0;
 }
 
-bool CMap::GetFacets(CAaBox* queryBox, CAaBox* box, World::FacetData* facetData, uint32_t flags, uint32_t* status) {
+bool CMap::GetFacets(CAaBox* queryBox, CAaBox* box, World::FacetData* facetData, uint32_t flags) {
     STORM_ASSERT(facetData);
 
-    CMap::mapGetFacetsCount++;
-    CMap::s_queryTag++;
+    if (!QueryAhead::IsRunning()) {
+        CMap::mapGetFacetsCount++;
+    }
+
+    t_taken.clear();
     facetData->facets.SetCount(0);
 
-    if (!CMap::GetMapObjFacets(queryBox, box, facetData, flags, status)) {
+    if (!CMap::GetMapObjFacets(queryBox, box, facetData, flags)) {
         return false;
     }
 

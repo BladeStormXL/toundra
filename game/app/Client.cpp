@@ -4,12 +4,14 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <string>
 #include "game/app/Client.h"
 #include "engine/base/Base.h"
 #include "engine/base/CmdLine.h"
 #include "engine/base/Processor.h"
 #include "engine/blizzard-core/util/OggDecompress.h"
 #include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/blizzard-core/files/StorageFiles.h"
 #include "engine/blizzard-core/mpq/Types.h"
 #include "engine/blizzard-core/streaming/Manifests.h"
 #include "engine/blizzard-core/streaming/Streaming.h"
@@ -63,6 +65,7 @@
 #include "game/world/time/GameTime.h"
 #include "game/data/names/ValidateName.h"
 #include "game/app/ClientCommands.h"
+#include "game/app/ClientStorage.h"
 #include "game/ui/login/CGlueMgr.h"
 #include "game/ui/login/GlueMgr.h"
 #include "game/app/Hardware.h"
@@ -587,6 +590,10 @@ static bool BuildDataFileName(int32_t directory, char* buffer, uint32_t size, co
 }
 
 bool CheckDataFilesExist() {
+    if (StorageFiles::IsOpen()) {
+        return true;
+    }
+
     char installPath[1024] = {};
     char dataPath[1024];
     char parentPath[1024];
@@ -609,6 +616,11 @@ static void CheckAvailableLocales(char* locale) {
     for (int32_t i = 0; i < NUM_DB_LOCALES; i++) {
         char path[1024];
         g_hasIsoLocale[i] = false;
+
+        if (StorageFiles::IsOpen()) {
+            g_hasIsoLocale[i] = (StorageFiles::GetLanguages() & Casc::LanguageOf(g_localeNames[i])) != 0;
+            continue;
+        }
 
         for (int32_t directory = 0; directory < 3; directory++) {
             if (BuildDataFileName(directory, path, sizeof(path), s_archives[ARCHIVE_INDEX_LOCALE].m_name, g_localeNames[i]) && OsFileExists(path)) {
@@ -1187,7 +1199,18 @@ void ClientInitializeGame(uint32_t mapId, C3Vector position) {
     s_gameInitialized = 1;
 }
 
+static void ApplyIniLocale(int32_t availability, const char* locale);
+
 static void OpenArchives() {
+    // Port: the files come from a storage, no archive is looked for.
+    if (StorageFiles::IsOpen()) {
+        const char* const locale = CVar::Lookup("locale")->m_stringValue.m_str;
+        ClientStorage::Mount(locale);
+        s_expansionLevel = EXPANSION_LICH_KING;
+        ApplyIniLocale(CheckDataFilesExist() + 1, locale);
+        return;
+    }
+
     int32_t availability = CheckDataFilesExist() + 1;
 
     for (uint32_t i = 0; i < sizeof(s_archives) / sizeof(s_archives[0]); i++) {
@@ -1328,6 +1351,11 @@ static void OpenArchives() {
         s_expansionLevel = s_archiveHandles[s_firstBaseArchive + ARCHIVE_INDEX_EXPANSION] ? EXPANSION_BURNING_CRUSADE : EXPANSION_CLASSIC;
     }
 
+    ApplyIniLocale(availability, locale);
+}
+
+/** The region and the language of Wow.ini, then the settings of the login server, which follow the language. */
+static void ApplyIniLocale(int32_t availability, const char* locale) {
     void* profile = ProfileCreate();
 
     if (ProfileReadFile(profile, "Wow.ini")) {
@@ -1538,7 +1566,6 @@ bool InitializeGlobal() {
         firstRun = !OsDirectoryExists("WTF/Account");
     }
 
-    ClientServices::LoadCDKey();
     ConsoleInitializeClientCommand();
     CVar::Initialize("Config.wtf");
     OldClientFile::Read();
@@ -1557,6 +1584,19 @@ bool InitializeGlobal() {
         locale->Set("enUS", true, false, false, true);
     }
 
+    std::string storageError;
+
+    // Port: before any window of the game is made.
+    if (!ClientStorage::Open(storageError)) {
+        OsGuiMessageBox(nullptr, OSGUI_MESSAGE_STYLE_OK, storageError.c_str(), CLIENT_NAME);
+        return false;
+    }
+
+    // The key is alone in an archive of its own, and only the original login server asks for it.
+    if (!StorageFiles::IsOpen()) {
+        ClientServices::LoadCDKey();
+    }
+
     CVar::Register("useEnglishAudio", "override the locale and use English audio", CVAR_FLAGS::CVAR_NONE, "0", nullptr, CATEGORY_DEFAULT, false, nullptr, false);
 
     if (SFile::IsTrial()) {
@@ -1572,6 +1612,7 @@ bool InitializeGlobal() {
     SStrPrintf(dataPath, sizeof(dataPath), "%s%s", s_dataDirectories[0], locale->m_stringValue.m_str);
     SFile::SetDataPathAlternate(dataPath);
     SFile::RebuildHash();
+    Ecs::ExtensionHostSetLanguage(locale->m_stringValue.m_str);
     // Port: the extension host may still decide what is mounted.
     Ecs::ExtensionHostStage(EXT_HOST_STAGE_ARCHIVES);
     OpenArchives();
@@ -1717,6 +1758,11 @@ int32_t CommonMain() {
 }
 
 void ListInterfaceArchive(const char* prefix, int32_t (*callback)(const char* fileName, void* param), void* param) {
+    if (StorageFiles::IsOpen()) {
+        StorageFiles::List(prefix, callback, param);
+        return;
+    }
+
     if (!s_archiveHandles.Count()) {
         return;
     }

@@ -557,7 +557,22 @@ static void LoadCases() {
         CHECK(Says(String("SEEN"), "A 2 Some_AddOn B 2 Some_AddOn C 2 Some_AddOn "));
         Run("T = tostring(TABLES[1] == TABLES[2] and TABLES[2] == TABLES[3]) .. type(TABLES[1]) .. TABLES[1].count");
         CHECK(Says(String("T"), "truetable3"));
-        Run("TABLES = {}");
+        // The same addon later: its table, whatever the case of the name. Another addon: another one.
+        CHECK(s_interface.struct_size >= EXT_TABLE_NEEDS(ext_interface_api, shares_addon_tables) && s_interface.shares_addon_tables == 1);
+        Run("FIRST = TABLES[1] TABLES = {} collectgarbage()");
+        CHECK(Load({ "Interface\\FrameXML\\A.lua" }, "Some_AddOn") == Loaded({ 1, 0 }) && Load({ "Interface\\FrameXML\\A.lua" }, "SOME_addon") == Loaded({ 1, 0 }));
+        CHECK(Load({ "Interface\\FrameXML\\A.lua" }, "Other_AddOn") == Loaded({ 1, 0 }));
+        Run("T = tostring(TABLES[1] == FIRST and TABLES[2] == FIRST and TABLES[3] ~= FIRST) .. FIRST.count .. TABLES[3].count .. tostring(issecurevariable(FIRST, 'count'))");
+        CHECK(Says(String("T"), "true511"));
+        // Kept by the client alone, it is there after a turn of the collector.
+        Run("FIRST, TABLES = nil, {} collectgarbage() collectgarbage()");
+        CHECK(Load({ "Interface\\FrameXML\\A.lua" }, "Some_AddOn") == Loaded({ 1, 0 }));
+        Run("T = TABLES[1].count");
+        CHECK(Number("T") == 6);
+    }
+    {
+        // The next context: a new table.
+        LoginScreens login;
         CHECK(Load({ "Interface\\FrameXML\\A.lua" }, "Some_AddOn") == Loaded({ 1, 0 }));
         Run("T = TABLES[1].count");
         CHECK(Number("T") == 1);
@@ -1497,7 +1512,7 @@ void LoginCases(const std::wstring& folder) {
     CGxDevice* device = g_theGxDevicePtr;
     g_theGxDevicePtr = new SilentDevice();
     ExtensionTables::Publish();
-    CHECK(s_interface.struct_size == 80 && s_widgets.struct_size == 216);
+    CHECK(s_interface.struct_size == 88 && s_widgets.struct_size == 216);
     MakeFiles();
     System_SFile::ARCHIVEREC* listed = MakeArchive();
     System_SFile::ARCHIVEREC* view = nullptr;

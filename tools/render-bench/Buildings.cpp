@@ -1259,8 +1259,8 @@ bool CheckWideGroup() {
             walk.m_aaBsp = &tree;
             walk.m_f = &query;
             walk.GetFaceIndices(0, asked, tree.aaBox);
-            fastHit = !BspQuery::hitFaces.empty();
-            face = fastHit ? BspQuery::hitFaces[0] : 0;
+            fastHit = !query.m_faces.hit.empty();
+            face = fastHit ? query.m_faces.hit[0] : 0;
         }
 
         const bool slowHit = BuildingSlowIntersect(*group, faces, nullptr, line, BuildingFace::F_COLLIDE_HIT, slow);

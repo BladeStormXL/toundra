@@ -9,6 +9,7 @@
 #include <span>
 #include <string>
 #include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/base/HookPoint.h"
 #include "engine/console/IConsole.h"
 #include "engine/services/AsyncFile.h"
 #include "engine/services/JobThreads.h"
@@ -578,6 +579,7 @@ void CMapArea::PostloadCallback(void* param) {
     const bool readFailed = area->asyncObject->readFailed != 0;
     AsyncFileReadDestroyObject(area->asyncObject);
     area->asyncObject = nullptr;
+    CMap::SolidsChanged();
 
     std::unique_ptr<TerrainTileLoad> load(area->load);
     area->load = nullptr;
@@ -620,6 +622,7 @@ CMapArea::CMapArea() {
     memset(this->chunkTable, 0, sizeof(this->chunkTable));
 }
 
+HOOK_POINT("map.tile-load")
 void CMapArea::Load(const char* fileName) {
     STORM_ASSERT(!this->IsRequested());
 
