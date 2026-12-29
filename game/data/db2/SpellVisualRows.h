@@ -16,9 +16,18 @@
  * visual is a list of events (SpellVisualEventRow), each of which starts a kit at a moment and ends it at another;
  * its missiles are the rows of a set (SpellVisualMissileRow); and a newer kit is a list of effects
  * (SpellVisualKitEffectRow), each of one type. The lists are played as lists (game/spells/NewerVisuals.h).
+ *
+ * These tables have hundreds of thousands of rows: a column no code reads is no member. Each type names those it leaves out, by the
+ * number of their field.
  */
 
-/** A visual of spell. */
+/**
+ * A visual of spell.
+ *
+ * Not read: 2 the kit of the event that starts with the aura, 3 a sound of the animation, 9 the kit of the event that starts when the
+ * missile leaves, 13 the delay of the number of the damage, 15 the missiles for a raid; the visuals to play in place of this one: 10 against
+ * an enemy, 11 for the caster's own eyes, 14 with less blood, 16 with less movement of the camera.
+ */
 struct SpellVisualRow {
     static constexpr Formats::TableFiles FILES = { .newer = "SpellVisual", .layout = 0x4B85C90F };
 
@@ -31,27 +40,14 @@ struct SpellVisualRow {
     /// Where a missile starts and ends, from its attachment.
     float missileCastOffset[3] = {};
     float missileImpactOffset[3] = {};
-    /// A SpellVisualKit row. It repeats the kit of the event that starts with the aura.
-    int32_t stateKit = 0;
-    uint32_t animEventSoundId = 0;
     uint32_t flags = 0;
     /// The attachments where a missile leaves the caster and where it reaches the target; -1: none.
     int32_t missileAttachment = 0;
     int32_t missileDestinationAttachment = 0;
-    /// A SpellVisualKit row. It repeats the kit of the event that starts when the missile leaves.
-    uint32_t missileTargetingKit = 0;
     uint32_t missileCastPositionerId = 0;
     uint32_t missileImpactPositionerId = 0;
-    /// Other visuals to play in place of this one: against an enemy, for the caster's own eyes, with less blood, with
-    /// less movement of the camera.
-    uint32_t hostileSpellVisualId = 0;
-    uint32_t casterSpellVisualId = 0;
-    uint32_t lowViolenceSpellVisualId = 0;
-    uint32_t reducedCameraMovementSpellVisualId = 0;
     /// The missiles: the rows of SpellVisualMissile that have this set.
     uint32_t missileSetId = 0;
-    uint32_t raidMissileSetId = 0;
-    uint32_t damageNumberDelay = 0;
 
     static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
@@ -59,27 +55,22 @@ struct SpellVisualRow {
             { offsetof(SpellVisualRow, id), Formats::COLUMN_ID, 1, U32 },
             { offsetof(SpellVisualRow, missileCastOffset), 0, 3, F32 },
             { offsetof(SpellVisualRow, missileImpactOffset), 1, 3, F32 },
-            { offsetof(SpellVisualRow, stateKit), 2, 1, I32 },
-            { offsetof(SpellVisualRow, animEventSoundId), 3, 1, U32 },
             { offsetof(SpellVisualRow, flags), 4, 1, U32 },
             { offsetof(SpellVisualRow, missileAttachment), 5, 1, I32 },
             { offsetof(SpellVisualRow, missileDestinationAttachment), 6, 1, I32 },
             { offsetof(SpellVisualRow, missileCastPositionerId), 7, 1, U32 },
             { offsetof(SpellVisualRow, missileImpactPositionerId), 8, 1, U32 },
-            { offsetof(SpellVisualRow, missileTargetingKit), 9, 1, U32 },
-            { offsetof(SpellVisualRow, hostileSpellVisualId), 10, 1, U32 },
-            { offsetof(SpellVisualRow, casterSpellVisualId), 11, 1, U32 },
             { offsetof(SpellVisualRow, missileSetId), 12, 1, U32 },
-            { offsetof(SpellVisualRow, damageNumberDelay), 13, 1, U32 },
-            { offsetof(SpellVisualRow, lowViolenceSpellVisualId), 14, 1, U32 },
-            { offsetof(SpellVisualRow, raidMissileSetId), 15, 1, U32 },
-            { offsetof(SpellVisualRow, reducedCameraMovementSpellVisualId), 16, 1, U32 },
         };
         return COLUMNS;
     }
 };
 
-/** A kit starts at one moment of a spell and ends at another, on the caster, the target or a place. */
+/**
+ * A kit starts at one moment of a spell and ends at another, on the caster, the target or a place.
+ *
+ * Not read: 8 and 9 the stages of a spell held to grow stronger, between which the event counts; 0 and 0: always.
+ */
 struct SpellVisualEventRow {
     static constexpr Formats::TableFiles FILES = { .newer = "SpellVisualEvent", .layout = 0x865F512E, .with = "SpellVisual" };
 
@@ -117,72 +108,57 @@ struct SpellVisualEventRow {
     uint32_t id = 0;
     /// The SpellVisual row it belongs to.
     uint32_t visualId = 0;
-    uint32_t startEvent = 0;
-    uint32_t endEvent = 0;
     /// How long after its moment the kit starts and ends, in milliseconds: a time between the least and the most.
     int32_t startMinOffsetMs = 0;
     int32_t startMaxOffsetMs = 0;
     int32_t endMinOffsetMs = 0;
     int32_t endMaxOffsetMs = 0;
-    int32_t targetType = 0;
     /// A SpellVisualKit row.
     int32_t kitId = 0;
-    /// The stages of a spell held to grow stronger, between which the event counts. 0 and 0: always.
-    int32_t startEmpowerStage = 0;
-    int32_t endEmpowerStage = 0;
+    uint8_t startEvent = 0;
+    uint8_t endEvent = 0;
+    int8_t targetType = 0;
 
     static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
             { offsetof(SpellVisualEventRow, id), Formats::COLUMN_ID, 1, U32 },
             { offsetof(SpellVisualEventRow, visualId), Formats::COLUMN_PARENT, 1, U32 },
-            { offsetof(SpellVisualEventRow, startEvent), 0, 1, U32 },
-            { offsetof(SpellVisualEventRow, endEvent), 1, 1, U32 },
+            { offsetof(SpellVisualEventRow, startEvent), 0, 1, U32, 0, 1 },
+            { offsetof(SpellVisualEventRow, endEvent), 1, 1, U32, 0, 1 },
             { offsetof(SpellVisualEventRow, startMinOffsetMs), 2, 1, I32 },
             { offsetof(SpellVisualEventRow, startMaxOffsetMs), 3, 1, I32 },
             { offsetof(SpellVisualEventRow, endMinOffsetMs), 4, 1, I32 },
             { offsetof(SpellVisualEventRow, endMaxOffsetMs), 5, 1, I32 },
-            { offsetof(SpellVisualEventRow, targetType), 6, 1, I32 },
+            { offsetof(SpellVisualEventRow, targetType), 6, 1, I32, 0, 1 },
             { offsetof(SpellVisualEventRow, kitId), 7, 1, I32 },
-            { offsetof(SpellVisualEventRow, startEmpowerStage), 8, 1, I32 },
-            { offsetof(SpellVisualEventRow, endEmpowerStage), 9, 1, I32 },
         };
         return COLUMNS;
     }
 };
 
-/** A kit: what is seen and heard at one moment of a spell. What it does is said by its SpellVisualKitEffect rows. */
+/**
+ * A kit: what is seen and heard at one moment of a spell. What it does is said by its SpellVisualKitEffect rows.
+ *
+ * Not read: 0 how much it fills the screen, 1 another kit to fall back on, 4 to 7 what to play in its place when the player asks for the
+ * fewest effects and for fewer, 8 two words of flags, which are not those of a 3.3.5 kit.
+ */
 struct SpellVisualKitRow {
     static constexpr Formats::TableFiles FILES = { .newer = "SpellVisualKit", .layout = 0xC069D9C4, .with = "SpellVisual" };
 
     uint32_t id = 0;
     /// Two words of flags. They are not the flags of a 3.3.5 kit.
-    uint32_t newerFlags[2] = {};
-    uint32_t clutterLevel = 0;
     /// A SpellVisualKit row.
-    uint32_t fallbackKitId = 0;
     /// The kit waits a time between the two before it plays.
     uint32_t delayMin = 0;
     uint32_t delayMax = 0;
-    /// What to play in place of the kit when the player asks for fewer effects, and for the fewest.
-    uint32_t minimumDensityFilterType = 0;
-    uint32_t minimumDensityFilterParam = 0;
-    uint32_t reducedDensityFilterType = 0;
-    uint32_t reducedDensityFilterParam = 0;
 
     static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
             { offsetof(SpellVisualKitRow, id), Formats::COLUMN_ID, 1, U32 },
-            { offsetof(SpellVisualKitRow, clutterLevel), 0, 1, U32 },
-            { offsetof(SpellVisualKitRow, fallbackKitId), 1, 1, U32 },
             { offsetof(SpellVisualKitRow, delayMin), 2, 1, U32, 16 },
             { offsetof(SpellVisualKitRow, delayMax), 3, 1, U32, 16 },
-            { offsetof(SpellVisualKitRow, minimumDensityFilterType), 4, 1, U32 },
-            { offsetof(SpellVisualKitRow, minimumDensityFilterParam), 5, 1, U32 },
-            { offsetof(SpellVisualKitRow, reducedDensityFilterType), 6, 1, U32 },
-            { offsetof(SpellVisualKitRow, reducedDensityFilterParam), 7, 1, U32 },
-            { offsetof(SpellVisualKitRow, newerFlags), 8, 2, U32 },
         };
         return COLUMNS;
     }
@@ -234,18 +210,18 @@ struct SpellVisualKitEffectRow {
     }
 };
 
-/** A model put on a kit: which one, where on the body, turned and sized how. */
+/**
+ * A model put on a kit: which one, where on the body, turned and sized how. A kit names its models by its SpellVisualKitEffect rows, and one
+ * row can serve several kits.
+ *
+ * Not read: the parent, which is one of these kits; 17 flags, 18 the row with less detail, 20 and 21, of no known meaning.
+ */
 struct SpellVisualKitModelAttachRow {
     static constexpr Formats::TableFiles FILES = { .newer = "SpellVisualKitModelAttach", .layout = 0x02CF8554, .with = "SpellVisual" };
 
     uint32_t id = 0;
-    /// A kit names its models by its SpellVisualKitEffect rows, and one model row can serve several kits: this
-    /// member is one of them.
-    uint32_t parentKitId = 0;
     /// A SpellVisualEffectName row.
     uint32_t effectNameId = 0;
-    /// The attachment of the model of the unit; -1: none, the model stands where the unit is.
-    int32_t attachmentId = 0;
     float offset[3] = {};
     float yaw = 0.0f;
     float pitch = 0.0f;
@@ -258,28 +234,24 @@ struct SpellVisualKitModelAttachRow {
     float scale = 0.0f;
     float scaleVariation = 0.0f;
     uint32_t positionerId = 0;
-    /// Animations of the model itself; -1: none.
-    int32_t startAnimId = 0;
-    int32_t animId = 0;
-    int32_t endAnimId = 0;
     uint32_t animKitId = 0;
-    uint32_t newerFlags = 0;
-    uint32_t lowDefModelAttachId = 0;
     /// Seconds before the model shows.
     float startDelay = 0.0f;
-    /// The two last fields of the file, as it stores them: no meaning known.
-    uint32_t later20 = 0;
-    uint32_t later21 = 0;
+    /// Animations of the model itself; -1: none.
+    int16_t startAnimId = 0;
+    int16_t animId = 0;
+    int16_t endAnimId = 0;
+    /// The attachment of the model of the unit; -1: none, the model stands where the unit is.
+    int16_t attachmentId = 0;
 
     static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
             { offsetof(SpellVisualKitModelAttachRow, id), Formats::COLUMN_ID, 1, U32 },
-            { offsetof(SpellVisualKitModelAttachRow, parentKitId), Formats::COLUMN_PARENT, 1, U32 },
             { offsetof(SpellVisualKitModelAttachRow, offset), 0, 3, F32 },
             { offsetof(SpellVisualKitModelAttachRow, offsetVariation), 1, 3, F32 },
             { offsetof(SpellVisualKitModelAttachRow, effectNameId), 2, 1, U32 },
-            { offsetof(SpellVisualKitModelAttachRow, attachmentId), 3, 1, I32, 8 },
+            { offsetof(SpellVisualKitModelAttachRow, attachmentId), 3, 1, I32, 8, 2 },
             { offsetof(SpellVisualKitModelAttachRow, positionerId), 4, 1, U32 },
             { offsetof(SpellVisualKitModelAttachRow, yaw), 5, 1, F32 },
             { offsetof(SpellVisualKitModelAttachRow, pitch), 6, 1, F32 },
@@ -289,21 +261,22 @@ struct SpellVisualKitModelAttachRow {
             { offsetof(SpellVisualKitModelAttachRow, rollVariation), 10, 1, F32 },
             { offsetof(SpellVisualKitModelAttachRow, scale), 11, 1, F32 },
             { offsetof(SpellVisualKitModelAttachRow, scaleVariation), 12, 1, F32 },
-            { offsetof(SpellVisualKitModelAttachRow, startAnimId), 13, 1, I32, 16 },
-            { offsetof(SpellVisualKitModelAttachRow, animId), 14, 1, I32, 16 },
-            { offsetof(SpellVisualKitModelAttachRow, endAnimId), 15, 1, I32, 16 },
+            { offsetof(SpellVisualKitModelAttachRow, startAnimId), 13, 1, I32, 16, 2 },
+            { offsetof(SpellVisualKitModelAttachRow, animId), 14, 1, I32, 16, 2 },
+            { offsetof(SpellVisualKitModelAttachRow, endAnimId), 15, 1, I32, 16, 2 },
             { offsetof(SpellVisualKitModelAttachRow, animKitId), 16, 1, U32 },
-            { offsetof(SpellVisualKitModelAttachRow, newerFlags), 17, 1, U32 },
-            { offsetof(SpellVisualKitModelAttachRow, lowDefModelAttachId), 18, 1, U32 },
             { offsetof(SpellVisualKitModelAttachRow, startDelay), 19, 1, F32 },
-            { offsetof(SpellVisualKitModelAttachRow, later20), 20, 1, U32 },
-            { offsetof(SpellVisualKitModelAttachRow, later21), 21, 1, U32, 16 },
         };
         return COLUMNS;
     }
 };
 
-/** The model of an effect. */
+/**
+ * The model of an effect.
+ *
+ * Not read: 1 the speed of a missile, 6 flags, 8 a radius, 11 the quality of its ribbons, 12 a DissolveEffect row, 13 the place of the model,
+ * 14 and 15, of no known meaning.
+ */
 struct SpellVisualEffectNameRow {
     static constexpr Formats::TableFiles FILES = { .newer = "SpellVisualEffectName", .layout = 0x2245CEE6, .with = "SpellVisual" };
 
@@ -330,41 +303,24 @@ struct SpellVisualEffectNameRow {
     float scale = 0.0f;
     float minAllowedScale = 0.0f;
     float maxAllowedScale = 0.0f;
-    float baseMissileSpeed = 0.0f;
     float alpha = 0.0f;
-    uint32_t newerFlags = 0;
     /// A texture to put on the model, by FileDataID; 0: its own.
     uint32_t textureFile = 0;
-    float effectRadius = 0.0f;
     uint32_t type = 0;
     uint32_t genericId = 0;
-    uint32_t ribbonQualityId = 0;
-    uint32_t dissolveEffectId = 0;
-    int32_t modelPosition = 0;
-    /// The two last fields of the file, as it stores them: no meaning known.
-    uint32_t later14 = 0;
-    uint32_t later15 = 0;
 
     static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
             { offsetof(SpellVisualEffectNameRow, id), Formats::COLUMN_ID, 1, U32 },
             { offsetof(SpellVisualEffectNameRow, modelFile), 0, 1, U32 },
-            { offsetof(SpellVisualEffectNameRow, baseMissileSpeed), 1, 1, F32 },
             { offsetof(SpellVisualEffectNameRow, scale), 2, 1, F32 },
             { offsetof(SpellVisualEffectNameRow, minAllowedScale), 3, 1, F32 },
             { offsetof(SpellVisualEffectNameRow, maxAllowedScale), 4, 1, F32 },
             { offsetof(SpellVisualEffectNameRow, alpha), 5, 1, F32 },
-            { offsetof(SpellVisualEffectNameRow, newerFlags), 6, 1, U32 },
             { offsetof(SpellVisualEffectNameRow, textureFile), 7, 1, U32 },
-            { offsetof(SpellVisualEffectNameRow, effectRadius), 8, 1, F32 },
             { offsetof(SpellVisualEffectNameRow, type), 9, 1, U32 },
             { offsetof(SpellVisualEffectNameRow, genericId), 10, 1, U32 },
-            { offsetof(SpellVisualEffectNameRow, ribbonQualityId), 11, 1, U32 },
-            { offsetof(SpellVisualEffectNameRow, dissolveEffectId), 12, 1, U32 },
-            { offsetof(SpellVisualEffectNameRow, modelPosition), 13, 1, I32 },
-            { offsetof(SpellVisualEffectNameRow, later14), 14, 1, U32, 8 },
-            { offsetof(SpellVisualEffectNameRow, later15), 15, 1, U32, 16 },
         };
         return COLUMNS;
     }
@@ -419,7 +375,12 @@ struct SpellProceduralEffectRow {
     }
 };
 
-/** A sound of the newer table of sounds: how loud, how far, how it varies. Its files are SoundKitEntry rows. */
+/**
+ * A sound of the newer table of sounds: how loud and how far. Its files are SoundKitEntry rows.
+ *
+ * Not read: 0 its type, 5 its echo, 7 to 10 how much louder, softer, higher and lower it may be, 11 the kind of speech, 12 its pitch, 13 the
+ * bus it goes to, 14 how many play at once, 15 the group it is mixed with.
+ */
 struct SoundKitRow {
     static constexpr Formats::TableFiles FILES = { .newer = "SoundKit", .layout = 0xA7FB0451, .with = "SpellVisual" };
 
@@ -432,49 +393,32 @@ struct SoundKitRow {
     };
 
     uint32_t id = 0;
-    uint32_t soundType = 0;
     float volume = 0.0f;
     uint32_t flags = 0;
     float minDistance = 0.0f;
     float distanceCutoff = 0.0f;
-    uint32_t eaxDef = 0;
     uint32_t soundKitAdvancedId = 0;
-    float volumeVariationPlus = 0.0f;
-    float volumeVariationMinus = 0.0f;
-    float pitchVariationPlus = 0.0f;
-    float pitchVariationMinus = 0.0f;
-    uint32_t dialogType = 0;
-    float pitchAdjust = 0.0f;
-    uint32_t busOverwriteId = 0;
-    uint32_t maxInstances = 0;
-    uint32_t soundMixGroupId = 0;
 
     static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
             { offsetof(SoundKitRow, id), Formats::COLUMN_ID, 1, U32 },
-            { offsetof(SoundKitRow, soundType), 0, 1, U32 },
             { offsetof(SoundKitRow, volume), 1, 1, F32 },
             { offsetof(SoundKitRow, flags), 2, 1, U32 },
             { offsetof(SoundKitRow, minDistance), 3, 1, F32 },
             { offsetof(SoundKitRow, distanceCutoff), 4, 1, F32 },
-            { offsetof(SoundKitRow, eaxDef), 5, 1, U32, 8 },
             { offsetof(SoundKitRow, soundKitAdvancedId), 6, 1, U32 },
-            { offsetof(SoundKitRow, volumeVariationPlus), 7, 1, F32 },
-            { offsetof(SoundKitRow, volumeVariationMinus), 8, 1, F32 },
-            { offsetof(SoundKitRow, pitchVariationPlus), 9, 1, F32 },
-            { offsetof(SoundKitRow, pitchVariationMinus), 10, 1, F32 },
-            { offsetof(SoundKitRow, dialogType), 11, 1, U32, 8 },
-            { offsetof(SoundKitRow, pitchAdjust), 12, 1, F32 },
-            { offsetof(SoundKitRow, busOverwriteId), 13, 1, U32, 16 },
-            { offsetof(SoundKitRow, maxInstances), 14, 1, U32, 8 },
-            { offsetof(SoundKitRow, soundMixGroupId), 15, 1, U32 },
         };
         return COLUMNS;
     }
 };
 
-/** One file of a sound: one is drawn each time the sound plays, by its weight. */
+/**
+ * One file of a sound: one is drawn each time the sound plays, by its weight. The sounds keep what they need of these rows and let the
+ * table go (SI2::InitSoundKitLookup).
+ *
+ * Not read: 3 how loud the file is, 4 a condition on the player.
+ */
 struct SoundKitEntryRow {
     static constexpr Formats::TableFiles FILES = { .newer = "SoundKitEntry", .layout = 0x8F82FF7D, .with = "SpellVisual" };
 
@@ -483,9 +427,7 @@ struct SoundKitEntryRow {
     uint32_t soundKitId = 0;
     /// The file, by FileDataID.
     uint32_t file = 0;
-    uint32_t frequency = 0;
-    float volume = 0.0f;
-    uint32_t playerConditionId = 0;
+    uint8_t frequency = 0;
 
     static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
@@ -493,9 +435,7 @@ struct SoundKitEntryRow {
             { offsetof(SoundKitEntryRow, id), Formats::COLUMN_ID, 1, U32 },
             { offsetof(SoundKitEntryRow, soundKitId), 0, 1, U32 },
             { offsetof(SoundKitEntryRow, file), 1, 1, U32 },
-            { offsetof(SoundKitEntryRow, frequency), 2, 1, U32, 8 },
-            { offsetof(SoundKitEntryRow, volume), 3, 1, F32 },
-            { offsetof(SoundKitEntryRow, playerConditionId), 4, 1, U32 },
+            { offsetof(SoundKitEntryRow, frequency), 2, 1, U32, 8, 1 },
         };
         return COLUMNS;
     }

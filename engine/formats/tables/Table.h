@@ -97,6 +97,8 @@ class Table {
     void TakeNewer(Formats::NewerRows<Row> read)
         requires NewerRow<Row>
     {
+        // Rows left out of the later files, and those of files read one after another, leave room nothing uses.
+        read.rows.shrink_to_fit();
         this->m_newer.texts = std::move(read.texts);
         this->m_newer.Take(std::move(read.rows), read.ids);
         this->Join();

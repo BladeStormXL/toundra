@@ -33,7 +33,12 @@ struct MissileMotionRow {
     }
 };
 
-/** One missile of a set: its model, where it leaves and lands, how it flies. */
+/**
+ * One missile of a set: its model, where it leaves and lands, how it flies.
+ *
+ * Not read: 7 and 8 the positioners of its start and its end, 15 a level of clutter, 16 how long it stays in its target, in milliseconds
+ * (0: 5000), 17, of no known meaning, 18 to 21 two filters of density.
+ */
 struct SpellVisualMissileRow {
     static constexpr Formats::TableFiles FILES = { .newer = "SpellVisualMissile", .layout = 0xEC765EB2, .with = "SpellVisual" };
 
@@ -54,8 +59,6 @@ struct SpellVisualMissileRow {
     /// Attachments of the caster and of the target; -1: none.
     int32_t attachment = 0;
     int32_t destinationAttachment = 0;
-    uint32_t castPositionerId = 0;
-    uint32_t impactPositionerId = 0;
     /// A missile that follows the ground: how high, how fast it drops, how it comes near, in thousandths.
     int32_t followGroundHeight = 0;
     int32_t followGroundDropSpeed = 0;
@@ -64,15 +67,6 @@ struct SpellVisualMissileRow {
     /// The motion it flies by: MissileMotions.h.
     uint32_t missileMotionId = 0;
     uint32_t animKitId = 0;
-    uint32_t clutterLevel = 0;
-    /// How long a missile stuck in its target stays, in milliseconds; 0: 5000.
-    uint32_t decayTimeAfterImpact = 0;
-    /// Field 17 of the file, as it stores it: no meaning known.
-    uint32_t later17 = 0;
-    uint32_t minimumDensityFilterType = 0;
-    uint32_t minimumDensityFilterParam = 0;
-    uint32_t reducedDensityFilterType = 0;
-    uint32_t reducedDensityFilterParam = 0;
 
     static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
@@ -85,21 +79,12 @@ struct SpellVisualMissileRow {
             { offsetof(SpellVisualMissileRow, soundId), 4, 1, U32 },
             { offsetof(SpellVisualMissileRow, attachment), 5, 1, I32, 8 },
             { offsetof(SpellVisualMissileRow, destinationAttachment), 6, 1, I32, 8 },
-            { offsetof(SpellVisualMissileRow, castPositionerId), 7, 1, U32 },
-            { offsetof(SpellVisualMissileRow, impactPositionerId), 8, 1, U32 },
             { offsetof(SpellVisualMissileRow, followGroundHeight), 9, 1, I32 },
             { offsetof(SpellVisualMissileRow, followGroundDropSpeed), 10, 1, I32 },
             { offsetof(SpellVisualMissileRow, followGroundApproach), 11, 1, I32 },
             { offsetof(SpellVisualMissileRow, flags), 12, 1, U32 },
             { offsetof(SpellVisualMissileRow, missileMotionId), 13, 1, U32 },
             { offsetof(SpellVisualMissileRow, animKitId), 14, 1, U32 },
-            { offsetof(SpellVisualMissileRow, clutterLevel), 15, 1, U32 },
-            { offsetof(SpellVisualMissileRow, decayTimeAfterImpact), 16, 1, U32 },
-            { offsetof(SpellVisualMissileRow, later17), 17, 1, U32 },
-            { offsetof(SpellVisualMissileRow, minimumDensityFilterType), 18, 1, U32 },
-            { offsetof(SpellVisualMissileRow, minimumDensityFilterParam), 19, 1, U32 },
-            { offsetof(SpellVisualMissileRow, reducedDensityFilterType), 20, 1, U32 },
-            { offsetof(SpellVisualMissileRow, reducedDensityFilterParam), 21, 1, U32 },
         };
         return COLUMNS;
     }

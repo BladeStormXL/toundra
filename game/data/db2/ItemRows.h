@@ -22,36 +22,37 @@ struct ItemDisplayRow {
     static constexpr uint32_t GROUPS = 6;
 
     /// ModelType of a model that is worn as a piece of the body and moves with its bones.
-    static constexpr uint32_t PIECE = 1;
+    static constexpr int32_t PIECE = 1;
 
     uint32_t id = 0;
-    /// The mesh of the buckle of a belt; 0: attachmentGroups says it.
-    int32_t geosetOverride = 0;
     /// The bits of ItemDisplayInfoRec::DISPLAY_FLAGS.
     uint32_t flags = 0;
     /// The files ModelFileRow gives these numbers. Shoulders: the left one, then the right one.
     uint32_t models[MODELS] = {};
     /// The texture of each model. Of a cape, which has no model: its own.
     uint32_t materials[MODELS] = {};
-    uint32_t modelTypes[MODELS] = {};
-    /// The meshes the body shows. Which group each number is of depends on the slot.
-    int32_t groups[GROUPS] = {};
-    /// The meshes the models show.
-    int32_t attachmentGroups[GROUPS] = {};
     /// HelmetGeosetRow::helmetId, for a man and for a woman.
     uint32_t helmetHides[2] = {};
+    int8_t modelTypes[MODELS] = {};
+    // Meshes: a group has less than 100 of them.
+    /// The meshes the body shows. Which group each number is of depends on the slot.
+    int8_t groups[GROUPS] = {};
+    /// The meshes the models show.
+    int8_t attachmentGroups[GROUPS] = {};
+    /// The mesh of the buckle of a belt; 0: attachmentGroups says it.
+    int8_t geosetOverride = 0;
 
     static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
             { offsetof(ItemDisplayRow, id), Formats::COLUMN_ID, 1, U32 },
-            { offsetof(ItemDisplayRow, geosetOverride), 0, 1, I32 },
+            { offsetof(ItemDisplayRow, geosetOverride), 0, 1, I32, 0, 1 },
             { offsetof(ItemDisplayRow, flags), 9, 1, U32 },
             { offsetof(ItemDisplayRow, models), 10, MODELS, U32 },
             { offsetof(ItemDisplayRow, materials), 11, MODELS, U32 },
-            { offsetof(ItemDisplayRow, modelTypes), 12, MODELS, U32 },
-            { offsetof(ItemDisplayRow, groups), 13, GROUPS, I32 },
-            { offsetof(ItemDisplayRow, attachmentGroups), 14, GROUPS, I32 },
+            { offsetof(ItemDisplayRow, modelTypes), 12, MODELS, I32, 0, 1 },
+            { offsetof(ItemDisplayRow, groups), 13, GROUPS, I32, 0, 1 },
+            { offsetof(ItemDisplayRow, attachmentGroups), 14, GROUPS, I32, 0, 1 },
             { offsetof(ItemDisplayRow, helmetHides), 15, 2, U32 },
         };
         return COLUMNS;
@@ -90,9 +91,9 @@ struct ItemModelTextureRow {
     /// TextureFileRow::material.
     uint32_t material = 0;
     /// The kind of texture of the model.
-    uint32_t type = 0;
+    uint16_t type = 0;
     /// Which of ItemDisplayRow::models.
-    uint32_t model = 0;
+    uint16_t model = 0;
 
     static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
@@ -100,8 +101,8 @@ struct ItemModelTextureRow {
             { offsetof(ItemModelTextureRow, id), Formats::COLUMN_ID, 1, U32 },
             { offsetof(ItemModelTextureRow, displayId), Formats::COLUMN_PARENT, 1, U32 },
             { offsetof(ItemModelTextureRow, material), 0, 1, U32 },
-            { offsetof(ItemModelTextureRow, type), 1, 1, U32 },
-            { offsetof(ItemModelTextureRow, model), 2, 1, U32 },
+            { offsetof(ItemModelTextureRow, type), 1, 1, U32, 0, 2 },
+            { offsetof(ItemModelTextureRow, model), 2, 1, U32, 0, 2 },
         };
         return COLUMNS;
     }

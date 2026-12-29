@@ -260,6 +260,11 @@ void KeepNamedCurves() {
     g_table<CurvePointRow>.KeepNewer([&](const CurvePointRow& row) { return named.contains(row.curveId); });
 }
 
+/// Of the additions to the newer sounds, keeps those with a delay, the one thing read of them: one in many has it.
+void KeepDelayedSounds() {
+    g_table<SoundKitAdvancedRow>.KeepNewer([](const SoundKitAdvancedRow& row) { return row.delayMin || row.delayMax; });
+}
+
 /// Says in the console what came of the newer files of a table.
 void TellNewer(const TableReading& reading) {
     if (reading.with && !TookNewer(reading.with)) {
@@ -320,6 +325,7 @@ std::vector<StockTable> ReadAll() {
 
     DropAllWithoutLead(HeldRows());
     KeepNamedCurves();
+    KeepDelayedSounds();
     std::vector<StockTable> tables;
 
     for (TableReading& reading : readings) {
