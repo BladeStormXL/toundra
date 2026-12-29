@@ -1706,9 +1706,9 @@ void CGGameUI::InitializeFrameXML() {
     // No template passes from one context to the next.
     FrameXML_FreeHashNodes();
     ExtensionTables::InterfaceLoad(EXT_INTERFACE_GAME, false, "Interface\\FrameXML\\FrameXML.toc", nullptr);
+    ExtensionTables::GameOpened();
     FrameXML_CreateFrames("Interface\\FrameXML\\FrameXML.toc", nullptr, &md5, &status);
     FrameScript_CaptureStockTexts();
-    ExtensionTables::GameOpened();
     ExtensionTables::InterfaceLoad(EXT_INTERFACE_GAME, true, "Interface\\FrameXML\\FrameXML.toc", nullptr);
 
     if (SFile::FileExistsEx("Interface\\FrameXML\\Bindings.xml", 1)) {
