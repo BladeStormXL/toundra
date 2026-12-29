@@ -469,6 +469,8 @@ class CGxDeviceVulkan : public CGxDevice {
     void IGiveBackPictures(BackBuffer& buffer, uint32_t offCard);
     /// The largest scale up to RenderScale that the memory of the card has room for now, in place of what there is. Never under 1 for want of room.
     float IScaleThatFits(VkExtent2D window, VkSampleCountFlagBits samples);
+    /// Whether the world is to be made again at a scale that fits: not for a few pixels less, as all that has its size is made again with it.
+    bool IIsWorldTooLarge(float fitting) const { return fitting < this->m_worldScale * 0.95f; }
     /// Makes the pictures of the world where a scale asks for another size than the window's, or for the nearest smaller one the card does not
     /// refuse. None at all when that is 1.
     void IMakeScaledPictures(VkExtent2D window, VkSampleCountFlagBits samples, float scale);
