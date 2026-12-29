@@ -20,6 +20,7 @@
 #include "game/world/map/CMap.h"
 #include "game/world/map/Types.h"
 #include "game/world/World.h"
+#include "game/world/post-effects/Outlines.h"
 #include "game/world/post-effects/SmoothEdges.h"
 #include "game/world/lighting/DayNight.h"
 #include "game/world/lighting/SkyDraw.h"
@@ -397,6 +398,7 @@ void CWorldParam::Initialize() {
     ScreenPassDraw::Register();
     ScreenFogDraw::Register();
     SmoothEdges::Register();
+    Outlines::Register();
     SkyDraw::Register();
     DayNight::RegisterSettings();
     SunRayDraw::Register();

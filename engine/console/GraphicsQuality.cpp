@@ -22,6 +22,7 @@ enum ChoiceNumber : uint32_t {
     PARTICLE_DENSITY,
     PROJECTED_TEXTURES,
     TEXTURE_RESOLUTION,
+    OUTLINE_MODE,
 };
 
 // The levels each choice has, and what the highest of them gives, are known. What graphicsQuality gives below 9 is a guess: 6 is taken for the
@@ -38,6 +39,7 @@ constexpr Choice CHOICES[] = {
     { "graphicsParticleDensity", "How many particles there are, those of the weather too (0-5)", 6, { 0, 1, 1, 2, 3, 3, 4, 4, 5, 5 } },
     { "graphicsProjectedTextures", "The pictures that spells lay on the ground (0-1)", 2, { 0, 0, 0, 1, 1, 1, 1, 1, 1, 1 } },
     { "graphicsTextureResolution", "How large the textures are (0-2)", 3, { 0, 0, 1, 1, 1, 2, 2, 2, 2, 2 } },
+    { "graphicsOutlineMode", "The lines around what the pointer is over, the target, and what can be looted or used (0-2), 0 for none", 3, { 0, 0, 1, 1, 1, 2, 2, 2, 2, 2 } },
 };
 
 constexpr const Choice* Of(ChoiceNumber number) {
@@ -112,6 +114,8 @@ constexpr Setting SETTINGS[] = {
     { "baseMip", Of(TEXTURE_RESOLUTION), { 1, 1, 0 } },
     { "shadowLevel", Of(TEXTURE_RESOLUTION), { 1, 1, 0 } },
     { "componentTextureLevel", Of(TEXTURE_RESOLUTION), { 8, 8, 9 } },
+
+    { "OutlineEngineMode", Of(OUTLINE_MODE), { 0, 1, 2 } },
 
     // Ours: in no choice of the newer client. They are what a weak card needs at the lowest levels.
     { "localLights", BY_QUALITY, { 0, 1, 1, 1, 1, 1, 1, 1, 1, 1 } },

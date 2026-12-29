@@ -21,6 +21,7 @@
 #include "game/data/records/SpellVisualEffectNameRec.h"
 #include "game/entities/effects/CDrawBowString.h"
 #include "game/world/map/GroundArrival.h"
+#include "game/world/post-effects/Outlines.h"
 #include "game/world/shadows/ProjectTex.h"
 #include "game/ui/character-select/ComponentData.h"
 #include "game/entities/effects/Effect_C.h"
@@ -86,6 +87,7 @@ static const CreatureModelRow* ModelRowOf(const CGCorpseData& fields, const Crea
 // ---- What hangs on it
 
 static void ShowLootEffect(Corpse corpse) {
+    Outlines::AddUsable(corpse.Guid());
     CM2Model*& lootEffect = corpse.State().m_lootEffect;
 
     if (lootEffect) {
