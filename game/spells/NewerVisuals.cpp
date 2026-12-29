@@ -34,6 +34,7 @@
 #include "game/data/Tables.h"
 #include "game/data/db2/AnimationRows.h"
 #include "game/data/db2/CameraEffectRows.h"
+#include "game/data/db2/ChainRows.h"
 #include "game/data/db2/MissileRows.h"
 #include "game/data/db2/SpellVisualRows.h"
 #include "game/entities/units/Types.h"
@@ -234,12 +235,12 @@ bool OfAura(uint32_t event) {
     return event == Event::EVENT_AURA_START || event == Event::EVENT_AURA_END;
 }
 
-/// Whether the kit has an effect of a type the client plays.
+/// Whether the kit has an effect of a type the client plays. An effect on a surface counts before anything draws it: it runs, and the row is its.
 bool Shows(int32_t kitId) {
     const std::span<const SpellVisualKitEffectRow* const> effects = EffectsOf(static_cast<uint32_t>(kitId));
     return std::any_of(effects.begin(), effects.end(), [](const SpellVisualKitEffectRow* effect) {
         const SpellProceduralEffectRow* procedure = effect->effectType == SpellVisualKitEffectRow::TYPE_PROCEDURE ? g_table<SpellProceduralEffectRow>.Find(effect->effect) : nullptr;
-        return (procedure && (NewerProcedures::Plays(*procedure) || NewerChains::IsChain(*procedure))) || effect->effectType == SpellVisualKitEffectRow::TYPE_BEAM || MaterialEffects::Plays(effect->effectType) || effect->effectType == SpellVisualKitEffectRow::TYPE_MODEL_ATTACH || effect->effectType == SpellVisualKitEffectRow::TYPE_SOUND || effect->effectType == SpellVisualKitEffectRow::TYPE_ANIMATION
+        return (procedure && (NewerProcedures::Plays(*procedure) || NewerChains::IsChain(*procedure))) || (effect->effectType == SpellVisualKitEffectRow::TYPE_BEAM && g_table<BeamEffectRow>.Find(effect->effect)) || MaterialEffects::Plays(effect->effectType) || effect->effectType == SpellVisualKitEffectRow::TYPE_MODEL_ATTACH || effect->effectType == SpellVisualKitEffectRow::TYPE_SOUND || effect->effectType == SpellVisualKitEffectRow::TYPE_ANIMATION
             || (effect->effectType == SpellVisualKitEffectRow::TYPE_UNIT_SOUND && KitSounds::Plays(effect->effect));
     });
 }

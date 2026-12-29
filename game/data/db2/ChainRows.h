@@ -99,8 +99,8 @@ struct SpellChainRow {
     float particleRate = 0.0f;
     /// The chains that show with this one: SpellChainRow rows.
     uint32_t next[MOST_NEXT] = {};
-    /// Of each texture: how fast it runs along the chain and across it, in textures a second, and how long one is, in
-    /// yards, for a chain with FLAG_TEXTURE_BY_LENGTH.
+    /// Of each texture: how fast it runs along the chain (U), in textures a second, and how long one is, in yards, for a chain
+    /// with FLAG_TEXTURE_BY_LENGTH. The same across the chain (V) is not used: one texture lies across it, and stays.
     float textureSpeedU[MOST_TEXTURES] = {};
     float textureSpeedV[MOST_TEXTURES] = {};
     float textureLengthU[MOST_TEXTURES] = {};
