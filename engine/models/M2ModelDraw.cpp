@@ -29,6 +29,7 @@ void CModelBatchList::Add(CM2Model* model, uint32_t batchIndex) {
         this->m_batches[this->m_count].m_model = model;
         this->m_batches[this->m_count].m_batchIndex = batchIndex;
         this->m_batches[this->m_count++].m_count = 1;
+        this->m_isSorted = false;
     }
 }
 
@@ -535,18 +536,18 @@ bool SModelBatchLessThan::operator()(const CModelBatch& a, const CModelBatch& b)
 /**
  * A batch with what SModelBatchLessThan reads through its model, for the sort not to follow the pointers again.
  */
-struct ModelBatchKey {
+struct CModelBatchList::Key {
     uint64_t m_influencesAndGeo; // The bones of a vertex, then the number of the model when it has its own geometry.
     uint64_t m_shared;
     uint64_t m_batchAndModel; // The batch, then the number of the model: no two are equal.
     CModelBatch m_batch;
 
     // CanCombineBatches() of the original.
-    bool Matches(const ModelBatchKey& other) const {
+    bool Matches(const Key& other) const {
         return this->m_influencesAndGeo == other.m_influencesAndGeo && this->m_shared == other.m_shared && this->m_batch.m_batchIndex == other.m_batch.m_batchIndex;
     }
 
-    bool operator<(const ModelBatchKey& other) const {
+    bool operator<(const Key& other) const {
         if (this->m_influencesAndGeo != other.m_influencesAndGeo) {
             return this->m_influencesAndGeo < other.m_influencesAndGeo;
         }
@@ -559,11 +560,39 @@ struct ModelBatchKey {
     }
 };
 
-static TSGrowableArray<ModelBatchKey> s_batchKeys;
-
 void CModelBatchList::Optimize() {
-    s_batchKeys.SetCount(this->m_count);
-    ModelBatchKey* keys = s_batchKeys.m_data;
+    CModelBatchList* const list = this;
+    CModelBatchList::Optimize({ &list, 1 });
+}
+
+void CModelBatchList::Optimize(std::span<CModelBatchList* const> lists) {
+    JOBS_ASSERT_SERIAL();
+    // Of each list. They only grow.
+    static std::vector<std::vector<Key>> s_keys;
+
+    if (s_keys.size() < lists.size()) {
+        s_keys.resize(lists.size());
+    }
+
+    for (size_t i = 0; i < lists.size(); i++) {
+        if (s_keys[i].size() < lists[i]->m_count) {
+            s_keys[i].resize(lists[i]->m_count);
+        }
+    }
+
+    Jobs::For(static_cast<uint32_t>(lists.size()), 1, [lists](uint32_t begin, uint32_t end) {
+        for (uint32_t i = begin; i < end; i++) {
+            lists[i]->Optimize(s_keys[i]);
+        }
+    });
+}
+
+void CModelBatchList::Optimize(std::vector<Key>& keys) {
+    if (this->m_isSorted) {
+        return;
+    }
+
+    this->m_isSorted = true;
 
     for (uint32_t i = 0; i < this->m_count; i++) {
         const CModelBatch& batch = this->m_batches[i];
@@ -578,7 +607,7 @@ void CModelBatchList::Optimize() {
     std::sort(this->m_batches, this->m_batches + this->m_count, SModelBatchLessThan());
 #endif
 
-    std::sort(keys, keys + this->m_count);
+    std::sort(keys.begin(), keys.begin() + this->m_count);
 
     for (uint32_t i = 0; i < this->m_count;) {
         uint32_t j = i + 1;

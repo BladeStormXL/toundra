@@ -36,6 +36,8 @@ class CShadowQuery {
 
     static void FreeBuffers();
     static void AllocBuffers();
+    /// Sorts what was found for the bands, once all of it is in their buffers. Nothing when each batch is drawn alone.
+    static void SortBuffers(int32_t lastBand);
     static void GatherShadowCasters(CShadowCacheQueryData& data, int32_t firstBand, int32_t lastBand);
     static void QueryMapObjDefs(CShadowCacheQueryData& data, int32_t firstBand, int32_t lastBand);
     /// The part of QueryMapObjDefs for one of them.
