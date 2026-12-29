@@ -114,9 +114,9 @@ void Hold() {
     }
 
     LoadingScreenEnable(CGGameUI::m_iCurrentMapID, true);
-    // The keys that go up behind the loading screen are not seen.
+    // The keys that go up behind the loading screen are not seen. What was sent is kept, for its end to be sent too.
     const uint32_t time = OsGetAsyncTimeMs();
-    CGInputControl::GetActive()->UnsetControlBit(INPUT_ALL, time, 0);
+    CGInputControl::GetActive()->UnsetControlBit(INPUT_ALL & ~(INPUT_HALT_SENT_MASK | INPUT_ASCEND_DESCEND_PLAYER_SENT), time, 0);
     CGInputControl::GetActive()->UpdatePlayer(time, 1);
 }
 
