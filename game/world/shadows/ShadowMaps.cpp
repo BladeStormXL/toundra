@@ -44,8 +44,8 @@ namespace {
 
 /// The shadow map is cut in TILES x TILES squares, to restore only those a moving caster was drawn over, where it is seen.
 const uint32_t TILES = 16;
-/// The light jumped rather than turned: every map has to follow at once.
-const float SUN_JUMP = 0.01f;
+/// The light jumped rather than turned when it moved by this at least: every map has to follow at once.
+const float LEAST_SUN_JUMP = 0.01f;
 /// The frame shadowUpdateBudget is for. A longer one looks at more casters, for the maps not to fall behind.
 const uint32_t STEP_MS = 17;
 /// The longest time a step of the far maps makes up for: the maps are not updated inside buildings, nor during a hitch.
@@ -69,7 +69,8 @@ const float s_steps[CShadowCache::NUM_MAPS] = { 0.0f, 2.0f, 4.0f, 16.0f };
 
 // The maps fitted to the view.
 
-/// Those that end a map are multiplied by ShadowFit::splitScale.
+/// Those that end a map are multiplied by ShadowFit::splitScale, but for the most of the first split, which never comes under what holds the
+/// player.
 /// Up to which distance along the view a map alone is read, at least.
 const float ONLY_SPLIT = 55.0f;
 /// The third of four maps: as the middle band of the squares around the player.
@@ -251,6 +252,13 @@ C3Vector s_heldSun = C3Vector(0.0f, 0.0f, 0.0f);
 /// default it moves the shadow of the top of a high tree by less than a texel of the finest map.
 bool HasTurned(float squared) {
     return squared > g_shadowSunStep->m_floatValue * g_shadowSunStep->m_floatValue;
+}
+
+/// Whether the light jumped, from the square of the way between the two. Never at a step of shadowSunStep: the maps kept would all be drawn
+/// again in one frame each time the sun has turned by that much.
+bool HasJumped(float squared) {
+    const float least = std::max(LEAST_SUN_JUMP, 2.0f * g_shadowSunStep->m_floatValue);
+    return squared > least * least;
 }
 
 /// The axes of the plan are others when one of them has turned by more than about a fortieth: its cosine less than 1 by this.
@@ -790,7 +798,7 @@ void PlaceStatic(uint32_t index, StaticMap& next, const C3Vector& pos, const C3V
     const C3Vector middle = pos + heading * (AHEAD * CShadowCache::s_staticMargin * texel);
     const bool fitted = CShadowCache::IsFitted();
     const C3Vector turn = sunDir - map.sunDir;
-    const bool isSameGrid = map.valid && (map.sunDir == sunDir || (fitted && Dot(turn, turn) <= SUN_JUMP * SUN_JUMP));
+    const bool isSameGrid = map.valid && (map.sunDir == sunDir || (fitted && !HasJumped(Dot(turn, turn))));
 
     next.sunDir = sunDir;
     next.radius = band.m_radius;
@@ -1239,7 +1247,7 @@ void UpdateStatic(FrameState& frame) {
         // Its middle moves by a whole step at once.
         frame.left[i] = (margin - distance) * map.texel - StepOf(i);
 
-        if (!usable || distance > margin || turned > SUN_JUMP * SUN_JUMP) {
+        if (!usable || distance > margin || HasJumped(turned)) {
             Redraw(i, frame.positions[i], frame.headings[i], frame.sunDir, farthest);
             drawn = true;
         }
@@ -1284,7 +1292,8 @@ void UpdateStatic(FrameState& frame) {
 float FirstSplit(float zoom, float scale) {
     const float wanted = zoom + PLAYER_ROOM;
     const float least = LEAST_FIRST_SPLIT * scale;
-    const float most = MOST_FIRST_SPLIT * scale;
+    // A small scale leaves the player in the first map all the same.
+    const float most = MOST_FIRST_SPLIT * std::max(scale, 1.0f);
     const float step = FIRST_SPLIT_STEP * scale;
     float split = std::clamp(s_squares.firstSplit, least, most);
 
@@ -1356,7 +1365,7 @@ bool PlanSquares(const C3Vector& viewer, FrameState& frame, bool jump) {
         std::copy(std::begin(ends), std::end(ends), values.splits.begin());
     } else {
         if (count > 1) {
-            ends[1] = sqrtf(LEAST_FIRST_SPLIT * scale * reach);
+            ends[1] = std::max(sqrtf(LEAST_FIRST_SPLIT * scale * reach), firstSplit * SECOND_SPLIT_RATIO);
             ends[count - 1] = reach;
         }
 

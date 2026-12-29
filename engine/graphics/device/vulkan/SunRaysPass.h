@@ -96,6 +96,16 @@ class SunRaysPass {
     /// The mask, a spread, the glare.
     static constexpr size_t KINDS = 3;
 
+    /// Memory that was refused: how long it is not asked for again, longer after each refusal.
+    struct Refusal {
+        /// The submission it was refused in, 0 for none.
+        uint64_t in = 0;
+        uint64_t submissions = 0;
+
+        bool Holds(uint64_t submission) const { return this->in && submission < this->in + this->submissions; }
+        void Add(uint64_t submission);
+    };
+
     struct Made {
         ModernPrograms::ProgramPair names;
         TargetFormats targets;
@@ -114,11 +124,11 @@ class SunRaysPass {
     State FindAll(const ModernPrograms::SunRayChoice& choice, VkFormat format, const TargetFormats& targets, std::array<VkPipeline, KINDS>& pipelines);
     /// The first or the second picture.
     Picture& At(ModernPrograms::SunRayPicture picture) { return this->m_pictures[picture == ModernPrograms::SunRayPicture::Second ? 1 : 0]; }
-    bool IsRefused() const;
     bool MakeRecords();
     bool MakePictures(const ModernPrograms::SunRayPictures& wanted);
-    /// The records and the pictures. After a refusal of either, neither is asked for again for a while.
-    bool MakeMemory(const ModernPrograms::SunRayPictures& wanted);
+    /// The records and the pictures. Where there is no room for the pictures they are smaller, a quarter of the screen at the least, and the
+    /// larger ones are asked for again later. After a refusal of these too, or of the records, neither is asked for for a while.
+    bool MakeMemory(const SunRaysView& view, const SunRaysPicture& picture);
     void Release(Picture& picture);
     bool Fill(const SunRaysView& view, const SunRaysPicture& picture);
     void PushRecord(VkCommandBuffer commands, uint32_t record) const;
@@ -147,10 +157,12 @@ class SunRaysPass {
     uint32_t m_firstRecord = 0;
     Slice m_corners;
 
-    /// The submission memory was refused in, 0 for none.
-    uint64_t m_refusedIn = 0;
-    /// How many submissions it is not asked for again.
-    uint64_t m_refusedFor = 0;
+    /// Of any memory at all, and of pictures as large as asked for.
+    Refusal m_refused;
+    Refusal m_largeRefused;
+    /// What was asked for last, and what the pictures have.
+    ModernPrograms::PictureScale m_askedScale = ModernPrograms::PictureScale::Quarter;
+    ModernPrograms::PictureScale m_scale = ModernPrograms::PictureScale::Quarter;
     bool m_isUsed = false;
     std::optional<std::chrono::steady_clock::time_point> m_lastUsed;
 };

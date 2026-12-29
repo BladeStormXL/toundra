@@ -181,7 +181,7 @@ static C2iVector FindMostWindowSize() {
  * Brings a format to what the screen can show. Full screen, or in a window larger than all the screens together, a size the screen
  * does not have gives way to the desktop's own size and rate, and where the desktop is not known, to the largest of the
  * usual sizes below it that the screen has. A refresh rate the screen does not have at that size gives way to the
- * nearest one it has.
+ * nearest one it has there, and where it has none to the desktop's.
  */
 void ValidateFormatMonitor(CGxFormat& fmt) {
     static const std::array<C2iVector, 7> s_usualSizes = { {
@@ -256,8 +256,9 @@ void ValidateFormatMonitor(CGxFormat& fmt) {
     uint32_t refreshRate = HardwareChoice::NearestRefreshRate(rates, fmt.refreshRate);
 
     if (!refreshRate) {
-        refreshRate = 60;
-        GxLog("ValidateFormatMonitor(): unable to find monitor refresh");
+        // A window may have a size that is none of the screen's: it is shown at the rate of the desktop.
+        refreshRate = desktopKnown && desktop.refreshRate ? desktop.refreshRate : 60;
+        GxLog("ValidateFormatMonitor(): the screen has no refresh rate for %d x %d", fmt.size.x, fmt.size.y);
     }
 
     GxLog("ValidateFormatMonitor(): invalid refresh rate %d, set to %d", fmt.refreshRate, refreshRate);
