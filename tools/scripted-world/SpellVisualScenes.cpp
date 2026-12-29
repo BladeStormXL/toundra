@@ -3404,9 +3404,23 @@ static void StepsProcedures(Script& script) {
     });
     script.After(1000, "the one of C ends", [] {
         Check(!WaitingOnB(s_cases.c.guid), "it started");
+        // With the look of an item, of an event that names no end: the aura ends it all the same.
+        const SpellRec* const spell = g_table<SpellRec>.Find(static_cast<int32_t>(s_asked.laterAura));
+        s_asked.once = SpellVisualEventRow();
+        s_asked.once.visualId = NewerVisuals::Of(spell)->id;
+        s_asked.once.startEvent = Event::EVENT_AURA_START;
+        s_asked.once.endEvent = Event::EVENT_ONE_SHOT;
+        UnitProcedure procedure;
+        procedure.event = &s_asked.once;
+        SpellProceduralEffectRow item;
+        item.type = 17;
+        item.value[1] = 6948.0f;
+        NewerProcedures::Show(Unit::From(Object(s_cases.b.guid)), spell, item, procedure);
+        Check(ItemLooksOfB() == 1, "B has the look of an item (%u)", ItemLooksOfB());
         SendAuras(s_cases.b.guid, { { 1, 0, 0, 0, 0, 0, 0 } }, false);
     });
     script.After(1000, "B has an aura that tints of A and of C", [] {
+        Check(ItemLooksOfB() == 0, "the look of the item went with the aura");
         SendAuras(s_cases.b.guid, { { 0, s_asked.tint, BUFF, 80, 1, s_cases.a.guid, 60000 }, { 1, s_asked.tint, BUFF, 80, 1, s_cases.c.guid, 60000 } }, false);
     });
     script.After(300, "the one of A ends", [] {

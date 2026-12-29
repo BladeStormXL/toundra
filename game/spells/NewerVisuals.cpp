@@ -1187,9 +1187,9 @@ bool IsLoopedSound(const CEffect& effect) {
     return (effect.m_flags & CEffect::EFFECT_FLAGS::EFFECT_SOUND_ONLY) && (effect.m_flags & CEffect::EFFECT_FLAGS::EFFECT_SOUND_LOOPING);
 }
 
-/// Whether it has no end of its own: a sound that loops, a chain that lasts.
+/// Whether it has no end of its own: a sound that loops, a chain that lasts, the look of an item.
 bool IsEndless(const CEffect& effect) {
-    return IsLoopedSound(effect) || (effect.m_newerChains && effect.m_newerChains->Lasts());
+    return IsLoopedSound(effect) || (effect.m_newerChains && effect.m_newerChains->Lasts()) || (effect.m_flags & CEffect::EFFECT_FLAGS::EFFECT_ITEM_VISUAL);
 }
 
 /// Ends on the object the effects of the spell of this caster the test picks.
