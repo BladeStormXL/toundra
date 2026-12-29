@@ -275,7 +275,7 @@ bool CGxDeviceVulkan::WorldPictureBegin() {
     // Most views clear it again, with a colour of their own.
     this->m_targetState->clearMask = GxBufferBit_Color | GxBufferBit_Depth;
     this->m_targetState->clearColor = { { 0.0f, 0.0f, 0.0f, 1.0f } };
-    return this->m_scaled.depth.samples == VK_SAMPLE_COUNT_1_BIT && GxVk::CanScaleDepth(this->m_vk);
+    return this->m_scaled.depth.samples == VK_SAMPLE_COUNT_1_BIT && this->m_scalesDepth;
 }
 
 void CGxDeviceVulkan::WorldPictureEnd(bool keepsDepth) {
@@ -299,7 +299,7 @@ void CGxDeviceVulkan::WorldPictureEnd(bool keepsDepth) {
         GxVk::CopyScaled(commands, world, window, choice.way);
     }
 
-    if (keepsDepth && this->m_scaled.depth.samples == VK_SAMPLE_COUNT_1_BIT && GxVk::CanScaleDepth(this->m_vk)) {
+    if (keepsDepth && this->m_scaled.depth.samples == VK_SAMPLE_COUNT_1_BIT && this->m_scalesDepth) {
         GxVk::CopyScaledDepth(commands, this->m_scaled.depth, this->m_window.depth);
     } else {
         this->m_targetState->clearMask = GxBufferBit_Depth;

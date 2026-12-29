@@ -176,6 +176,8 @@ class CGxDeviceVulkan : public CGxDevice {
 
     /// The card can have the back buffer in the fine format (SceneFormat.h).
     bool m_takesFineScene = false;
+    /// GxVk::CanScaleDepth.
+    bool m_scalesDepth = false;
     /// The log says that several samples a pixel keep it from the back buffer.
     bool m_hasToldSamples = false;
     /// What is drawn into while no texture is the target.

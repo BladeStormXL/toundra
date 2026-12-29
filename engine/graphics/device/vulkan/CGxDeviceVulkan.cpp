@@ -27,6 +27,7 @@
 #include "engine/graphics/device/vulkan/WaterRendererVulkan.h"
 #include "engine/graphics/device/vulkan/TranslatedPrograms.h"
 #include "engine/graphics/device/vulkan/WorldRendererVulkan.h"
+#include "engine/graphics/device/vulkan/WorldScale.h"
 #include "engine/platform/OsFile.h"
 #include "engine/platform/PreciseSleep.h"
 #include "engine/storm/storm.h"
@@ -224,6 +225,7 @@ int32_t CGxDeviceVulkan::ICreateDevice(const CGxFormat& format) {
 
     this->m_createStage = CreateStage_Context;
     this->m_takesFineScene = GxVk::TakesFineScene(this->m_vk);
+    this->m_scalesDepth = GxVk::CanScaleDepth(this->m_vk);
 
     if (!this->m_takesFineScene) {
         CGxDevice::Log("Vulkan: this GPU cannot draw the world with 10 bits a colour, it stays at 8");
