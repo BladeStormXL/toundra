@@ -45,7 +45,7 @@ enum class Bones : uint8_t {
     OfCaster,
 };
 
-/// The options of a program, for the list and for a draw alike.
+/// The options of a program with the number of its record as the form of the choices has it, for the list and for a draw alike.
 TranslateOptions OptionsFor(const ListChoices& choices, Stage stage, Bones bones, bool readsGrassLamps) {
     const bool byDraw = stage == Stage::Vertex || stage == Stage::Pixel;
     TranslateOptions options;
@@ -106,6 +106,8 @@ struct Found {
     std::string_view container;
     Stage stage = Stage::Unknown;
     Bones bones = Bones::None;
+    /// Of a program drawn both ways there are two of these.
+    CallRecords records = CallRecords::Many;
     bool readsGrassLamps = false;
     Entries entries;
 };
@@ -113,35 +115,37 @@ struct Found {
 /// The names the functions that choose give, in the order they first come.
 class Gathering {
     public:
-    void Add(const ProgramName& name, Bones bones, bool readsGrassLamps = false) {
+    /// @param records  of the calls that draw with the program; of no matter to a program of another stage than the pixels
+    void Add(const ProgramName& name, Bones bones, CallRecords records, bool readsGrassLamps = false) {
         if (name.container.empty()) {
             return;
         }
 
         // The same name comes many times in a row, and by the same letters in memory.
-        Slot& slot = this->m_slots[(std::hash<const char*>()(name.container.data()) + static_cast<size_t>(name.stage) * 5 + static_cast<size_t>(bones) * 11) % SLOTS];
+        Slot& slot = this->m_slots[(std::hash<const char*>()(name.container.data()) + static_cast<size_t>(name.stage) * 5 + static_cast<size_t>(bones) * 11 + static_cast<size_t>(records) * 23) % SLOTS];
 
-        if (slot.data != name.container.data() || slot.size != name.container.size() || slot.stage != name.stage || slot.bones != bones || slot.readsGrassLamps != readsGrassLamps) {
-            slot = { name.container.data(), name.container.size(), name.stage, bones, readsGrassLamps, this->Find(name, bones, readsGrassLamps) };
+        if (slot.data != name.container.data() || slot.size != name.container.size() || slot.stage != name.stage || slot.bones != bones || slot.records != records
+            || slot.readsGrassLamps != readsGrassLamps) {
+            slot = { name.container.data(), name.container.size(), name.stage, bones, records, readsGrassLamps, this->Find(name, bones, records, readsGrassLamps) };
         }
 
         this->m_found[slot.found].entries.Add(name.entry);
     }
 
     /// A pair of a draw. Only its vertex program may read bones.
-    void Add(const ProgramPair& programs, Bones bones) {
-        this->Add(programs.vertex, bones);
-        this->Add(programs.pixel, Bones::None);
+    void Add(const ProgramPair& programs, Bones bones, CallRecords records) {
+        this->Add(programs.vertex, bones, records);
+        this->Add(programs.pixel, Bones::None, records);
     }
 
     /// A pair of the prepass, and the pair that writes motion as well where the library names one.
-    void AddPrepass(const ProgramPair& programs, Bones bones) {
-        this->Add(programs, bones);
+    void AddPrepass(const ProgramPair& programs, Bones bones, CallRecords records) {
+        this->Add(programs, bones, records);
 
         ProgramPair motion;
 
         if (NameMotionPrograms(programs, motion)) {
-            this->Add(motion, bones);
+            this->Add(motion, bones, records);
         }
     }
 
@@ -155,13 +159,14 @@ class Gathering {
         size_t size = 0;
         Stage stage = Stage::Unknown;
         Bones bones = Bones::None;
+        CallRecords records = CallRecords::Many;
         bool readsGrassLamps = false;
         size_t found = 0;
     };
 
-    size_t Find(const ProgramName& name, Bones bones, bool readsGrassLamps) {
+    size_t Find(const ProgramName& name, Bones bones, CallRecords records, bool readsGrassLamps) {
         const auto same = [&](const Found& found) {
-            return found.stage == name.stage && found.bones == bones && found.readsGrassLamps == readsGrassLamps && SameContainer(found.container, name.container);
+            return found.stage == name.stage && found.bones == bones && found.records == records && found.readsGrassLamps == readsGrassLamps && SameContainer(found.container, name.container);
         };
         const auto found = std::ranges::find_if(this->m_found, same);
 
@@ -169,7 +174,7 @@ class Gathering {
             return static_cast<size_t>(found - this->m_found.begin());
         }
 
-        this->m_found.push_back({ name.container, name.stage, bones, readsGrassLamps, {} });
+        this->m_found.push_back({ name.container, name.stage, bones, records, readsGrassLamps, {} });
         return this->m_found.size() - 1;
     }
 
@@ -359,9 +364,9 @@ void WalkGround(Gathering& to) {
                 }
 
                 if (kind.prepass) {
-                    to.AddPrepass(programs, Bones::None);
+                    to.AddPrepass(programs, Bones::None, CallRecords::Many);
                 } else {
-                    to.Add(programs, Bones::None);
+                    to.Add(programs, Bones::None, CallRecords::Many);
                 }
             }
         }
@@ -370,8 +375,8 @@ void WalkGround(Gathering& to) {
 
 void WalkFarGround(Gathering& to) {
     for (const bool shadowMask : { true, false }) {
-        to.Add(ChooseFarGroundPrograms({ shadowMask, false }), Bones::None);
-        to.AddPrepass(ChooseFarGroundPrograms({ shadowMask, true }), Bones::None);
+        to.Add(ChooseFarGroundPrograms({ shadowMask, false }), Bones::None, CallRecords::One);
+        to.AddPrepass(ChooseFarGroundPrograms({ shadowMask, true }), Bones::None, CallRecords::One);
     }
 }
 
@@ -401,11 +406,11 @@ void WalkBuildings(Gathering& to) {
                 }
 
                 if (kind.prepass) {
-                    to.AddPrepass(programs, Bones::None);
+                    to.AddPrepass(programs, Bones::None, CallRecords::One);
                     continue;
                 }
 
-                to.Add(programs, Bones::None);
+                to.Add(programs, Bones::None, CallRecords::One);
 
                 if (!drawn) {
                     first = kind;
@@ -433,7 +438,7 @@ void WalkBuildings(Gathering& to) {
             ProgramPair programs;
 
             if (ChooseBuildingPrograms(kind, programs) == BuildingChoice::Chosen) {
-                to.Add(programs, Bones::None);
+                to.Add(programs, Bones::None, CallRecords::One);
             }
         }
     }
@@ -542,9 +547,9 @@ void WalkModels(Gathering& to) {
                 }
 
                 if (prepass) {
-                    to.AddPrepass(programs, BonesOf(kind));
+                    to.AddPrepass(programs, BonesOf(kind), CallRecords::One);
                 } else {
-                    to.Add(programs, BonesOf(kind));
+                    to.Add(programs, BonesOf(kind), CallRecords::One);
                 }
             }
         }
@@ -565,7 +570,7 @@ void WalkModels(Gathering& to) {
                     ProgramPair programs;
 
                     if (ChooseModelEffectPrograms(kind, part, programs)) {
-                        to.Add(programs, BonesOf(kind));
+                        to.Add(programs, BonesOf(kind), CallRecords::One);
                     }
                 }
             }
@@ -591,7 +596,7 @@ void WalkModels(Gathering& to) {
             ProgramPair programs;
 
             if (ChooseModelPrograms(kind, programs) == ModelChoice::Chosen) {
-                to.Add(programs.pixel, Bones::None);
+                to.Add(programs.pixel, Bones::None, CallRecords::One);
             }
         }
     }
@@ -617,7 +622,7 @@ void WalkSunCasters(Gathering& to) {
                 std::array<SunCasterInput, MAX_SUN_CASTER_INPUTS> inputs;
                 const uint32_t count = ListSunCasterInputs(kind, inputs);
                 const bool bones = std::find(inputs.begin(), inputs.begin() + count, SunCasterInput::Bones) != inputs.begin() + count;
-                to.Add(programs, bones ? Bones::OfCaster : Bones::None);
+                to.Add(programs, bones ? Bones::OfCaster : Bones::None, CallRecords::Many);
             }
         }
     }
@@ -638,7 +643,7 @@ void WalkDecals(Gathering& to) {
             ProgramPair programs;
 
             if (ChooseDecalPrograms(kind, programs) == DecalChoice::Chosen) {
-                to.Add(programs, Bones::None);
+                to.Add(programs, Bones::None, CallRecords::One);
             }
         }
     }
@@ -659,13 +664,13 @@ void WalkPasses(Gathering& to) {
             const uint32_t count = PlanOcclusion(settings, WIDTH, HEIGHT, draws);
 
             for (uint32_t i = 0; i < count; i++) {
-                to.Add(draws[i].programs, Bones::None);
+                to.Add(draws[i].programs, Bones::None, CallRecords::One);
             }
         }
     }
 
-    to.Add(ShadowMaskPrograms(), Bones::None);
-    to.Add(LightImagePrograms(), Bones::None);
+    to.Add(ShadowMaskPrograms(), Bones::None, CallRecords::One);
+    to.Add(LightImagePrograms(), Bones::None, CallRecords::One);
 }
 
 /// The fog: its steps over the grid, which are compute programs, and its draw over the screen.
@@ -684,7 +689,7 @@ void WalkFog(Gathering& to) {
 
     const auto add = [&](const FogPlan& plan) {
         for (uint32_t i = 0; i < plan.stepCount; i++) {
-            to.Add(plan.steps[i].program, Bones::None);
+            to.Add(plan.steps[i].program, Bones::None, CallRecords::One);
         }
     };
 
@@ -721,7 +726,7 @@ void WalkFog(Gathering& to) {
     for (const FogScreenFilter filter : { FogScreenFilter::Linear, FogScreenFilter::CubicAcross, FogScreenFilter::Cubic, FogScreenFilter::CubicFifth }) {
         FogSettings settings;
         settings.screenFilter = filter;
-        to.Add(FogScreenPrograms(settings), Bones::None);
+        to.Add(FogScreenPrograms(settings), Bones::None, CallRecords::One);
     }
 }
 
@@ -732,7 +737,7 @@ void WalkSky(Gathering& to) {
             const ProgramPair programs = SkyPrograms(part, layered);
 
             if (!programs.vertex.container.empty()) {
-                to.Add(programs, Bones::None);
+                to.Add(programs, Bones::None, CallRecords::One);
             }
         }
     }
@@ -748,7 +753,7 @@ void WalkGrass(Gathering& to) {
         ways.fogGrid = Bit(bits, 2);
         SceneWays scene;
         scene.shadowMaps = Bit(bits, 3);
-        to.Add(ChooseGrassPrograms(settings, ways, scene), Bones::None);
+        to.Add(ChooseGrassPrograms(settings, ways, scene), Bones::None, CallRecords::Many);
     }
 
     // A first frame makes both draws.
@@ -757,8 +762,8 @@ void WalkGrass(Gathering& to) {
     const GrassLampPlan plan = PlanGrassLamps({}, {}, {}, inputs, {});
 
     for (uint32_t i = 0; i < plan.drawCount; i++) {
-        to.Add(plan.draws[i].programs.vertex, Bones::None);
-        to.Add(plan.draws[i].programs.pixel, Bones::None, plan.draws[i].readsLampLists);
+        to.Add(plan.draws[i].programs.vertex, Bones::None, CallRecords::One);
+        to.Add(plan.draws[i].programs.pixel, Bones::None, CallRecords::One, plan.draws[i].readsLampLists);
     }
 }
 
@@ -772,7 +777,7 @@ void WalkWater(Gathering& to) {
                 const WaterChoice choice = ChooseWater(settings, { Bit(bits, 0), Bit(bits, 1), mirror }, Bit(bits, 2), Bit(bits, 3));
 
                 if (choice.drawn) {
-                    to.Add(choice.programs, Bones::None);
+                    to.Add(choice.programs, Bones::None, CallRecords::One);
                 }
             }
         }
@@ -790,7 +795,7 @@ void WalkSmoothing(Gathering& to) {
             const SmoothingPlan plan = PlanSmoothing(settings, 1920, 1080);
 
             for (uint32_t i = 0; i < plan.stepCount; i++) {
-                to.Add(plan.steps[i].program, Bones::None);
+                to.Add(plan.steps[i].program, Bones::None, CallRecords::One);
             }
         }
     }
@@ -803,8 +808,8 @@ void WalkBending(Gathering& to) {
             const BendChoice choice = ChooseBending({ refraction }, { Bit(bits, 0), Bit(bits, 1), Bit(bits, 2) });
 
             if (choice.drawn) {
-                to.Add(choice.heights, Bones::None);
-                to.Add(choice.apply, Bones::None);
+                to.Add(choice.heights, Bones::None, CallRecords::One);
+                to.Add(choice.apply, Bones::None, CallRecords::One);
             }
         }
     }
@@ -813,30 +818,30 @@ void WalkBending(Gathering& to) {
 /// The ribbons of the newer models: one texture or three, with a soft edge and without.
 void WalkRibbons(Gathering& to) {
     for (const uint32_t textures : { 1u, RIBBON_MOST_TEXTURES }) {
-        to.Add(RibbonPrograms(textures, false), Bones::None);
-        to.Add(RibbonPrograms(textures, true), Bones::None);
+        to.Add(RibbonPrograms(textures, false), Bones::None, CallRecords::One);
+        to.Add(RibbonPrograms(textures, true), Bones::None, CallRecords::One);
     }
 }
 
 /// The rays of the sun, the sun straight ahead: every level, and the glare without rays, which a moon has at all of them.
 void WalkSunRays(Gathering& to) {
-    to.Add(SunGlarePrograms(false), Bones::None);
+    to.Add(SunGlarePrograms(false), Bones::None, CallRecords::One);
 
     for (uint32_t sunShafts = 1; sunShafts <= 2; sunShafts++) {
         Frame frame;
         // A perspective where what is up in the world is ahead: the sun is over the horizon and in the middle of the picture.
         frame.viewToClip.m[11] = 1.0f;
         const SunRayChoice choice = ChooseSunRays({ sunShafts }, {}, frame, { 0.0f, 0.0f, 1.0f });
-        to.Add(choice.mask, Bones::None);
-        to.Add(choice.spread, Bones::None);
-        to.Add(choice.glare, Bones::None);
+        to.Add(choice.mask, Bones::None, CallRecords::One);
+        to.Add(choice.spread, Bones::None, CallRecords::One);
+        to.Add(choice.glare, Bones::None, CallRecords::One);
     }
 }
 
 /// The textures of the interface, by number of masks.
 void WalkInterface(Gathering& to) {
     for (uint32_t masks = 0; masks <= MAX_INTERFACE_MASKS; masks++) {
-        to.Add(InterfacePrograms(masks), Bones::None);
+        to.Add(InterfacePrograms(masks), Bones::None, CallRecords::One);
     }
 }
 
@@ -852,22 +857,41 @@ struct List {
 
 constexpr RecordForm FORMS[] = { RecordForm::Single, RecordForm::Numbered, RecordForm::NumberedByDraw };
 
+/// Whether the choices have the pixel programs of calls with one record take its number from the push constant.
+bool HasPushedNumbers(const ListChoices& choices, Stage stage) {
+    return stage == Stage::Pixel && choices.form == RecordForm::NumberedByDraw && choices.pixelNumbers != PixelNumbers::FromVertex;
+}
+
+void AddUse(List& list, const Found& found, const TranslateOptions& options) {
+    const ContainerUse use = { found.container, found.stage, options };
+    const auto same = [&](const ContainerUse& other) { return other.stage == use.stage && other.options == use.options && SameContainer(other.container, use.container); };
+    const auto listed = std::ranges::find_if(list.uses, same);
+
+    // What the choices do not tell apart is one use.
+    if (listed != list.uses.end()) {
+        list.entries[static_cast<size_t>(listed - list.uses.begin())].Add(found.entries);
+        return;
+    }
+
+    list.uses.push_back(use);
+    list.entries.push_back(found.entries);
+}
+
 List MakeList(const std::vector<Found>& all, const ListChoices& choices) {
     List list;
 
     for (const Found& found : all) {
-        const ContainerUse use = { found.container, found.stage, OptionsFor(choices, found.stage, found.bones, found.readsGrassLamps) };
-        const auto same = [&](const ContainerUse& other) { return other.stage == use.stage && other.options == use.options && SameContainer(other.container, use.container); };
-        const auto listed = std::ranges::find_if(list.uses, same);
+        TranslateOptions options = OptionsFor(choices, found.stage, found.bones, found.readsGrassLamps);
+        const bool pushed = found.records == CallRecords::One && HasPushedNumbers(choices, found.stage);
 
-        // What the choices do not tell apart is one use.
-        if (listed != list.uses.end()) {
-            list.entries[static_cast<size_t>(listed - list.uses.begin())].Add(found.entries);
-            continue;
+        if (!pushed || choices.pixelNumbers == PixelNumbers::Both) {
+            AddUse(list, found, options);
         }
 
-        list.uses.push_back(use);
-        list.entries.push_back(found.entries);
+        if (pushed) {
+            options.form = RecordForm::Numbered;
+            AddUse(list, found, options);
+        }
     }
 
     return list;
@@ -892,14 +916,14 @@ class Lists {
         WalkBending(this->m_gathering);
         WalkRibbons(this->m_gathering);
         // The last copy has the programs of the clouds.
-        this->m_gathering.Add(LastCopyPrograms(), Bones::None);
+        this->m_gathering.Add(LastCopyPrograms(), Bones::None, CallRecords::One);
         WalkSunRays(this->m_gathering);
         WalkInterface(this->m_gathering);
     }
 
     /// It stays where it is and as it is.
     const List& Of(const ListChoices& choices) {
-        const std::tuple key(choices.form, choices.bonesApart, choices.grassLampsBinding);
+        const std::tuple key(choices.form, choices.bonesApart, choices.grassLampsBinding, choices.pixelNumbers);
         const std::lock_guard lock(this->m_mutex);
         auto made = this->m_lists.find(key);
 
@@ -913,7 +937,7 @@ class Lists {
     private:
     Gathering m_gathering;
     std::mutex m_mutex;
-    std::map<std::tuple<RecordForm, bool, uint32_t>, List> m_lists;
+    std::map<std::tuple<RecordForm, bool, uint32_t, PixelNumbers>, List> m_lists;
 };
 
 const List* ListOf(const ListChoices& choices) {
@@ -967,21 +991,56 @@ std::vector<TranslateOptions> ContainerOptions(const ListChoices& choices, std::
     return options;
 }
 
-bool OptionsOf(const ListChoices& choices, const ProgramName& program, TranslateOptions& options) {
+bool OptionsOf(const ListChoices& choices, const ProgramName& program, CallRecords records, TranslateOptions& options) {
     options = OptionsFor(choices, program.stage, Bones::None, false);
 
     const List* const list = ListOf(choices);
+    const RecordForm wanted = records == CallRecords::One && HasPushedNumbers(choices, program.stage) ? RecordForm::Numbered : options.form;
+    bool named = false;
 
     for (size_t i = 0; list && i < list->uses.size(); i++) {
         const ContainerUse& use = list->uses[i];
 
-        if (use.stage == program.stage && list->entries[i].Has(program.entry) && SameContainer(use.container, program.container)) {
+        if (use.stage != program.stage || !list->entries[i].Has(program.entry) || !SameContainer(use.container, program.container)) {
+            continue;
+        }
+
+        if (use.options.form == wanted) {
             options = use.options;
             return true;
         }
+
+        // In the other form alone, so far: all but the form holds for both.
+        const RecordForm form = options.form;
+        options = use.options;
+        options.form = form;
+        named = true;
     }
 
-    return false;
+    return named;
+}
+
+bool OptionsOf(const ListChoices& choices, const ProgramName& program, TranslateOptions& options) {
+    return OptionsOf(choices, program, CallRecords::Many, options);
+}
+
+bool IsPushedOnly(const ListChoices& choices, std::string_view container) {
+    const List* const list = HasPushedNumbers(choices, Stage::Pixel) ? ListOf(choices) : nullptr;
+    bool pushed = false;
+
+    for (size_t i = 0; list && i < list->uses.size(); i++) {
+        const ContainerUse& use = list->uses[i];
+
+        if (use.stage == Stage::Pixel && SameContainer(use.container, container)) {
+            if (use.options.form != RecordForm::Numbered) {
+                return false;
+            }
+
+            pushed = true;
+        }
+    }
+
+    return pushed;
 }
 
 } // namespace ModernPrograms
