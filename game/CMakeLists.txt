@@ -78,6 +78,14 @@ add_library(DB STATIC
     data/cache/GameObjectStats_C.cpp
     data/cache/VolatileItems.cpp
     data/Tables.cpp
+    data/readers/Part0.cpp
+    data/readers/Part1.cpp
+    data/readers/Part2.cpp
+    data/readers/Part3.cpp
+    data/readers/Part4.cpp
+    data/readers/Part5.cpp
+    data/readers/Part6.cpp
+    data/readers/Part7.cpp
     data/dbc/DamageClass.cpp
     data/dbc/ItemSubClasses.cpp
     data/dbc/Locales.cpp
