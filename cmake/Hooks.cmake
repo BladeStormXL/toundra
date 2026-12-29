@@ -192,3 +192,17 @@ function (toundra_hooks_list program)
             --text $<TARGET_FILE_DIR:${program}>/$<TARGET_FILE_BASE_NAME:${program}>.hooks.txt
         VERBATIM)
 endfunction ()
+
+# The headers of the functions of a program, for the extensions written in C++: one archive for each version of the client, in bin. Made when it
+# is asked for alone, never by an ordinary build: cmake --build <build folder> --target HookHeaders
+function (toundra_hook_headers program)
+    if (NOT TOUNDRA_HOOKS)
+        return ()
+    endif ()
+
+    add_custom_target(HookHeaders
+        COMMAND ${CMAKE_COMMAND} -DHOOK_LIST=$<TARGET_FILE:HookList> -DPROGRAM=$<TARGET_FILE:${program}> -DSOURCE=${CMAKE_SOURCE_DIR}
+            -DVERSION=${CLIENT_VERSION_HEADER} -DOUTPUT=${CMAKE_SOURCE_DIR}/bin -P ${CMAKE_SOURCE_DIR}/cmake/PackHookHeaders.cmake
+        VERBATIM)
+    add_dependencies(HookHeaders HookList ${program})
+endfunction ()
