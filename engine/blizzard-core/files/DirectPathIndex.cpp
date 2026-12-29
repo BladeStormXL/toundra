@@ -47,7 +47,7 @@ static bool HashName(const char* name, uint64_t* hash) {
     return true;
 }
 
-System_SFile::DirectPathIndex::DirectPathIndex(const char* directory) {
+System_SFile::DirectPathIndex::DirectPathIndex(const char* directory, NUMBER_OF numberOf) : m_numberOf(numberOf) {
     Blizzard::StringConversion_CodepageToUTF8::ToNative native(directory);
     this->m_directory = native.m_data;
 
@@ -91,13 +91,24 @@ void System_SFile::DirectPathIndex::Open() {
     }
 
     this->m_files.clear();
+    this->m_numbers.clear();
     this->m_listed = false;
     this->m_changed = false;
 
     uint32_t attributes = GetFileAttributesA(this->m_directory.c_str());
 
-    // A link can be pointed at another folder with no change told: its files are asked of the disk.
-    if (attributes == INVALID_FILE_ATTRIBUTES || !(attributes & FILE_ATTRIBUTE_DIRECTORY) || (attributes & FILE_ATTRIBUTE_REPARSE_POINT)) {
+    if (attributes == INVALID_FILE_ATTRIBUTES || !(attributes & FILE_ATTRIBUTE_DIRECTORY)) {
+        return;
+    }
+
+    // A link can be pointed at another folder with no change told: its files are asked of the disk. Only which numbers they have is listed,
+    // this once: a file put there later is found by its name, and by its number at the next start.
+    if (attributes & FILE_ATTRIBUTE_REPARSE_POINT) {
+        if (this->m_numberOf) {
+            this->List();
+            this->m_listed = false;
+        }
+
         return;
     }
 
@@ -114,6 +125,7 @@ void System_SFile::DirectPathIndex::Open() {
 
 void System_SFile::DirectPathIndex::List() {
     this->m_files.clear();
+    this->m_numbers.clear();
     this->m_listed = this->ListFolder(this->m_directory, std::string());
     this->m_listedAt = GetTickCount64();
     this->m_changed = false;
@@ -151,13 +163,17 @@ bool System_SFile::DirectPathIndex::ListFolder(const std::string& folder, const 
 
         if (!(data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) {
             this->m_files.push_back(hash);
+
+            if (const uint32_t number = this->m_numberOf ? this->m_numberOf(name.c_str()) : 0) {
+                this->m_numbers.insert_or_assign(number, std::move(name));
+            }
         } else if (data.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) {
             // The changes of the folder it leads to are not told.
             listed = false;
         } else {
-            listed = this->ListFolder(folder + "\\" + data.cFileName, name + "\\");
+            listed &= this->ListFolder(folder + "\\" + data.cFileName, name + "\\");
         }
-    } while (listed && FindNextFileA(find, &data));
+    } while ((listed || this->m_numberOf) && FindNextFileA(find, &data));
 
     if (listed && GetLastError() != ERROR_NO_MORE_FILES) {
         listed = false;
@@ -168,11 +184,10 @@ bool System_SFile::DirectPathIndex::ListFolder(const std::string& folder, const 
     return listed;
 }
 
-bool System_SFile::DirectPathIndex::MayHaveFile(const char* name) {
-    std::lock_guard<std::mutex> lock(this->m_lock);
-
+/** Lists again what has changed. False while the list cannot stand for the folder. */
+bool System_SFile::DirectPathIndex::IsCurrent() {
     if (!this->m_parentChange) {
-        return true;
+        return false;
     }
 
     if (WaitForSingleObject(this->m_parentChange, 0) != WAIT_TIMEOUT) {
@@ -185,14 +200,14 @@ bool System_SFile::DirectPathIndex::MayHaveFile(const char* name) {
                 this->m_change = nullptr;
             }
 
-            return true;
+            return false;
         }
 
         this->Open();
     }
 
     if (!this->m_change) {
-        return true;
+        return false;
     }
 
     if (WaitForSingleObject(this->m_change, 0) != WAIT_TIMEOUT) {
@@ -201,23 +216,37 @@ bool System_SFile::DirectPathIndex::MayHaveFile(const char* name) {
         if (!FindNextChangeNotification(this->m_change)) {
             FindCloseChangeNotification(this->m_change);
             this->m_change = nullptr;
-            return true;
+            return false;
         }
     }
 
     if (this->m_changed) {
         if (GetTickCount64() - this->m_listedAt < RELIST_INTERVAL_MS) {
-            return true;
+            return false;
         }
 
         this->List();
     }
 
+    return this->m_listed;
+}
+
+bool System_SFile::DirectPathIndex::MayHaveFile(const char* name) {
+    std::lock_guard<std::mutex> lock(this->m_lock);
     uint64_t hash;
 
-    if (!this->m_listed || !HashName(name, &hash)) {
-        return true;
+    return !this->IsCurrent() || !HashName(name, &hash) || std::binary_search(this->m_files.begin(), this->m_files.end(), hash);
+}
+
+bool System_SFile::DirectPathIndex::FindNumber(uint32_t number, std::string& name) {
+    std::lock_guard<std::mutex> lock(this->m_lock);
+    this->IsCurrent();
+    const auto found = this->m_numbers.find(number);
+
+    if (found == this->m_numbers.end()) {
+        return false;
     }
 
-    return std::binary_search(this->m_files.begin(), this->m_files.end(), hash);
+    name = found->second;
+    return true;
 }

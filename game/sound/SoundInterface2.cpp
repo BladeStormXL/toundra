@@ -603,9 +603,9 @@ SI2_RESULT SI2::PlaySoundKit(int32_t soundKitId, const C3Vector* position, SI2So
         properties->m_loopMode = SE2_LOOP_MODE_NONLOOPING;
     }
 
-    const char* file = def->SelectFile(properties->m_selectMode, nullptr, properties->m_fileIndex, GetDownloadPriority(properties->m_group));
+    const FileKey file = def->SelectFile(properties->m_selectMode, nullptr, properties->m_fileIndex, GetDownloadPriority(properties->m_group));
 
-    if (!file) {
+    if (file.IsEmpty()) {
         return SI2_ERR_FILE_FAILED;
     }
 
@@ -630,7 +630,7 @@ SI2_RESULT SI2::PlaySoundKit(int32_t soundKitId, const C3Vector* position, SI2So
 
     def->m_downloadPending = 0;
 
-    if (properties->m_blockMusicFiles && (SStrStrI(file, "music") || SStrStrI(file, "ambience") || SStrStrI(file, "cinematic"))) {
+    if (const std::string name = properties->m_blockMusicFiles ? SFile::NameOf(file) : ""; SStrStrI(name.c_str(), "music") || SStrStrI(name.c_str(), "ambience") || SStrStrI(name.c_str(), "cinematic")) {
         return SI2_ERR_FILE_FAILED;
     }
 

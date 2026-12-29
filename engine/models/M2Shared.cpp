@@ -29,7 +29,6 @@
 #include "engine/models/data/ModelData.h"
 #include "engine/platform/TimeManager.h"
 #include "engine/services/AsyncFile.h"
-#include "engine/services/WorldFileNames.h"
 #include "engine/graphics/textures/Texture.h"
 #include "engine/storm/storm.h"
 #include "engine/math/CImVector.h"
@@ -146,6 +145,7 @@ int32_t CM2Shared::FinishLoadingSkinProfile() {
     this->m_load->geometry->Finish();
     this->m_skeletonFile = std::move(this->m_load->skeletonFile);
     this->m_model = std::move(this->m_load->model);
+    this->m_partsName = std::move(this->m_load->partsName);
     this->m_skin = std::move(this->m_load->skin);
     this->m_geometry = std::move(this->m_load->geometry);
     this->m_load.reset();
@@ -168,7 +168,7 @@ int32_t CM2Shared::FinishLoadingSkinProfile() {
 
         // Many newer files list sequences they have no key for, here or elsewhere. Those of a skeleton several files use may come
         // with another model, whose own list names their file.
-        if (std::string fileName; state == ModelKeysState::Apart && !(this->m_skeletonFile && this->HasLateSkeletonKeys(i)) && !this->FindKeysFile(i, fileName)) {
+        if (state == ModelKeysState::Apart && !(this->m_skeletonFile && this->HasLateSkeletonKeys(i)) && this->FindKeysFile(i).IsEmpty()) {
             state = ModelKeysState::Refused;
         }
 
@@ -258,7 +258,7 @@ static void EndRead(CAsyncObject*& object, ModelFileLoad& load, const std::strin
 
 void CM2Shared::SkinProfileLoadedCallback(void* param) {
     CM2Shared* shared = static_cast<CM2Shared*>(param);
-    EndRead(shared->m_asyncObject, *shared->m_load, shared->m_load->skinFileName);
+    EndRead(shared->m_asyncObject, *shared->m_load, shared->m_load->skinFileKey.GetText());
 
     // The models it initializes may let go of the file.
     shared->AddRef();
@@ -317,10 +317,10 @@ int32_t CM2Shared::Refuse(const std::string& reason) {
 }
 
 int32_t CM2Shared::LoadSkinProfile() {
-    const std::string& fileName = this->m_load->skinFileName;
+    const std::string fileName = this->m_load->skinFileKey.GetText();
     SFileImpl* file;
 
-    if (!SFile::OpenEx(nullptr, fileName.c_str(), (this->m_flags & SHARED_FLAGS::FLAG_DIRECT_ACCESS) >> 2, &file)) {
+    if (!SFile::OpenEx(nullptr, this->m_load->skinFileKey, (this->m_flags & SHARED_FLAGS::FLAG_DIRECT_ACCESS) >> 2, &file)) {
         return this->Refuse(this->m_fileName + std::string(": its skin is not there: ") + fileName);
     }
 
@@ -348,16 +348,22 @@ static uint32_t GetNamedBones(const CM2Cache& cache) {
     return maxBones;
 }
 
-const char* CM2Shared::TextureName(const ModelData& model, uint32_t texture, char (&buffer)[260]) {
-    const ModelFile& file = model.textures[texture].file;
-    const char* const name = model.Name(file);
-
-    if (*name || !file.id) {
-        return name;
+bool CM2Shared::IsFile(FileKey file) const {
+    if (file.IsNumber() && file.GetNumber() == this->m_fileNumber) {
+        return true;
     }
 
-    WorldFileNames::Find(file.id, "blp", buffer, sizeof(buffer));
-    return buffer;
+    if (file.GetName() && !SStrCmpI(file.GetName(), this->m_fileName, sizeof(this->m_fileName))) {
+        return true;
+    }
+
+    const FileIdentity identity = SFile::Identify(file);
+
+    if (identity.name && !SStrCmpI(identity.name, this->m_fileName, sizeof(this->m_fileName))) {
+        return true;
+    }
+
+    return identity.number && (identity.number == this->m_fileNumber || identity.number == FileKey(this->m_fileName).GetNumber());
 }
 
 void CM2Shared::CreateTextures() {
@@ -366,10 +372,7 @@ void CM2Shared::CreateTextures() {
     this->m_textures = static_cast<HTEXTURE*>(SMemAlloc(sizeof(HTEXTURE) * this->m_textureCount, __FILE__, __LINE__, 8));
 
     for (uint32_t i = 0; i < this->m_textureCount; i++) {
-        char buffer[260];
-        const char* const name = TextureName(model, i, buffer);
-
-        if (*name) {
+        if (const FileKey file = model.File(model.textures[i].file); !file.IsEmpty()) {
             CGxTexFlags texFlags;
             texFlags.m_filter = GxTex_LinearMipLinear;
             texFlags.m_wrapU = 1;
@@ -381,7 +384,7 @@ void CM2Shared::CreateTextures() {
                 flags |= 0x30;
             }
 
-            this->m_textures[i] = TextureCreate(name, texFlags, &GetGlobalStatusObj(), flags);
+            this->m_textures[i] = TextureCreate(file, texFlags, &GetGlobalStatusObj(), flags);
         } else {
             static const uint32_t white = 0xFFFFFFFF;
             this->m_textures[i] = TextureCreateSolid(*reinterpret_cast<const CImVector*>(&white));
@@ -493,6 +496,10 @@ CM2Shared::~CM2Shared() {
     if (this->m_cache) {
         if (this->m_previous) {
             *this->m_previous = this->m_next;
+
+            if (this->m_fileNumber) {
+                this->m_cache->m_sharedOfFiles.erase(this->m_fileNumber);
+            }
         }
 
         if (this->m_next) {
@@ -607,7 +614,7 @@ bool CM2Shared::HasLateSkeletonKeys(uint32_t sequence) const {
     return sequence < skeleton.lateKeys.size() && !skeleton.lateKeys[sequence].empty();
 }
 
-bool CM2Shared::FindKeysFile(uint32_t index, std::string& fileName) const {
+KeptFileKey CM2Shared::FindKeysFile(uint32_t index) const {
     const SkeletonData& skeleton = *this->m_model->skeleton;
 
     while (skeleton.sequences[index].flags & ModelSequence::F_ALIAS) {
@@ -617,24 +624,20 @@ bool CM2Shared::FindKeysFile(uint32_t index, std::string& fileName) const {
     const ModelSequence& sequence = skeleton.sequences[index];
     const bool ofParent = skeleton.ParentSequence(index) != SkeletonData::NONE;
     const std::span<const SkeletonData::KeysFile> files = this->m_model->keysFiles.empty() || ofParent ? skeleton.keysFiles : this->m_model->keysFiles;
-    char name[260];
 
     if (files.empty() && !this->m_model->filesByNumber) {
-        const std::string_view model = this->m_fileName;
-        snprintf(name, sizeof(name), "%04d-%02d.anim", sequence.id, sequence.variation);
-        fileName = std::string(model.substr(0, model.rfind('.'))) + name;
-        return true;
+        char end[32];
+        snprintf(end, sizeof(end), "%04d-%02d.anim", sequence.id, sequence.variation);
+        return FileKey(this->m_partsName + end);
     }
 
     for (const SkeletonData::KeysFile& file : files) {
         if (file.id == sequence.id && file.variation == sequence.variation && file.file) {
-            WorldFileNames::Find(file.file, "anim", name, sizeof(name));
-            fileName = name;
-            return true;
+            return FileKey(file.file);
         }
     }
 
-    return false;
+    return {};
 }
 
 CM2SequenceLoad* CM2Shared::LoadLowPrioritySequence(uint16_t sequenceIndex) {
@@ -647,16 +650,17 @@ CM2SequenceLoad* CM2Shared::LoadLowPrioritySequence(uint16_t sequenceIndex) {
     STORM_ASSERT(this->m_loadState == ModelLoadState::Ready);
     STORM_ASSERT(this->GetKeysState(sequenceIndex) == ModelKeysState::Apart);
 
-    std::string fileName;
+    const KeptFileKey keysFile = this->FindKeysFile(sequenceIndex);
 
-    if (!this->FindKeysFile(sequenceIndex, fileName)) {
+    if (keysFile.IsEmpty()) {
         DebugLog("Model2: %s names no file for the keys of its sequence %d\n", this->m_fileName, sequenceIndex);
         return nullptr;
     }
 
+    std::string fileName = keysFile.GetText();
     SFileImpl* file;
 
-    if (!SFile::OpenEx(nullptr, fileName.c_str(), (this->m_flags & SHARED_FLAGS::FLAG_DIRECT_ACCESS) >> 2, &file)) {
+    if (!SFile::OpenEx(nullptr, keysFile, (this->m_flags & SHARED_FLAGS::FLAG_DIRECT_ACCESS) >> 2, &file)) {
         DebugLog("Model2: File not found: %s\n", fileName.c_str());
         return nullptr;
     }

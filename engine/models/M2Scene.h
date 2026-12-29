@@ -6,6 +6,7 @@
 #include <optional>
 #include <span>
 #include <vector>
+#include "engine/blizzard-core/files/FileKey.h"
 #include "engine/models/DetailLevels.h"
 #include "engine/models/M2PlaceFogs.h"
 #include "engine/models/Types.h"
@@ -205,7 +206,7 @@ class CM2Scene {
     void AnimateBeside(std::span<CM2Model* const> models, const C3Vector& eye);
     void BeginHitTest();
     int32_t ComputeRayDirAndLen(const C3Vector& start, const C3Vector& end, float t, float* length, C3Vector* dir);
-    CM2Model* CreateModel(const char* fileName, uint32_t flags);
+    CM2Model* CreateModel(FileKey file, uint32_t flags);
     void Draw(M2PASS pass) {
         this->Draw(pass, M2_HALF_WHOLE);
     }

@@ -3,11 +3,11 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
-#include <string>
 #include <utility>
 #include <vector>
 #include "game/data/db2/CharacterRows.h"
 
+class CM2Shared;
 struct CreatureDisplayRow;
 struct CreatureModelRow;
 
@@ -29,7 +29,7 @@ struct CreatureModelRow;
  * The setting hdPlayerModels is read by Load: 0 gives the races their 3.3.5 models back. A creature that only the newer
  * files have keeps its look.
  *
- * Main thread only: which files of textures an archive holds is asked once for each, as looks need them.
+ * Main thread only: which files of textures are there is asked once for each, as looks need them.
  */
 
 /// How a layer is laid on what is under it.
@@ -66,8 +66,8 @@ struct CharacterLayout {
 
 /// One texture laid on a character.
 struct CharacterLayer {
-    /// The path of the texture.
-    std::string file;
+    /// The number of the texture.
+    uint32_t file = 0;
     /// CharacterLayerRow::TARGETS, or another number: what of the character it shows.
     uint32_t target = 0;
     /// CharacterLayerRow::sections.
@@ -86,8 +86,8 @@ struct CharacterTexture {
 struct CharacterExtraTexture {
     /// The kind of texture of the model.
     uint32_t type = 0;
-    /// The path of its file.
-    std::string file;
+    /// The number of its file.
+    uint32_t file = 0;
 
     bool operator==(const CharacterExtraTexture&) const = default;
 };
@@ -95,7 +95,7 @@ struct CharacterExtraTexture {
 /// Another model a character has beside its own, moved by the same bones. One file may be there several times with other
 /// textures: the file and the textures together say which model it is.
 struct CharacterExtraModel {
-    /// The number of its file: WorldFileNames::All() has the path.
+    /// The number of its file.
     uint32_t file = 0;
     /// The sections it shows, as group * 100 + mesh. The others are hidden.
     std::vector<uint32_t> geosets;
@@ -179,7 +179,7 @@ namespace CharacterLooks {
 /** Joins the rows. Called once, after the tables are read and before CreatureLooks::Load. */
 void Load();
 
-/** Finds the paths of the models. Called by CreatureLooks::Load, once it knows the files of the newer creatures. */
+/** Lists the files of the models. Called by CreatureLooks::Load, once it knows the files of the newer creatures. */
 void FinishModels();
 
 /** The model of a race and a sex, or null when the newer files have none for them. */
@@ -214,15 +214,8 @@ uint32_t StockDisplayOf(const CharacterModelRow& model);
  */
 const CharacterModelRow* OfBody(const CreatureModelRow* body);
 
-/**
- * Whether a file is the one of a newer body, as OfBody, for who has the model and not its row.
- *
- * @param path    of a loaded model, whatever its extension
- */
-bool IsBodyFile(const char* path);
-
-/** Whether a file is the one of a body. */
-bool IsFileOf(const CreatureModelRow& body, const char* path);
+/** Whether a loaded model is a newer body, as OfBody, for who has not its row. */
+bool IsBody(const CM2Shared& model);
 
 /** Whether the newer files have choices at all. */
 bool HasChoices();
@@ -262,8 +255,8 @@ bool CanDress(const CreatureExtraRow& extra, const CreatureModelRow* body);
 /** What a model shows for a creature dressed like a character, from its own list of choices. */
 CharacterLook ChooseCreature(const CharacterModelRow& model, const CreatureExtraRow& extra);
 
-/** The skin of such a creature, with what it wears painted on it. False when it has none that an archive holds. */
-bool BakedSkin(const CreatureExtraRow& extra, char* path, size_t pathSize);
+/** The number of the file of the skin of such a creature, with what it wears painted on it. 0: it has none that is there. */
+uint32_t BakedSkin(const CreatureExtraRow& extra);
 
 /** The files of the colours of a material: its number, then that of the file. */
 std::span<const std::pair<uint32_t, uint32_t>> FilesOfMaterial(uint32_t material);

@@ -5,6 +5,7 @@
 #include <memory>
 #include <vector>
 #include <windows.h>
+#include "engine/blizzard-core/files/FileKey.h"
 #include "engine/math/C3Vector.h"
 #include "engine/math/geometry/C4Plane.h"
 #include "engine/math/C4Quaternion.h"
@@ -137,7 +138,10 @@ class CMapObj : public CMapObjIndex, public TSHashObject<CMapObj, HASHKEY_NONE> 
     static void RenderMapObjGroupsColor(CMapObjGroup** groups, uint32_t count, C44Matrix** matrices, const C44Matrix* world, const int32_t* color);
     static uint32_t CreateWmoIgnoreFlags(uint32_t flags);
     static void PrepareUpdate();
-    static CMapObj* Create(char* fileName);
+    /// One stands for a file, whether it is asked for by its name or by its number, as far as the storage knows both.
+    static CMapObj* Create(FileKey file);
+    /// Lets go of one that nothing uses.
+    static void FreeUnused(CMapObj* mapObj);
     static void PostloadCallback(void* arg);
     static void ParseCallback(void* arg);
     void CancelLoad();
@@ -160,7 +164,12 @@ class CMapObj : public CMapObjIndex, public TSHashObject<CMapObj, HASHKEY_NONE> 
     static void SetEmissiveColor(CImVector color);
     static void SelectWorldShaders();
 
+    /// Its name, or its number in digits when it was asked for by it: FileKey reads both.
     char wmoName [260];
+    /// Which file it came from, whatever it was asked by (SFileImpl::m_number); 0 when that is not known.
+    uint32_t fileNumber = 0;
+    /// What the names of its groups are made of when it does not give them a number: its own name, also when it was asked for by its number.
+    std::string partsName;
     /// What the root file holds. Never null: empty until the file is read and attached.
     std::unique_ptr<BuildingRoot> root;
     /// What the drawing keeps of a newer building; null until it is seen.
@@ -302,7 +311,11 @@ class CMapObj : public CMapObjIndex, public TSHashObject<CMapObj, HASHKEY_NONE> 
     void UpdateMaterials();
     void RenderGroupLightmapTex(CMapObjGroup* group, uint32_t frustumCount);
     void RenderGroupColorTex(CMapObjGroup* group, uint32_t frustumCount);
-    bool Read(char* fileName);
+    /// The file of a building, or the one that stands for one that is missing, whose name is then given back. Null for one that is there and
+    /// cannot be read.
+    static SFileImpl* OpenFile(const char*& fileName);
+    /// @param file  null for one that cannot be read
+    void Read(const char* fileName, SFileImpl* file);
     void QueryMapObjMinimapGroup(int32_t groupNum, int32_t fromGroup, CAaBox* box, TSStackArray<MINIMAPQUADINFO>* quads, uint32_t maxQuads, int32_t inside, uint32_t flagsMask, uint32_t depth);
     static TSHashTable<CMapObj, HASHKEY_NONE> mapObjHash;
     static RENDER_CALLBACK gRenderCallback;

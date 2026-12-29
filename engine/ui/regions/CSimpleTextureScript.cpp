@@ -2,6 +2,7 @@
 #include <cstddef>
 #include <cstdint>
 #include "engine/ui/regions/CSimpleTexture.h"
+#include "engine/blizzard-core/files/FileKey.h"
 #include "engine/ui/frames/CScriptObject.h"
 #include "engine/ui/frames/CScriptRegion.h"
 #include "engine/ui/script/FrameScript.h"
@@ -239,10 +240,28 @@ static int32_t Script_GetTexture(lua_State* L) {
     return 1;
 }
 
+/** Whether SetTexture has the number of a file: a whole one with no other after it. 0 and 1 stay the red of a colour. */
+static bool HasFileNumber(lua_State* L) {
+    if (!lua_isnumber(L, 2) || lua_isnumber(L, 3)) {
+        return false;
+    }
+
+    const lua_Number number = lua_tonumber(L, 2);
+    return number >= 2.0 && number <= UINT32_MAX && number == floor(number);
+}
+
 static int32_t Script_SetTexture(lua_State* L) {
     CSimpleTexture* texture = static_cast<CSimpleTexture*>(FrameScript_GetObjectThis(L, CSimpleTexture::GetObjectType()));
 
-    if (lua_isnumber(L, 2)) {
+    if (HasFileNumber(L)) {
+        const FileText file{ FileKey(static_cast<uint32_t>(lua_tonumber(L, 2))) };
+        const int32_t wrap = lua_toboolean(L, 3);
+
+        if (!texture->SetTexture(file.Get(), wrap, wrap, CSimpleTexture::s_textureFilterMode, ImageMode_Normal)) {
+            lua_pushnil(L);
+            return 1;
+        }
+    } else if (lua_isnumber(L, 2)) {
         CImVector color;
         FrameScript_GetColor(L, 2, color);
         texture->SetTexture(color);

@@ -36,10 +36,10 @@ struct File {
     }
 };
 
-bool ReadFile(const std::string& name, File& out) {
+bool ReadFile(FileKey name, File& out) {
     SFileImpl* file = nullptr;
 
-    if (!SFileOpenFile(name.c_str(), &file)) {
+    if (!SFileOpenFile(name, &file)) {
         return false;
     }
 
@@ -1360,10 +1360,9 @@ void TerrainCheckGround(const char* scene, float x, float y, float reach) {
                     continue;
                 }
 
-                char name[512];
                 File file;
 
-                if (!CMap::TileFileName(tileX, tileY, CMap::TILE_FILE_ROOT, name, sizeof(name)) || !ReadFile(name, file)) {
+                if (!ReadFile(CMap::TileFile(tileX, tileY, CMap::TILE_FILE_ROOT), file)) {
                     continue;
                 }
 

@@ -118,8 +118,8 @@ void ObjectBase::SetFrameOfReference(CGObject_C& object, const C44Matrix* matrix
     }
 }
 
-int32_t ObjectBase::GetModelFileName(const CGObject_C& object, const char** name) {
-    return 0;
+FileKey ObjectBase::GetModelFile(const CGObject_C& object) {
+    return {};
 }
 
 void ObjectBase::RenderTargetSelection(const CGObject_C& object) {

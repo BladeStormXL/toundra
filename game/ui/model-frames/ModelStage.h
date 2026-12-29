@@ -6,6 +6,7 @@
 #include <optional>
 #include <span>
 #include <vector>
+#include "engine/blizzard-core/files/FileKey.h"
 #include "engine/math/C3Vector.h"
 #include "engine/math/C44Matrix.h"
 #include "engine/ui/widgets/CSimpleModel.h"
@@ -204,7 +205,7 @@ class ModelStage : public CSimpleModelStage {
     /// @param strength  in parts of the height of the frame
     /// @return          false, and nothing changes, when one of them is not of this stage
     bool SetBlur(std::span<const uint64_t> behind, float strength);
-    StageModel& AddFile(uint64_t number, const char* file);
+    StageModel& AddFile(uint64_t number, FileKey file);
     /// @param outfit   the clothes in place of those the display has of its own, or null
     /// @return         false for a display no file has
     bool AddDisplay(uint64_t number, uint32_t display, const CharacterOutfit* outfit);

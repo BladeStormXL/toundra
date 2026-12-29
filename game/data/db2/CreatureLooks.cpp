@@ -1,20 +1,15 @@
 #include "game/data/db2/CreatureLooks.h"
 #include <algorithm>
 #include <array>
-#include <cctype>
-#include <cstdio>
 #include <cstring>
-#include <deque>
 #include <string_view>
 #include <unordered_map>
 #include <utility>
 #include "engine/blizzard-core/files/SFile2-Core.h"
 #include "engine/console/IConsole.h"
-#include "engine/formats/names/FileNames.h"
 #include "engine/models/M2Model.h"
 #include "engine/models/M2Shared.h"
 #include "engine/models/ModelFilePrograms.h"
-#include "engine/services/WorldFileNames.h"
 #include "game/data/Tables.h"
 #include "game/data/db2/CharacterLooks.h"
 #include "game/data/db2/CharacterRows.h"
@@ -25,13 +20,9 @@
 
 namespace {
 
-/// The longest path the client keeps for a model or a texture, without the zero that ends it.
+/// The longest path the client keeps for a texture, without the zero that ends it.
 constexpr size_t LONGEST_PATH = 259;
-/// The folder the client looks for the picture of a portrait in.
-constexpr std::string_view PORTRAITS = "interface\\icons";
 
-// The paths worked out for the rows of the newer files: a list that does not move what it holds when it grows.
-std::deque<std::string> s_texts;
 std::vector<CreatureLooks::LeftOut> s_leftOut;
 // The rows of CreatureDisplayInfoGeosetData by the look they belong to: the look, then the place of the row.
 std::vector<std::pair<uint32_t, uint32_t>> s_geosets;
@@ -84,11 +75,6 @@ CreatureLook FindOwn(uint32_t id) {
     return ofNewer ? ofNewer : ofStock ? ofStock : CreatureLook();
 }
 
-const char* Keep(std::string_view text) {
-    s_texts.emplace_back(text);
-    return s_texts.back().c_str();
-}
-
 void LeaveOut(const char* reason, uint32_t id) {
     auto found = std::find_if(s_leftOut.begin(), s_leftOut.end(), [&](const CreatureLooks::LeftOut& leftOut) { return leftOut.reason == reason; });
 
@@ -104,28 +90,10 @@ void LeaveOut(const char* reason, uint32_t id) {
     }
 }
 
-bool SameText(std::string_view a, std::string_view b) {
-    return a.size() == b.size() && std::equal(a.begin(), a.end(), b.begin(), [](char x, char y) { return std::tolower(static_cast<unsigned char>(x)) == std::tolower(static_cast<unsigned char>(y)); });
-}
-
-/// The folder of a path, without the last separator; empty for a bare name.
-std::string_view Folder(std::string_view path) {
-    const size_t cut = path.find_last_of("\\/");
-    return cut == std::string_view::npos ? std::string_view() : path.substr(0, cut);
-}
-
-/// The name of a file without its folder and without its extension.
-std::string_view BaseName(std::string_view path) {
-    const size_t cut = path.find_last_of("\\/");
-    std::string_view name = cut == std::string_view::npos ? path : path.substr(cut + 1);
-    const size_t dot = name.rfind('.');
-    return dot == std::string_view::npos ? name : name.substr(0, dot);
-}
-
-/// The row of the newer file for a model, when its file can be opened.
+/// The row of the newer file for a model, when its file is there.
 const CreatureModelRow* NewerModel(uint32_t id) {
     const CreatureModelRow* row = g_table<CreatureModelRow>.FindNewer(id);
-    return row && *row->modelName ? row : nullptr;
+    return row && row->file ? row : nullptr;
 }
 
 const CreatureModelRow* StockModel(uint32_t id) {
@@ -153,42 +121,21 @@ const CreatureDisplayRow* NewerDisplay(uint32_t id) {
     return stock && stock->extendedDisplayInfoId ? nullptr : row;
 }
 
-/// The paths of the models of the newer file, each asked once: a model without one is a model nothing can show.
-void FinishModels(const Formats::FileNames& names) {
+/// Which files of the models of the newer file are there, each asked once: a model without one is a model nothing can show.
+void FinishModels() {
     for (CreatureModelRow& row : g_table<CreatureModelRow>.FinishNewer()) {
-        const std::string_view name = names.Find(row.file);
-        row.modelName = "";
-
-        if (name.empty()) {
-            LeaveOut("models of the newer file, of a file with no name in the tables of file names", row.id);
-        } else if (name.size() > LONGEST_PATH) {
-            LeaveOut("models of the newer file, of a file whose path is longer than 259 bytes", row.id);
-        } else {
-            const char* path = Keep(name);
-
-            if (SFile::FileExists(path)) {
-                row.modelName = path;
-            } else {
-                LeaveOut("models of the newer file, of a file that no archive holds", row.id);
-            }
+        if (!row.file || !SFile::FileExists(FileKey(row.file))) {
+            row.file = 0;
+            LeaveOut("models of the newer file, of a file that is not there", row.id);
         }
     }
 }
 
-void FinishDisplays(const Formats::FileNames& names) {
+void FinishDisplays() {
     for (CreatureDisplayRow& row : g_table<CreatureDisplayRow>.FinishNewer()) {
-        row.portraitTextureName = "";
-
-        if (row.portraitTextureFile) {
-            const std::string_view portrait = names.Find(row.portraitTextureFile);
-
-            if (portrait.empty()) {
-                LeaveOut("portraits of looks of the newer file, of a file with no name in the tables of file names", row.id);
-            } else if (!SameText(Folder(portrait), PORTRAITS)) {
-                LeaveOut("portraits of looks of the newer file, outside Interface\\Icons", row.id);
-            } else {
-                row.portraitTextureName = Keep(BaseName(portrait));
-            }
+        if (row.portraitTextureFile && !SFile::FileExists(FileKey(row.portraitTextureFile))) {
+            row.portraitTextureFile = 0;
+            LeaveOut("portraits of looks of the newer file, of a file that is not there", row.id);
         }
 
         if (row.extendedDisplayInfoId) {
@@ -244,7 +191,6 @@ void ListGeosets() {
 void CreatureLooks::Load() {
     CharacterLooks::Load();
     ItemLooks::Load();
-    s_texts.clear();
     s_leftOut.clear();
     s_firstId = -1;
     s_damaged.clear();
@@ -256,10 +202,9 @@ void CreatureLooks::Load() {
     const uint32_t newerDisplays = static_cast<uint32_t>(g_table<CreatureDisplayRow>.NewerRows().size());
 
     if (newerModels || newerDisplays) {
-        const Formats::FileNames& names = WorldFileNames::All();
-        FinishModels(names);
+        FinishModels();
         CharacterLooks::FinishModels();
-        FinishDisplays(names);
+        FinishDisplays();
         ConsoleWriteA("Creatures: %u models and %u looks are read from the newer files", DEFAULT_COLOR, newerModels, newerDisplays);
     }
 
@@ -331,7 +276,7 @@ CreatureLooks::Watched CreatureLooks::Watch(const CreatureModelRow& model, const
     if (loaded.m_shared && loaded.m_shared->GetLoadState() == ModelLoadState::Refused) {
         s_damaged.push_back(at);
         s_notDrawn.push_back(model.id);
-        ConsoleWriteA("Creatures: the file of %s is damaged; the looks that have a row in the 3.3.5 file take it", WARNING_COLOR, model.modelName);
+        ConsoleWriteA("Creatures: the file of %s is damaged; the looks that have a row in the 3.3.5 file take it", WARNING_COLOR, FileText(model.File()).Get());
         return Watched::Settled;
     }
 
@@ -357,7 +302,7 @@ CreatureLooks::Watched CreatureLooks::Watch(const CreatureModelRow& model, const
     if (drawable.answer == ModelFilePrograms::Drawable::Answer::No) {
         s_drawn[at] = Drawn::No;
         s_notDrawn.push_back(model.id);
-        ConsoleWriteA("Creatures: none of the %u batches of %s can be drawn on this map; the looks that have a row in the 3.3.5 file take it", WARNING_COLOR, drawable.batches, model.modelName);
+        ConsoleWriteA("Creatures: none of the %u batches of %s can be drawn on this map; the looks that have a row in the 3.3.5 file take it", WARNING_COLOR, drawable.batches, FileText(model.File()).Get());
     } else {
         s_drawn[at] = Drawn::Yes;
     }
@@ -470,32 +415,29 @@ const CreatureModelRow* CreatureLooks::Stock(const CreatureDisplayRow* display, 
     return model ? StockModel(model->id) : nullptr;
 }
 
-bool CreatureLooks::TexturePath(const CreatureDisplayRow& display, const CreatureModelRow& model, uint32_t index, char* path, size_t pathSize) {
+KeptFileKey CreatureLooks::TextureOf(const CreatureDisplayRow& display, const CreatureModelRow& model, uint32_t index) {
     if (IsNewer(display)) {
-        const std::string_view name = index < CreatureDisplayRow::TEXTURES && display.textureFile[index] ? WorldFileNames::All().Find(display.textureFile[index]) : std::string_view();
-
-        if (name.empty() || name.size() > LONGEST_PATH || name.size() >= pathSize) {
-            return false;
-        }
-
-        memcpy(path, name.data(), name.size());
-        path[name.size()] = '\0';
-        return true;
+        return FileKey(index < CreatureDisplayRow::TEXTURES ? display.textureFile[index] : 0);
     }
 
     const char* texture = index < CreatureDisplayRow::STOCK_TEXTURES ? display.textureVariation[index] : "";
-    const std::string_view folder = Folder(model.modelName);
 
-    if (!*texture || folder.size() + 1 + strlen(texture) > LONGEST_PATH || folder.size() + 1 + strlen(texture) >= pathSize) {
-        return false;
+    if (!*texture) {
+        return {};
     }
 
     // Inside the folder of the model, as the 3.3.5 client writes it: the name of the model up to its last backslash.
     const char* cut = strrchr(model.modelName, '\\');
-    const size_t kept = cut ? static_cast<size_t>(cut + 1 - model.modelName) : 0;
-    memcpy(path, model.modelName, kept);
-    strcpy(path + kept, texture);
-    return true;
+    const std::string path = std::string(model.modelName, cut ? static_cast<size_t>(cut + 1 - model.modelName) : 0) + texture;
+    return path.size() > LONGEST_PATH ? KeptFileKey() : KeptFileKey(path);
+}
+
+KeptFileKey CreatureLooks::PortraitOf(const CreatureDisplayRow& display) {
+    if (display.portraitTextureFile) {
+        return FileKey(display.portraitTextureFile);
+    }
+
+    return *display.portraitTextureName ? KeptFileKey(std::string("interface\\icons\\") + display.portraitTextureName) : KeptFileKey();
 }
 
 uint32_t CreatureLooks::Geosets(const CreatureDisplayRow& display, std::span<CreatureGeoset> out) {

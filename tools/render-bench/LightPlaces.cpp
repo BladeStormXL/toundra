@@ -406,12 +406,11 @@ bool LightPlacesWrite(const char* path, const char* maps) {
     // The skyboxes of the newer file: the model each one names, as the sky would ask for it.
     uint32_t skyboxes = 0, withModel = 0;
     for (const LightSkyboxRow& row : g_table<LightSkyboxRow>.NewerRows()) {
-        char model[MAX_PATH];
-        DayNight::SkyboxModel(row, model, sizeof(model));
+        const FileKey model = DayNight::SkyboxModel(row);
         fprintf(file, "skybox %u of the newer file%s, flags %x, \"%s\", file %u: %s\n", row.id, g_table<LightSkyboxRow>.FindStock(row.id) ? " (the 3.3.5 file has the id too)" : "", row.flags, row.name,
-            row.model, model[0] ? model : "no model in the archives");
+            row.model, model.IsEmpty() ? "no model in the archives" : FileText(model).Get());
         skyboxes++;
-        withModel += model[0] != '\0';
+        withModel += !model.IsEmpty();
     }
 
     printf("skyboxes of the newer file: %u, %u with a model the archives have\n", skyboxes, withModel);

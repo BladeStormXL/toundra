@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <vector>
 #include <windows.h>
+#include "engine/blizzard-core/files/FileKey.h"
 #include "engine/math/C3Vector.h"
 #include "engine/math/C4Quaternion.h"
 #include "engine/math/geometry/CAaBox.h"
@@ -146,7 +147,7 @@ class CMap {
     public:
     static void UpdateDoodadDefTransform(CMapDoodadDef* doodadDef, const C44Matrix& matrix);
     static void UpdateDoodadDefBounds(CMapDoodadDef* doodadDef);
-    static CMapObjDef* CreateMapObjDef(const char* fileName, const C3Vector* position, float facing, BOOL waitLoad, uint32_t doodadSetCount, const int16_t* doodadSets, float* radius, uint32_t id);
+    static CMapObjDef* CreateMapObjDef(FileKey file, const C3Vector* position, float facing, BOOL waitLoad, uint32_t doodadSetCount, const int16_t* doodadSets, float* radius, uint32_t id);
     static void SnapBaseObjToSubChunk(CMapBaseObj* baseObj, const C3Vector* position, float facing);
     static void UpdateDoodadDef(CMapDoodadDef* doodadDef, const C3Vector* position, float facing);
     static TSGrowableArray<CGxVertexPC> debugVertexArray;
@@ -266,7 +267,7 @@ class CMap {
     static void LoadTex();
     static void LoadWdt();
     static void PlaceGlobalBuilding(const TerrainMap& map);
-    static HTEXTURE LoadTexture(const char* fileName);
+    static HTEXTURE LoadTexture(FileKey file);
     static int32_t SafeOpen(const char* fileName, SFileImpl** file);
     static int32_t SafeRead(const char* fileName, SFileImpl* file, void* buffer, uint32_t size);
     static CMapArea* AllocArea();
@@ -325,21 +326,18 @@ class CMap {
     static CMapObjGroup* AllocMapObjGroup();
     static CMapObjDefGroup* AllocMapObjDefGroup();
     static CMapLight* AllocLight();
-    static CMapObjDef* CreateMapObjDef(const char* fileName, const BuildingPlacement& placement, C3Vector* center, bool cached);
-    /// Reads the setting modernModels and forgets the answers of FindModelByNumber: when a map is loaded.
+    static CMapObjDef* CreateMapObjDef(FileKey file, const BuildingPlacement& placement, C3Vector* center, bool cached);
+    /// Reads the setting modernModels and forgets the answers of ModelIsThere: when a map is loaded.
     static void LoadModelsByNumber();
     /**
-     * The name of the file of a model that a tile or a building names by number: the one the tables give, else the one made of the
-     * number. The answer is kept for each number, and a model that is not made is said once in the console.
-     *
-     * @return null when the model is not to be made: the setting modernModels was off when the map was loaded, or the archives do not
-     *         have the file. The name stays until the next map is loaded.
+     * Whether a model that a tile or a building names by number is to be made: not when the setting modernModels was off when the map was
+     * loaded, nor without its file. The answer is kept for each number, and a file that is missing is said once in the console.
      */
-    static const char* FindModelByNumber(uint32_t file);
-    static CMapDoodadDef* CreateDoodadDef(const char* fileName, const DoodadPlacement& placement, C3Vector* center);
-    static CMapDoodadDef* CreateDoodadDef(const char* fileName, const C3Vector* position, float facing, BOOL waitForLoad);
+    static bool ModelIsThere(uint32_t file);
+    static CMapDoodadDef* CreateDoodadDef(FileKey file, const DoodadPlacement& placement, C3Vector* center);
+    static CMapDoodadDef* CreateDoodadDef(FileKey file, const C3Vector* position, float facing, BOOL waitForLoad);
     static CMapLight* CreateLight(uint8_t dynamic, uint8_t excludeFromMapObjLighting);
-    static CMapDoodadDef* CreateDoodadDef(uint32_t doodadRef, const BuildingDoodad* doodadDef, const char* name, uint32_t key, C44Matrix* mat, uint16_t doodadSet);
+    static CMapDoodadDef* CreateDoodadDef(uint32_t doodadRef, const BuildingDoodad* doodadDef, FileKey file, uint32_t key, C44Matrix* mat, uint16_t doodadSet);
     static void FreeBaseObjLinksInBounds(CAaBox* box);
     static void FreeBaseObjLink(CMapBaseObjLink* link);
     static void LinkDoodadDefToMapObjDefs(CMapDoodadDef* doodadDef, CMapObjDef* skip);
@@ -358,20 +356,19 @@ class CMap {
     };
 
     /**
-     * Writes the name of a file of a tile of the loaded map. On a map that names its files by number, the name is
-     * the one the tables give that number; a number no table names is the file with the usual name beside the map.
+     * A file of a tile of the loaded map. On a map that names its files by number it is that one when it is there, else the file with the
+     * usual name beside the map.
      *
-     * @return    false for a file the tile does not have: out is then empty
+     * @return    empty for a file the tile does not have
      */
-    static bool TileFileName(int32_t tileX, int32_t tileY, TILE_FILE kind, char* out, size_t outSize);
+    static KeptFileKey TileFile(int32_t tileX, int32_t tileY, TILE_FILE kind);
     /**
-     * Writes the name of a file something of a tile names, by number or by a text of the tile. A number no table
-     * names is said once in the console, with the tile.
+     * A file something of a tile names, by number or by a text of the tile. A number that is not there is said once in the console, with
+     * the tile.
      *
-     * @param extension    of the files of this kind, without its dot
-     * @return             false when nothing names the file: what needs it is then left out
+     * @return             empty when there is none: what needs it is then left out
      */
-    static bool PlacedFileName(const TerrainTile& tile, uint32_t file, uint32_t name, const char* extension, const CMapArea* area, char* out, size_t outSize);
+    static FileKey PlacedFile(const TerrainTile& tile, uint32_t file, uint32_t name, const CMapArea* area);
     static void PrepareUpdate(bool addToScene);
     static uint32_t ComputeDoodadLoadProgress(CMapChunk* chunk, float* progress, uint32_t total);
     static uint32_t ComputeMapObjLoadProgress(CMapChunk* chunk, float* progress, uint32_t total);

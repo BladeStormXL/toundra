@@ -427,7 +427,7 @@ StageModel& ModelStage::Add(uint64_t number, CM2Model* model) {
     return m_models.emplace(std::piecewise_construct, std::forward_as_tuple(number), std::forward_as_tuple(model)).first->second;
 }
 
-StageModel& ModelStage::AddFile(uint64_t number, const char* file) {
+StageModel& ModelStage::AddFile(uint64_t number, FileKey file) {
     // Asked first: the scene shows a cube in place of a file that is not there.
     CM2Shared* const shared = m_scene.m_cache->CreateShared(file, 0);
     StageModel& added = this->Add(number, shared ? m_scene.CreateModel(file, 0) : nullptr);
@@ -447,7 +447,7 @@ bool ModelStage::AddDisplay(uint64_t number, uint32_t display, const CharacterOu
         return false;
     }
 
-    StageModel& added = this->AddFile(number, body->modelName);
+    StageModel& added = this->AddFile(number, body->File());
     added.m_display = display;
 
     if (outfit) {

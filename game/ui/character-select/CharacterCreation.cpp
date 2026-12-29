@@ -186,7 +186,7 @@ void CCharacterCreation::SetCharCustomizeModel(const char* modelName) {
         return;
     }
 
-    if (CCharacterCreation::m_charCustomizeFrame->m_model && !SStrCmpI(modelName, CCharacterCreation::m_charCustomizeFrame->m_model->m_shared->m_fileName, STORM_MAX_STR)) {
+    if (CCharacterCreation::m_charCustomizeFrame->m_model && CCharacterCreation::m_charCustomizeFrame->m_model->m_shared->IsFile(modelName)) {
         return;
     }
 
@@ -553,7 +553,7 @@ static void RemakeCreated(CCharacterComponent& component) {
 void CCharacterCreation::InitCharacterComponents(ComponentData* data, bool randomize) {
     const CreatureModelRow* modelRec = CharacterChoices::BodyOf(CharacterChoices::CREATION, data->preferences, GetModelDataRec(data->preferences.m_raceID, data->preferences.m_sexID));
 
-    if (!modelRec || !*modelRec->modelName) {
+    if (!modelRec || modelRec->File().IsEmpty()) {
         return;
     }
 
@@ -568,7 +568,7 @@ void CCharacterCreation::InitCharacterComponents(ComponentData* data, bool rando
     }
 
     CCharacterCreation::m_character = CCharacterComponent::AllocComponent();
-    data->model2 = CCharacterCreation::m_charCustomizeFrame->GetScene()->CreateModel(modelRec->modelName, 0);
+    data->model2 = CCharacterCreation::m_charCustomizeFrame->GetScene()->CreateModel(modelRec->File(), 0);
     data->body = modelRec;
 
     if (!data->model2) {

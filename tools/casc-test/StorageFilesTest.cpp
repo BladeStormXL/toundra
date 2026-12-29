@@ -34,7 +34,7 @@ std::vector<uint8_t> Bytes(std::string_view text) {
 }
 
 /// The file as the game reads it; "(none)" when it cannot be opened, "(refused)" when it cannot be read.
-std::string Read(const char* name) {
+std::string Read(FileKey name) {
     SFileImpl* file = nullptr;
 
     if (!SFile::OpenEx(nullptr, name, 0, &file)) {
@@ -133,8 +133,8 @@ void CheckPositions() {
     SFile::Unload(data);
 }
 
-/// Of the four functions, for a name.
-bool Exists(const char* name) {
+/// Of the four functions, for a name or a number.
+bool Exists(FileKey name) {
     const bool found = SFile::FileExists(name) != 0;
     CHECK((SFile::FileExistsEx(name, 0) != 0) == found);
     CHECK((SFile::FileExistsInArchives(name) != 0) == found);
@@ -152,7 +152,7 @@ int32_t Rename(const char* name, char* other, uint32_t size) {
 }
 
 int32_t Provide(const char* name, void (*write)(void* user, const void* bytes, uint32_t size), void* user) {
-    if (_stricmp(name, "World\\Loose.txt")) {
+    if (_stricmp(name, "World\\Loose.txt") && strcmp(name, "103")) {
         return 0;
     }
 
@@ -161,6 +161,37 @@ int32_t Provide(const char* name, void (*write)(void* user, const void* bytes, u
     }
 
     return 1;
+}
+
+/// The number the file has once it is open; 0 for none.
+uint32_t OpenedNumber(FileKey name) {
+    SFileImpl* file = nullptr;
+
+    if (!SFile::OpenEx(nullptr, name, 0, &file)) {
+        return 0;
+    }
+
+    const uint32_t number = file->m_number;
+    SFileCloseFile(file);
+    return number;
+}
+
+/// Which texts are numbers, and what is kept of both.
+void CheckKeys() {
+    CHECK(FileKey("1").GetNumber() == 1 && FileKey("4294967295").GetNumber() == 4294967295u && !FileKey("12345").GetName());
+    CHECK(FileKey("fdid\\12345.blp").GetNumber() == 12345 && FileKey("FDID/12345.m2").GetNumber() == 12345);
+
+    for (const char* name : { "0", "007", "4294967296", "99999999999999999999", "12345.blp", "+1", "-1", " 1", "1 ", "World\\12345", "fdid\\12345", "fdid\\.blp" }) {
+        const FileKey file(name);
+        CHECK(!file.IsNumber() && !file.IsEmpty() && !strcmp(file.GetName(), name) && !strcmp(FileText(file).Get(), name));
+    }
+
+    CHECK(FileKey().IsEmpty() && FileKey("").IsEmpty() && FileKey(static_cast<const char*>(nullptr)).IsEmpty() && FileKey(0u).IsEmpty());
+    CHECK(!FileKey(static_cast<const char*>(nullptr)).GetName() && !*FileKey("").GetName());
+    CHECK(!strcmp(FileText(FileKey(4294967295u)).Get(), "4294967295") && !*FileText(FileKey()).Get());
+    const KeptFileKey number = FileKey("77"), name = FileKey("World\\Long.txt");
+    CHECK(number == KeptFileKey(FileKey(77)) && !(number == name) && number.GetText() == "77" && name.GetText() == "World\\Long.txt" && KeptFileKey().IsEmpty());
+    CHECK(static_cast<FileKey>(number).GetNumber() == 77 && !strcmp(static_cast<FileKey>(name).GetName(), "World\\Long.txt"));
 }
 
 void Seal(const std::vector<BuiltFile>& files) {
@@ -198,6 +229,8 @@ int CheckStorageFiles() {
     SFile::DisableSFileCheckDisk();
     SFile::EnableDirectAccess(0);
 
+    CheckKeys();
+
     // ---- Nothing before a storage is there, nor before it is mounted.
     CHECK(!Exists("World\\Long.txt") && !StorageFiles::IsOpen() && ListFolder("World") == "(none)");
     std::string error;
@@ -215,6 +248,13 @@ int CheckStorageFiles() {
     CHECK(Read("World\\Table.db2") == "french table");
     CHECK(Read("fdid\\189000.blp") == "a number" && Read("FDID/189000.m2") == "a number" && Read("fdid\\100.txt") == "0123456789");
     CHECK(!Exists("fdid\\189001.blp") && !Exists("fdid\\189000") && !Exists("fdid\\.blp") && !Exists("fdid\\105.txt") && !Exists("fdid\\99999999999999.blp") && !Exists("fdid\\-1.blp"));
+    CHECK(Read("189000") == "a number" && Read(FileKey(189000)) == "a number" && Read("100") == "0123456789" && !Exists("189001") && !Exists("105") && !Exists("0189000"));
+    CHECK(OpenedNumber("World\\Long.txt") == 100 && OpenedNumber("100") == 100 && OpenedNumber(FileKey(189000)) == 189000);
+    CHECK(SFile::Identify("world/long.txt").number == 100 && !SFile::Identify("World\\Not there.txt").number && !strcmp(SFile::Identify("World\\Long.txt").name, "World\\Long.txt"));
+    CHECK(SFile::Identify(FileKey(100)).number == 100 && !SFile::Identify(FileKey(100)).name);
+    // The list of names tells the name of a number, but for one of another language or without a name.
+    CHECK(SFile::NameOf(FileKey(100)) == "World\\Long.txt" && SFile::NameOf(FileKey(107)) == "World\\Harmed.txt" && SFile::NameOf("world/x.y") == "world/x.y");
+    CHECK(SFile::NameOf(FileKey(189000)).empty() && SFile::NameOf(FileKey(105)).empty() && SFile::NameOf(FileKey(99)).empty() && SFile::NameOf(FileKey()).empty());
     CHECK(ListFolder("World") == "Deep\\ Harmed.txt Long.txt Loose.txt Table.db2 ");
     CHECK(ListFolder("") == "component.wow-frFR.txt Interface\\ World\\ ");
     CHECK(ListFolder("Nowhere").empty());
@@ -227,6 +267,9 @@ int CheckStorageFiles() {
     SFile::SetNameResolver(Rename);
     SFile::SetFileProvider(Provide);
     CHECK(Read("World\\Asked.txt") == "0123456789" && Read("World\\Loose.txt") == "given");
+    // Both are given the digits. What a function gives has no number.
+    CHECK(Read(FileKey(103)) == "given" && Read(FileKey(100)) == "0123456789" && !OpenedNumber("World\\Loose.txt"));
+    CHECK(SFile::Identify("World\\Asked.txt").number == 100 && !SFile::Identify("World\\Loose.txt").number);
     SFile::SetArchivesOnly(true);
     CHECK(Read("World\\Asked.txt") == "0123456789" && Read("World\\Loose.txt") == "stored");
     SFile::SetArchivesOnly(false);
@@ -244,7 +287,12 @@ int CheckStorageFiles() {
     CHECK(Open(Casc::LANGUAGE_EN_US, { FOLDER + "\\one", FOLDER + "\\two\\", FOLDER + "\\not there" }));
     CHECK(Read("World\\Loose.txt") == "from one" && Read("World\\New.txt") == "new" && Read("world/new.txt") == "new");
     CHECK(Read("Interface\\FrameXML\\Code.lua") == "loose code");
-    CHECK(Read("fdid\\189000.blp") == "loose number" && Read("fdid\\189000.m2") == "a number");
+    // A loose file is found both ways when the storage has a name for the number, or when it lies there as the number.
+    CHECK(Read("fdid\\189000.blp") == "loose number" && Read("fdid\\189000.m2") == "loose number" && Read("189000") == "loose number");
+    CHECK(Read("101") == "from one" && OpenedNumber("World\\Loose.txt") == 101 && !OpenedNumber("World\\New.txt"));
+    // One whose whole name is a number is not reached.
+    WriteLoose(FOLDER + "\\two\\12345", "digits");
+    CHECK(!Exists("12345"));
     CHECK(!Exists("..\\outside.txt") && !Exists("World\\..\\..\\outside.txt"));
     CHECK(Read("World\\Table.db2") == "english table" && Exists("component.wow-enUS.txt") && !Exists("component.wow-frFR.txt"));
     CHECK(ListFolder("World") == "Deep\\ Harmed.txt Long.txt Loose.txt New.txt Table.db2 ");

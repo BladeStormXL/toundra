@@ -89,8 +89,8 @@ static int32_t Script_SetModel(lua_State* L) {
 static int32_t Script_GetModel(lua_State* L) {
     CSimpleModel* model = static_cast<CSimpleModel*>(FrameScript_GetObjectThis(L, CSimpleModel::GetObjectType()));
 
-    if (model->m_model) {
-        lua_pushstring(L, model->m_model->m_shared->m_fileName);
+    if (const char* const name = model->GetModelName()) {
+        lua_pushstring(L, name);
     }
 
     return 1;

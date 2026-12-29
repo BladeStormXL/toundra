@@ -772,7 +772,7 @@ ShipPath* GameObjects::GetShipPath(GameObject object) {
 
 // ---- Its model
 
-static int32_t GetModelFileName(const CGObject_C& self, const char** name) {
+static FileKey GetModelFile(const CGObject_C& self) {
     GameObject object = Of(self);
 
     switch (object.Fields().m_typeID) {
@@ -781,11 +781,10 @@ static int32_t GetModelFileName(const CGObject_C& self, const char** name) {
         case TYPE_MO_TRANSPORT:
         case TYPE_DESTRUCTIBLE_BUILDING:
         case TYPE_TRAPDOOR:
-            return 0;
+            return {};
 
         default:
-            *name = GetDisplayModelName(object);
-            return *name != nullptr;
+            return GetDisplayModelName(object);
     }
 }
 
@@ -1501,7 +1500,7 @@ constinit const ObjectBehaviour GameObjects::g_behaviour = {
     .m_reenable = &Reenable,
     .m_postReenable = &PostReenable,
     .m_getMatrix = &GetMatrix,
-    .m_getModelFileName = &GetModelFileName,
+    .m_getModelFile = &GetModelFile,
     .m_modelLoaded = &ModelLoaded,
     .m_animate = &Animate,
     .m_canHighlight = &CanHighlight,

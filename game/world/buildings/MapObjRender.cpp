@@ -2453,8 +2453,7 @@ void CMapObj::PrepareUpdate() {
             mapObj->flushTimer += FrameTime::s_tickTimeSec;
 
             if (mapObj->flushTimer > 10.0f) {
-                CMapObj::mapObjHash.Unlink(mapObj);
-                CMap::FreeMapObj(mapObj);
+                CMapObj::FreeUnused(mapObj);
             }
         }
 

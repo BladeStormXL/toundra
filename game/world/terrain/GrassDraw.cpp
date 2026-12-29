@@ -233,8 +233,7 @@ const NewerPlant* FindNewerPlant(uint32_t row) {
     plant.flags = values->flags;
     plant.sway = values->animScale;
     plant.push = values->pushScale;
-    const char* const name = values->model ? CMap::FindModelByNumber(values->model) : nullptr;
-    plant.model = name ? World::s_m2Scene->CreateModel(name, 0) : nullptr;
+    plant.model = values->model && CMap::ModelIsThere(values->model) ? World::s_m2Scene->CreateModel(FileKey(values->model), 0) : nullptr;
     return &plant;
 }
 
@@ -254,8 +253,7 @@ bool LoadNewerPlant(uint32_t row) {
     }
 
     const ModelData& data = plant.model->m_shared->Model();
-    char buffer[260];
-    plant.texture = data.textures.empty() ? nullptr : CMap::LoadTexture(CM2Shared::TextureName(data, 0, buffer));
+    plant.texture = data.textures.empty() ? nullptr : CMap::LoadTexture(data.File(data.textures[0].file));
 
     if (!plant.texture) {
         // It has nothing to be drawn with.

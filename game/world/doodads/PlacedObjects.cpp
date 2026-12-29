@@ -2,9 +2,9 @@
 #include <algorithm>
 #include <cmath>
 #include <span>
-#include <string_view>
 #include <unordered_map>
 #include <vector>
+#include "engine/blizzard-core/files/SFile2-Core.h"
 #include "engine/console/ConsoleVar.h"
 #include "engine/console/IConsole.h"
 #include "engine/graphics/device/Gx.h"
@@ -67,8 +67,27 @@ CAaBox BoxOf(const BuildingDoodad& placement, const PlacedObjectDisplayRow& disp
     return CAaBox::Transform(box, matrix);
 }
 
-bool IsBuilding(std::string_view name) {
-    return name.size() > 4 && !SStrCmpI(name.data() + name.size() - 4, ".wmo", STORM_MAX_STR);
+/// Whether the file of a display is a building, by its number: a display has one or a model. Those of the maps loaded so far.
+std::unordered_map<uint32_t, bool> s_isBuilding;
+
+bool IsBuilding(uint32_t number) {
+    const auto [found, isNew] = s_isBuilding.try_emplace(number);
+
+    if (isNew) {
+        // Without a name to tell, the file does: a building starts with the version of its chunks, a model does not.
+        static constexpr char START[] = { 'R', 'E', 'V', 'M' };
+        char start[sizeof(START)] = {};
+        SFileImpl* file = nullptr;
+
+        if (SFileOpenFile(FileKey(number), &file)) {
+            SFileReadFile(file, start, sizeof(start), nullptr, nullptr, 0);
+            SFileCloseFile(file);
+        }
+
+        found->second = std::ranges::equal(start, START);
+    }
+
+    return found->second;
 }
 
 bool AreFinite(std::span<const float> numbers) {
@@ -116,10 +135,9 @@ bool Add(const PlacedObjectRow& row, const PlacedObjectDisplayRow& display) {
     return true;
 }
 
-/** The name of the model of a display; null when nothing names it, and for a building: only models are placed. */
-const char* FindName(uint32_t model) {
-    const char* const name = CMap::FindModelByNumber(model);
-    return name && !IsBuilding(name) ? name : nullptr;
+/** Whether the file of a display is there, and is a model: only models are placed. */
+bool IsModel(uint32_t file) {
+    return CMap::ModelIsThere(file) && !IsBuilding(file);
 }
 
 } // namespace
@@ -154,7 +172,7 @@ void PlacedObjects::LoadMap(int32_t mapId) {
             notProps++;
         } else if (!row.IsSeen(InPhase(row))) {
             otherPhase++;
-        } else if (!display || !FindName(display->model)) {
+        } else if (!display || !IsModel(display->model)) {
             withoutModel++;
         } else if (!Add(row, *display)) {
             damaged++;
@@ -162,7 +180,7 @@ void PlacedObjects::LoadMap(int32_t mapId) {
     }
 
     if (rows) {
-        GxLog("Objects of the table for %s: %u of %u are placed with their chunks; left out: %u for their phase, %u that are no props, %u without a named model, %u damaged", CMap::mapName, static_cast<uint32_t>(s_props.size()), rows, otherPhase, notProps, withoutModel, damaged);
+        GxLog("Objects of the table for %s: %u of %u are placed with their chunks; left out: %u for their phase, %u that are no props, %u without a model, %u damaged", CMap::mapName, static_cast<uint32_t>(s_props.size()), rows, otherPhase, notProps, withoutModel, damaged);
     }
 }
 
@@ -175,14 +193,14 @@ void PlacedObjects::Place(CMapChunk& chunk) {
 
     for (const uint32_t index : found->second) {
         const Prop& prop = s_props[index];
-        const char* const name = FindName(prop.placement.model.id);
+        const uint32_t file = prop.placement.model.id;
 
-        if (!name) {
+        if (!IsModel(file)) {
             continue;
         }
 
         C44Matrix world;
-        CMapDoodadDef* const doodadDef = CMap::CreateDoodadDef(prop.id, &prop.placement, name, PROP_KEY, &world, 0);
+        CMapDoodadDef* const doodadDef = CMap::CreateDoodadDef(prop.id, &prop.placement, FileKey(file), PROP_KEY, &world, 0);
         STORM_ASSERT(doodadDef);
         CMapBaseObjLink* const link = CMap::AllocBaseObjLink(doodadDef);
         link->ref = &chunk;

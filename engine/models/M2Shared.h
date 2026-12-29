@@ -6,6 +6,7 @@
 #include <span>
 #include <string>
 #include <vector>
+#include "engine/blizzard-core/files/FileKey.h"
 #include "engine/models/Types.h"
 #include "engine/math/geometry/CAaBox.h"
 #include "engine/storm/stpl.h"
@@ -109,8 +110,13 @@ class CM2Shared {
     CM2Shared** m_freePrev;
     CM2Shared* m_freeNext;
     uint32_t m_freeTime;
+    /// Its name, or its number in digits when it was asked for by it: FileKey reads both.
     char m_fileName [260];
     const char* m_fileNameWithoutPath;
+    /// Which file it came from, whatever it was asked by (SFileImpl::m_number); 0 when that is not known.
+    uint32_t m_fileNumber = 0;
+    /// As ModelFileLoad::partsName.
+    std::string m_partsName;
     CM2Shared** m_previous;
     CM2Shared* m_next;
     /// Of the whole path: the key of the file in CM2Cache.
@@ -170,8 +176,10 @@ class CM2Shared {
      * @return    null while it is on its way: what is shown stays
      */
     CM2Shared* AskLevel(uint32_t level);
-    /// The name of the file of the skin of a level from 1 on; empty when there is none.
-    std::string LevelFileName(uint32_t level) const;
+    /// The file of the skin of a level from 1 on; empty when there is none.
+    KeptFileKey LevelFile(uint32_t level) const;
+    /// Whether it was made from this file, whichever of the two ways either was named. The letters of a name may be of any case.
+    bool IsFile(FileKey file) const;
     int32_t CallbackWhenLoaded(CM2Model* model);
     /**
      * Says that the bones of a model of the file take their matrices from those of another model: then none of them stands still, and
@@ -191,8 +199,8 @@ class CM2Shared {
     int32_t FinishLoading();
     /// Puts the keys of a file that was read at their place. False when it is refused.
     bool FinishLoadingLowPrioritySequence(CM2SequenceLoad& load);
-    /// The file of the keys of a sequence that is not in the file of the model. False when none is named for it.
-    bool FindKeysFile(uint32_t sequence, std::string& fileName) const;
+    /// The file of the keys of a sequence that is not in the file of the model. Empty when none is named for it.
+    KeptFileKey FindKeysFile(uint32_t sequence) const;
     /// Whether tracks of the model itself have keys in the file of a sequence.
     bool HasLateKeys(uint32_t sequence) const;
     /// The same for those of its skeleton.
@@ -216,8 +224,6 @@ class CM2Shared {
      */
     ModelMaterials& GetMaterials();
     void CreateTextures();
-    /// The name of the file of one of ModelData::textures, empty for one the game replaces. `buffer` holds one made from a number.
-    static const char* TextureName(const ModelData& model, uint32_t texture, char (&buffer)[260]);
     int32_t Load(SFileImpl* file, int32_t flags, CAaBox* boundingBox);
     /**
      * Has the file of the keys of a sequence read: ModelKeysState::Apart. All the sequences that share the file come with it.

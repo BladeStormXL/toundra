@@ -40,6 +40,8 @@ struct ChannelGroup {
 // The decoded data of one file, shared by the sounds that play it.
 struct CacheEntry {
     std::string key;
+    // SFileImpl::m_number: another way to ask for the file finds it by this. 0 when it is not known.
+    uint32_t fileNumber = 0;
     audio::SoundId sound = 0;
     int32_t references = 0;
     // What the entry counts for in the cache: the file's size while it loads, then the size of its decoded sound.
@@ -711,10 +713,33 @@ void DropInaudibleSounds() {
     }
 }
 
-int32_t CreateFileSound(SESound* handle, const char* filename, bool spatial, bool looping, SESoundGroup loadSoundGroup, SESoundGroup soundGroup, bool randomStart, int32_t priority, bool reverb, bool streaming, bool software, float coneInsideAngle, float coneOutsideAngle, float coneOutsideVolume, const C3Vector* coneOrientation) {
-    if (!handle || !filename || !*filename) {
+/// Whether a file starts as an MP3 does, with a tag or with a frame. Its next read is from the start again.
+bool IsMp3(SFileImpl* file) {
+    uint8_t start[3] = {};
+    uint32_t read = 0;
+    SFile::SetReadFatal(false);
+    SFileReadFile(file, start, sizeof(start), &read, nullptr, 0);
+    SFile::SetReadFatal(true);
+    SFile::SetFilePointer(file, 0, nullptr, FILE_BEGIN);
+    return read == sizeof(start) && (!memcmp(start, "ID3", sizeof(start)) || (start[0] == 0xFF && (start[1] & 0xE0) == 0xE0));
+}
+
+/// The sound takes an entry of the cache in place of a file of its own.
+int32_t TakeCached(SESoundInternal* sound, CacheEntry& entry, const char* filename) {
+    entry.references++;
+    sound->m_cacheEntry = &entry;
+    sound->m_sound = entry.sound;
+    SoundProbe::Trace("create\t%u\t%s\t%s\t%s\tsample", sound->m_id, filename, sound->m_spatial ? "3d" : "2d", sound->m_looping ? "loop" : "once");
+    return 1;
+}
+
+int32_t CreateFileSound(SESound* handle, FileKey asked, bool spatial, bool looping, SESoundGroup loadSoundGroup, SESoundGroup soundGroup, bool randomStart, int32_t priority, bool reverb, bool streaming, bool software, float coneInsideAngle, float coneOutsideAngle, float coneOutsideVolume, const C3Vector* coneOrientation) {
+    if (!handle || asked.IsEmpty()) {
         return 0;
     }
+
+    const FileText text(asked);
+    const char* const filename = text.Get();
 
     handle->Stop(1, -1.0f);
 
@@ -744,21 +769,28 @@ int32_t CreateFileSound(SESound* handle, const char* filename, bool spatial, boo
     if (whole) {
         for (const std::unique_ptr<CacheEntry>& entry : s_cache) {
             if (entry->key == key) {
-                entry->references++;
-                sound->m_cacheEntry = entry.get();
-                sound->m_sound = entry->sound;
-                SoundProbe::Trace("create\t%u\t%s\t%s\t%s\tsample", sound->m_id, filename, spatial ? "3d" : "2d", looping ? "loop" : "once");
-                return 1;
+                return TakeCached(sound, *entry, filename);
             }
         }
     }
 
     SFileImpl* file = nullptr;
-    if (!SFile::OpenEx(nullptr, filename, 1, &file)) {
+    if (!SFile::OpenEx(nullptr, asked, 1, &file)) {
         DebugLog("Sound file not found: %s\n", filename);
         sound->ScheduleDelete(0);
         return 0;
     }
+
+    // Asked for before by its other name.
+    for (const std::unique_ptr<CacheEntry>& entry : s_cache) {
+        if (whole && file->m_number && entry->fileNumber == file->m_number) {
+            SFileCloseFile(file);
+            return TakeCached(sound, *entry, filename);
+        }
+    }
+
+    // A number does not say what the file is.
+    whole = whole && !(asked.IsNumber() && IsMp3(file));
 
     const uint32_t fileSize = SFileGetFileSize(file, nullptr);
     const uint32_t maxWholeSize = static_cast<uint32_t>(std::clamp(SettingValue("Sound_MaxCacheableSizeInBytes", 0x100000), 0, 0x200000));
@@ -766,11 +798,13 @@ int32_t CreateFileSound(SESound* handle, const char* filename, bool spatial, boo
         whole = false;
     }
 
+    const uint32_t fileNumber = file->m_number;
     sound->m_sound = s_engine->loadSound(std::make_unique<ArchiveFile>(file), whole ? audio::LoadKind::Decoded : audio::LoadKind::Streamed, filename);
 
     if (whole) {
         auto entry = std::make_unique<CacheEntry>();
         entry->key = key;
+        entry->fileNumber = fileNumber;
         entry->sound = sound->m_sound;
         entry->references = 1;
         entry->size = fileSize;
@@ -1028,19 +1062,19 @@ void SESound::CompleteNonBlockingLoad() {
     }
 }
 
-int32_t SESound::Create2D(const char* pszFilename, int32_t looping, SESoundGroup loadSoundGroup, SESoundGroup soundGroup, bool randomStart, bool streaming, int32_t reverb, int32_t priority, uint32_t decodeBufferSize) {
+int32_t SESound::Create2D(FileKey file, int32_t looping, SESoundGroup loadSoundGroup, SESoundGroup soundGroup, bool randomStart, bool streaming, int32_t reverb, int32_t priority, uint32_t decodeBufferSize) {
     static_cast<void>(decodeBufferSize);
     if (!s_initialized) {
         return 0;
     }
-    return CreateFileSound(this, pszFilename, false, looping != 0, loadSoundGroup, soundGroup, randomStart, priority, reverb != 0, streaming, false, 360.0f, 360.0f, 1.0f, nullptr);
+    return CreateFileSound(this, file, false, looping != 0, loadSoundGroup, soundGroup, randomStart, priority, reverb != 0, streaming, false, 360.0f, 360.0f, 1.0f, nullptr);
 }
 
-int32_t SESound::Create3D(const char* pszFilename, int32_t looping, SESoundGroup loadSoundGroup, SESoundGroup soundGroup, bool randomStart, bool streaming, int32_t priority, int32_t software, float coneInsideAngle, float coneOutsideAngle, float coneOutsideVolume, const C3Vector* coneOrientation) {
+int32_t SESound::Create3D(FileKey file, int32_t looping, SESoundGroup loadSoundGroup, SESoundGroup soundGroup, bool randomStart, bool streaming, int32_t priority, int32_t software, float coneInsideAngle, float coneOutsideAngle, float coneOutsideVolume, const C3Vector* coneOrientation) {
     if (!s_initialized) {
         return 0;
     }
-    return CreateFileSound(this, pszFilename, true, looping != 0, loadSoundGroup, soundGroup, randomStart, priority, true, streaming, software != 0, coneInsideAngle, coneOutsideAngle, coneOutsideVolume, coneOrientation);
+    return CreateFileSound(this, file, true, looping != 0, loadSoundGroup, soundGroup, randomStart, priority, true, streaming, software != 0, coneInsideAngle, coneOutsideAngle, coneOutsideVolume, coneOrientation);
 }
 
 // The sound of a film: the bytes of its sound track, played at full level. The voice exists at once, paused, so

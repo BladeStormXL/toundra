@@ -6,6 +6,7 @@
 #include <span>
 #include <string>
 #include "engine/base/SIMD.h"
+#include "engine/blizzard-core/files/FileKey.h"
 
 class CM2Shared;
 class ModelGeometryStore;
@@ -27,7 +28,7 @@ struct ModelFileBytes {
     /// False without memory for them.
     bool Make(uint32_t count);
     /// Reads a file whole, now: not on the main thread. False for one that is missing, empty or cannot be read.
-    bool Read(const char* fileName);
+    bool Read(FileKey fileKey);
     std::span<const std::byte> All() const {
         return std::span<const std::byte>(this->bytes.get(), this->size);
     }
@@ -36,7 +37,7 @@ struct ModelFileBytes {
 /**
  * What it takes to load a file of models: the bytes that are read, and what the readers make of them.
  *
- * It is the argument of the reads, one after the other: the file of the model, then its skin, whose name the first gives.
+ * It is the argument of the reads, one after the other: the file of the model, then its skin, which the first names.
  * ReadModelFile and ReadSkinFile run on the thread that parses a file once it is read, and touch nothing but the load.
  * Between the two, and after them, it belongs to the main thread, which hands what was made to CM2Shared. While
  * ReadSkinFile runs, the main thread reads `model` too (CM2Shared::Model): neither of them changes it any more. It looks
@@ -62,6 +63,7 @@ class ModelFileLoad {
         return !this->refusal.empty();
     }
 
+    /// As CM2Shared::m_fileName.
     const std::string fileName;
     ModelFileBytes modelFile;
     ModelFileBytes skinFile;
@@ -72,7 +74,10 @@ class ModelFileLoad {
     /// Of ReadModelFile. The skeleton the model uses when it is of a file of its own; else null.
     std::shared_ptr<ModelSkeletonFile> skeletonFile;
     std::unique_ptr<const ModelData> model;
-    std::string skinFileName;
+    /// What the names of its other files start with, when it does not give them all a number: its own name without the extension, also when
+    /// it was asked for by its number.
+    std::string partsName;
+    KeptFileKey skinFileKey;
 
     /// Of ReadSkinFile.
     std::unique_ptr<const ModelSkin> skin;
@@ -102,7 +107,7 @@ struct ModelLevelLoad {
     uint32_t level = 0;
 
     std::string fileName;
-    std::string skinFileName;
+    KeptFileKey skinFileKey;
     ModelFileBytes skinFile;
     std::shared_ptr<const ModelData> model;
     /// The skeleton of `model` may belong to it.

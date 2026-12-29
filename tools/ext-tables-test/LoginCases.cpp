@@ -487,7 +487,7 @@ static std::string List(const char* folder) {
 
 static void FilesCases() {
     Case("login: files from the archives only");
-    CHECK(s_files.struct_size == 48);
+    CHECK(s_files.struct_size == 56);
     CHECK(s_files.exists("Login\\Loose.txt", 0) == 1 && s_files.exists("Login\\Loose.txt", EXT_FILE_RAW) == 1 && ReadsLoose("Login\\Loose.txt"));
     CHECK(Says(Read("Login\\Loose.txt", EXT_FILE_ARCHIVES), "status 1") && Says(Read("Login\\Loose.txt", EXT_FILE_ARCHIVES | EXT_FILE_RAW), "status 1"));
     CHECK(Says(Read("Login\\Packed.txt", EXT_FILE_ARCHIVES), "packed") && Says(Read("LOGIN/packed.TXT", EXT_FILE_ARCHIVES), "packed"));

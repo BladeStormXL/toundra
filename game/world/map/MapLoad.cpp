@@ -5,7 +5,6 @@
 #include <memory>
 #include <string>
 #include <unordered_map>
-#include "engine/services/WorldFileNames.h"
 #include "engine/console/IConsole.h"
 #include "engine/math/cmath.h"
 #include "engine/math/NTempest.h"
@@ -210,8 +209,8 @@ void CMapStaticEntity::ModelEventCallback(CM2Model* model, uint32_t boneId, uint
     }
 }
 
-CMapDoodadDef* CMap::CreateDoodadDef(const char* fileName, const C3Vector* position, float facing, BOOL waitForLoad) {
-    STORM_ASSERT(fileName);
+CMapDoodadDef* CMap::CreateDoodadDef(FileKey file, const C3Vector* position, float facing, BOOL waitForLoad) {
+    STORM_ASSERT(!file.IsEmpty());
     STORM_ASSERT(bActive);
 
     int32_t id = CMap::uniqueId--;
@@ -236,49 +235,44 @@ CMapDoodadDef* CMap::CreateDoodadDef(const char* fileName, const C3Vector* posit
     doodadDef->lMat = C44Matrix();
     doodadDef->flags = MAPOBJ_FLAG_UNPLACED;
     doodadDef->model = nullptr;
-    CMapDoodadDef::CreateModel(fileName, doodadDef, waitForLoad, 0);
+    CMapDoodadDef::CreateModel(file, doodadDef, waitForLoad, 0);
 
     return doodadDef;
 }
 
 namespace {
 
-/// The setting modernModels as it was when the map was loaded, and the answers of CMap::FindModelByNumber since: an empty name for a
-/// model that is not made.
+/// The setting modernModels as it was when the map was loaded, and the answers of CMap::ModelIsThere since.
 bool s_modelsByNumber = true;
-std::unordered_map<uint32_t, std::string> s_modelNames;
+std::unordered_map<uint32_t, bool> s_modelsThere;
 
 } // namespace
 
 void CMap::LoadModelsByNumber() {
     s_modelsByNumber = CWorldParam::cvar_modernModels->m_intValue != 0;
-    s_modelNames.clear();
+    s_modelsThere.clear();
 }
 
-const char* CMap::FindModelByNumber(uint32_t file) {
+bool CMap::ModelIsThere(uint32_t file) {
     if (!s_modelsByNumber) {
-        return nullptr;
+        return false;
     }
 
-    const auto [found, isNew] = s_modelNames.try_emplace(file);
+    const auto [found, isNew] = s_modelsThere.try_emplace(file);
 
     // Asked once for each number: every chunk a model stands on names it, and so does every tile and building that has it.
     if (isNew) {
-        char name[260];
-        // A file no table names may still be there under the name made of its number.
-        const bool named = WorldFileNames::Find(file, "m2", name, sizeof(name));
+        found->second = SFile::FileExists(FileKey(file)) != 0;
 
-        if (SFile::FileExists(name)) {
-            found->second = name;
-        } else {
-            ConsoleWriteA(named ? "Model %u is missing: %s, left out of %s" : "Model %u has no name in the tables and no file %s: left out of %s", WARNING_COLOR, file, name, CMap::mapName);
+        if (!found->second) {
+            ConsoleWriteA("Model %u is missing: left out of %s", WARNING_COLOR, file, CMap::mapName);
         }
     }
 
-    return found->second.empty() ? nullptr : found->second.c_str();
+    return found->second;
 }
 
-CMapDoodadDef* CMap::CreateDoodadDef(const char* fileName, const DoodadPlacement& placement, C3Vector* center) {
+CMapDoodadDef* CMap::CreateDoodadDef(FileKey file, const DoodadPlacement& placement, C3Vector* center) {
     const DoodadPlacement* def = &placement;
     STORM_ASSERT(bActive);
 
@@ -329,7 +323,7 @@ CMapDoodadDef* CMap::CreateDoodadDef(const char* fileName, const DoodadPlacement
     doodadDef->mat.Scale(doodadDef->scale);
     doodadDef->lMat = C44Matrix();
 
-    CM2Model* model = World::s_m2Scene->CreateModel(fileName, CM2Model::INSTANCE_INITIALIZE_ON_DEMAND);
+    CM2Model* model = World::s_m2Scene->CreateModel(file, CM2Model::INSTANCE_INITIALIZE_ON_DEMAND);
     doodadDef->model = model;
 
     if (model) {
@@ -344,7 +338,7 @@ CMapDoodadDef* CMap::CreateDoodadDef(const char* fileName, const DoodadPlacement
     return doodadDef;
 }
 
-CMapDoodadDef* CMap::CreateDoodadDef(uint32_t doodadRef, const BuildingDoodad* def, const char* name, uint32_t key, C44Matrix* mat, uint16_t doodadSet) {
+CMapDoodadDef* CMap::CreateDoodadDef(uint32_t doodadRef, const BuildingDoodad* def, FileKey file, uint32_t key, C44Matrix* mat, uint16_t doodadSet) {
     STORM_ASSERT(bActive);
 
     HASHKEY_DWORD hashKey = { key };
@@ -395,7 +389,7 @@ CMapDoodadDef* CMap::CreateDoodadDef(uint32_t doodadRef, const BuildingDoodad* d
 
     doodadDef->AdjustLightmap(&color, &doodadDef->m2DiffuseColor, limit, &doodadDef->m2AmbientColor, MAX_AMBIENT);
 
-    CM2Model* model = World::s_m2Scene->CreateModel(name, CM2Model::INSTANCE_INITIALIZE_ON_DEMAND);
+    CM2Model* model = World::s_m2Scene->CreateModel(file, CM2Model::INSTANCE_INITIALIZE_ON_DEMAND);
     doodadDef->model = model;
 
     if (model) {
@@ -410,8 +404,8 @@ CMapDoodadDef* CMap::CreateDoodadDef(uint32_t doodadRef, const BuildingDoodad* d
     return doodadDef;
 }
 
-CMapObjDef* CMap::CreateMapObjDef(const char* fileName, const C3Vector* position, float facing, BOOL waitLoad, uint32_t doodadSetCount, const int16_t* doodadSets, float* radius, uint32_t id) {
-    STORM_ASSERT(fileName);
+CMapObjDef* CMap::CreateMapObjDef(FileKey file, const C3Vector* position, float facing, BOOL waitLoad, uint32_t doodadSetCount, const int16_t* doodadSets, float* radius, uint32_t id) {
+    STORM_ASSERT(!file.IsEmpty());
 
     uint32_t uniqueId = id;
 
@@ -424,7 +418,7 @@ CMapObjDef* CMap::CreateMapObjDef(const char* fileName, const C3Vector* position
     mapObjDef = CMap::AllocMapObjDef();
     STORM_ASSERT(mapObjDef);
     CMap::mapObjDefHash.Insert(mapObjDef, uniqueId, CMap::s_mapObjDefHashKey);
-    CMapObj* mapObj = CMapObj::Create(const_cast<char*>(fileName));
+    CMapObj* mapObj = CMapObj::Create(file);
     STORM_ASSERT(mapObj);
     mapObjDef->mapObj = mapObj;
 
@@ -490,7 +484,7 @@ CMapObjDef* CMap::CreateMapObjDef(const char* fileName, const C3Vector* position
     return mapObjDef;
 }
 
-CMapObjDef* CMap::CreateMapObjDef(const char* fileName, const BuildingPlacement& placement, C3Vector* center, bool cached) {
+CMapObjDef* CMap::CreateMapObjDef(FileKey file, const BuildingPlacement& placement, C3Vector* center, bool cached) {
     const BuildingPlacement* mapObjectDef = &placement;
     CMapObjDef* mapObjDef;
 
@@ -564,7 +558,7 @@ CMapObjDef* CMap::CreateMapObjDef(const char* fileName, const BuildingPlacement&
     mapObjDef->sphere.r = CMath::sqrt_(dx * dx + dy * dy + dz * dz);
 
     mapObjDef->lightsArray.m_count = 0;
-    mapObjDef->mapObj = CMapObj::Create(const_cast<char*>(fileName));
+    mapObjDef->mapObj = CMapObj::Create(file);
 
     return mapObjDef;
 }
@@ -627,14 +621,7 @@ void CMap::PlaceGlobalBuilding(const TerrainMap& map) {
         mapObjDef->sphere.r = CMath::sqrt_(dx * dx + dy * dy + dz * dz);
 
         mapObjDef->lightsArray.m_count = 0;
-        char name[sizeof(map.globalBuildingName)];
-        SStrCopy(name, map.globalBuildingName, sizeof(name));
-
-        if (placement.file) {
-            WorldFileNames::Find(placement.file, "wmo", name, sizeof(name));
-        }
-
-        mapObjDef->mapObj = CMapObj::Create(name);
+        mapObjDef->mapObj = CMapObj::Create(placement.file ? FileKey(placement.file) : FileKey(map.globalBuildingName));
     }
 
     CMapBaseObjLink* link = CMap::AllocBaseObjLink(mapObjDef);

@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include "engine/blizzard-core/files/FileKey.h"
 #include "engine/graphics/device/Types.h"
 #include "engine/storm/stpl.h"
 #include "engine/services/Types.h"
@@ -28,7 +29,8 @@ class CMapObjDefMapObjDefGroupLink;
 
 class CMapAreaTexture {
     public:
-    const char* m_texName;
+    /// Empty for one that is drawn black. A name is a text of the tile.
+    FileKey m_file;
     HTEXTURE m_texture;
 };
 

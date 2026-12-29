@@ -211,10 +211,10 @@ static inline void AddVertex(CParticleEmitter2::ParticleVertex& vertex, const C3
     vertex.m_count++;
 }
 
-void CParticleEmitter2::SetModel(CM2Scene* scene, const char* name) {
-    if (scene && name && *name) {
+void CParticleEmitter2::SetModel(CM2Scene* scene, FileKey file) {
+    if (scene && !file.IsEmpty()) {
         this->m_scene = scene;
-        this->m_model = scene->CreateModel(name, 0);
+        this->m_model = scene->CreateModel(file, 0);
 
         if (this->m_model) {
             this->m_particle.particleType = CParticleEmitter2::PARTICLE_TYPE::PT_MODEL;
@@ -1001,12 +1001,12 @@ void CParticleEmitter2::RecursiveEmitterModelLoaded(CM2Model* model, void* arg) 
     }
 }
 
-void CParticleEmitter2::CreateChildEmittersFromModel(CM2Scene* scene, const char* name) {
+void CParticleEmitter2::CreateChildEmittersFromModel(CM2Scene* scene, FileKey file) {
     if (!scene) {
         return;
     }
 
-    this->m_childModel = scene->CreateModel(name, 0);
+    this->m_childModel = scene->CreateModel(file, 0);
 
     if (this->m_childModel) {
         this->m_childModel->SetLoadedCallback(RecursiveEmitterModelLoaded, this);

@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include "engine/audio/Types.h"
+#include "engine/blizzard-core/files/FileKey.h"
 #include "engine/math/C3Vector.h"
 #include "engine/math/CRange.h"
 
@@ -83,8 +84,8 @@ class SESound {
     ~SESound();
     void AttachToObject(uint64_t guid);
     void CompleteNonBlockingLoad();
-    int32_t Create2D(const char* pszFilename, int32_t looping, SESoundGroup loadSoundGroup, SESoundGroup soundGroup, bool randomStart, bool streaming, int32_t reverb, int32_t priority, uint32_t decodeBufferSize);
-    int32_t Create3D(const char* pszFilename, int32_t looping, SESoundGroup loadSoundGroup, SESoundGroup soundGroup, bool randomStart, bool streaming, int32_t priority, int32_t software, float coneInsideAngle, float coneOutsideAngle, float coneOutsideVolume, const C3Vector* coneOrientation);
+    int32_t Create2D(FileKey file, int32_t looping, SESoundGroup loadSoundGroup, SESoundGroup soundGroup, bool randomStart, bool streaming, int32_t reverb, int32_t priority, uint32_t decodeBufferSize);
+    int32_t Create3D(FileKey file, int32_t looping, SESoundGroup loadSoundGroup, SESoundGroup soundGroup, bool randomStart, bool streaming, int32_t priority, int32_t software, float coneInsideAngle, float coneOutsideAngle, float coneOutsideVolume, const C3Vector* coneOrientation);
     void Detach();
     void FadeInNow();
     void FadeOutNow();

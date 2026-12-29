@@ -5,10 +5,6 @@
 #include "engine/models/data/ModelData.h"
 #include "engine/models/data/ModelGeometrySink.h"
 
-namespace Formats {
-class FileNames;
-}
-
 /**
  * The readers of the files of a model. They run on any thread and touch nothing but their arguments.
  *
@@ -26,8 +22,6 @@ struct ModelReadNotes {
     /// Chunks no list of the reader knows, and the tag of the last one.
     uint32_t unknownChunks = 0;
     uint32_t unknownChunk = 0;
-    /// Files named by a number that no table gives a name: the number is kept.
-    uint32_t filesWithoutName = 0;
     /// Tracks with more lists of keys than the skeleton has sequences: the lists past them are left empty.
     uint32_t tracksPastSequences = 0;
     /// Lists of keys with a count of times that is not the count of values; the shorter count is kept.
@@ -124,8 +118,6 @@ bool ReadModelFacts(Formats::Bytes file, ModelFileFacts& facts, Formats::ReadRep
 
 /** What the reader of a model is given beside the file. */
 struct ModelReadContext {
-    /// The names of the files named by number; null when the caller has none.
-    const Formats::FileNames* names = nullptr;
     /// The skeleton of ModelFileFacts::skeletonFile, already read. It must outlive the model.
     const SkeletonData* skeleton = nullptr;
     ModelReadNotes* notes = nullptr;

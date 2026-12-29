@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include "engine/blizzard-core/files/FileKey.h"
 #include "engine/formats/tables/NewerRows.h"
 #include "engine/formats/tables/StockRows.h"
 #include "engine/formats/tables/TableFiles.h"
@@ -14,7 +15,6 @@
  * reads these rows.
  *
  * Two members can say one thing in two ways: a file by its path in the 3.3.5 row, by its number in the newer one.
- * CreatureLooks::Load works out the path of the model of a newer row once, into `modelName`.
  *
  * A column of the newer file that names a row of a newer table the data does not have is not read: the blood, the
  * footprints and the camera shakes of a model, the blood and the particle colours of a display. Their ids are those
@@ -44,7 +44,8 @@ struct CreatureModelRow {
     /// The box of the model: the least x, y and z, then the greatest.
     float geoBox[6] = {};
     uint32_t flags = 0; ///< of MODEL_FLAGS
-    /// The model, by FileDataID, in a newer file; 0 in a 3.3.5 one, which names it by `modelName`.
+    /// The model, by FileDataID, in a newer file; 0 in a 3.3.5 one, which names it by `modelName`. CreatureLooks::Load writes 0 for a
+    /// file that is not there.
     uint32_t file = 0;
     /// The path of the model in a 3.3.5 file, 259 bytes at most; empty in a newer one.
     const char* modelName = "";
@@ -73,6 +74,9 @@ struct CreatureModelRow {
     /// The sounds of the model as a newer file names them: a row of its own table of sounds, which keeps the ids of
     /// the rows the 3.3.5 table has. 0 in a 3.3.5 file.
     uint32_t newerSoundId = 0;
+
+    /** What to open for the model, whichever file the row is of. */
+    FileKey File() const { return this->file ? FileKey(this->file) : FileKey(this->modelName); }
 
     static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
@@ -143,7 +147,7 @@ struct CreatureDisplayRow {
     /// A CreatureDisplayInfoExtra row, of the tables of the file the row comes from: a creature made like the character
     /// of a player.
     int32_t extendedDisplayInfoId = 0;
-    /// The picture of the portrait, by FileDataID, in a newer file; 0: none.
+    /// The picture of the portrait, by FileDataID, in a newer file; 0: none, or CreatureLooks::Load found that it is not there.
     uint32_t portraitTextureFile = 0;
     /// The textures the model leaves to its display, by FileDataID, in a newer file; 0: none.
     uint32_t textureFile[TEXTURES] = {};

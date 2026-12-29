@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <memory>
 #include <span>
+#include <string>
 #include <windows.h>
 #include "engine/memory/CDataAllocator.h"
 #include "engine/ui/regions/CSimpleRegion.h"
@@ -116,6 +117,10 @@ class CSimpleTexture : public CSimpleRegion {
     void SetTurn(const TextureTurn& turn);
 
     private:
+    /// What its file was asked by, when that is not what the texture is called: other regions share it and asked in another way.
+    std::unique_ptr<std::string> m_askedName;
+
+    void KeepAskedName(const char* fileName);
     TextureShape& Shape();
     void DropStockShape();
     void LeaveMasks(); // Its own list, and those it is in.

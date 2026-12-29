@@ -2,7 +2,6 @@
 
 #include <cstdint>
 #include <memory>
-#include <string>
 #include <vector>
 #include "game/data/db2/CharacterLooks.h"
 #include "game/data/db2/ItemRows.h"
@@ -23,9 +22,8 @@
 struct ItemModel {
     /// Which one of the look: of shoulders, 0 the left one and 1 the right one.
     uint32_t place = 0;
-    /// Its number, and its path.
+    /// The number of its file.
     uint32_t file = 0;
-    std::string path;
     /// The row says that it moves with the bones of the body.
     bool isPiece = false;
     /// It is as high as a part of the body, seen from the feet. A model that is laid at a point is near its own middle.
@@ -42,8 +40,8 @@ struct ItemLook {
     static constexpr uint32_t SECTIONS = 8;
 
     const ItemDisplayRow* row = nullptr;
-    /// The paths of what it paints on each part of the body, empty for nothing.
-    std::string sections[SECTIONS];
+    /// The numbers of the files of what it paints on each part of the body, 0 for nothing.
+    uint32_t sections[SECTIONS] = {};
     std::vector<ItemModel> models;
     /// Of a look without a model: what it gives the body itself. The cloth of a cape.
     std::vector<CharacterExtraTexture> textures;
@@ -80,7 +78,7 @@ std::shared_ptr<const ItemLook> Share(uint32_t displayId, uint32_t raceId, uint3
 std::shared_ptr<const ItemLook> OfItem(uint32_t itemId);
 
 /** A file that is there cannot be read: the looks that have it are taken as if it were missing. False: known already. */
-bool GiveUp(const std::string& path);
+bool GiveUp(uint32_t file);
 
 /** Another number each time looks that were given may be others now. */
 uint32_t Revision();

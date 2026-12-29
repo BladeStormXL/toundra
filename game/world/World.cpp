@@ -394,7 +394,11 @@ C44Matrix CWorldScene::camTransportView;
 
 int32_t (*World::s_objectCollisionCallback)(WOWGUID* guid, uintptr_t param, World::ObjectCollisionData* data, uint32_t flags);
 
-static const char* s_invisibleStalkerModel = "InvisibleStalker.m2";
+/// Whether a model is the one of the creatures that only a script sees, in any folder.
+static bool IsInvisibleStalker(const CM2Model& model) {
+    static const uint32_t s_number = SFile::Identify("Creature\\InvisibleStalker\\InvisibleStalker.m2").number;
+    return !SStrCmpI("InvisibleStalker.m2", model.m_shared->m_fileNameWithoutPath, STORM_MAX_STR) || (s_number && model.m_shared->m_fileNumber == s_number);
+}
 
 C44Matrix CWorldScene::camTransportMtx;
 
@@ -979,7 +983,7 @@ CMapEntity* CMap::ObjectCreate(CM2Model* model, MAP_OBJECT_FUNC func, void* func
     entity->m2AmbientColor = color;
 
     if (entity->model) {
-        if (!SStrCmpI(s_invisibleStalkerModel, model->m_shared->m_fileNameWithoutPath, STORM_MAX_STR)) {
+        if (IsInvisibleStalker(*model)) {
             entity->staticFlags |= MAP_STATIC_FLAGS::MAP_STATIC_FLAG_INVISIBLE_STALKER;
         }
 
@@ -1007,7 +1011,7 @@ void World::ObjectSetModel(CMapEntity* entity, CM2Model* model) {
         return;
     }
 
-    if (!SStrCmpI(s_invisibleStalkerModel, model->m_shared->m_fileNameWithoutPath, STORM_MAX_STR)) {
+    if (IsInvisibleStalker(*model)) {
         entity->staticFlags |= MAP_STATIC_FLAGS::MAP_STATIC_FLAG_INVISIBLE_STALKER;
     }
 
@@ -2151,7 +2155,7 @@ CMapEntity* CMap::ObjectCreateStatic(CM2Model* model, const C44Matrix& matrix, M
     CMap::LinkStaticEntity(entity);
 
     if (entity->model) {
-        if (!SStrCmpI(s_invisibleStalkerModel, model->m_shared->m_fileNameWithoutPath, STORM_MAX_STR)) {
+        if (IsInvisibleStalker(*model)) {
             entity->staticFlags |= MAP_STATIC_FLAGS::MAP_STATIC_FLAG_INVISIBLE_STALKER;
         }
 
@@ -2207,7 +2211,7 @@ CMapEntity* CMap::ObjectCreateStaticEx(CM2Model* model, const C44Matrix& matrix,
     CMap::LinkStaticEntity(entity);
 
     if (entity->model) {
-        if (!SStrCmpI(s_invisibleStalkerModel, model->m_shared->m_fileNameWithoutPath, STORM_MAX_STR)) {
+        if (IsInvisibleStalker(*model)) {
             entity->staticFlags |= MAP_STATIC_FLAGS::MAP_STATIC_FLAG_INVISIBLE_STALKER;
         }
 

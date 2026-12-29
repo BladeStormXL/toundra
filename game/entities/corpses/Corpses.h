@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include "engine/blizzard-core/files/FileKey.h"
 #include "engine/math/C3Vector.h"
 #include "game/entities/corpses/Corpse.h"
 #include "game/entities/movement/Passenger.h"
@@ -81,6 +82,6 @@ namespace Corpses {
     void Dying(Corpse corpse);
 
     uint32_t GetFactionTemplate(Corpse corpse);
-    /** The picture of its display, null without one. */
-    const char* GetPortraitTexture(Corpse corpse);
+    /** The picture of its display, empty without one: CreatureLooks::PortraitOf. */
+    KeptFileKey GetPortraitFile(Corpse corpse);
 }

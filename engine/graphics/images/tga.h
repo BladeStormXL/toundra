@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <windows.h>
+#include "engine/blizzard-core/files/FileKey.h"
 
 class SFileImpl;
 
@@ -80,7 +81,11 @@ class CTgaFile {
     TGA32Pixel* ImageTGA32Pixel();
     BOOL IsTopDown() const;
     int32_t LoadImageData(uint32_t flags);
-    int32_t Open(const char* fileName, int32_t flags);
+    int32_t Open(FileKey file, int32_t flags);
+    /** Has the file from here on, and closes it. */
+    int32_t Open(SFileImpl* file);
+    /** Whether what Open read is of a kind this reads: a TGA has no mark of its own. */
+    bool IsPicture() const;
     int32_t RemoveAlphaChannels();
     int32_t SetImage(const void* bits, uint16_t width, uint16_t height, uint8_t pixelDepth, uint8_t alphaBits, int32_t topBottomOrder, int32_t leftRightOrder);
     int32_t SetTopDown(int32_t set);

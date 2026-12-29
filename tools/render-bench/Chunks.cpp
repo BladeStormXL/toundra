@@ -20,7 +20,6 @@
 #include "game/world/map/CMap.h"
 #include "game/world/map/Types.h"
 #include "game/world/terrain/TerrainSquares.h"
-#include "engine/services/WorldFileNames.h"
 #include "game/world/terrain/CMapArea.h"
 #include "game/world/terrain/CMapChunk.h"
 #include "game/world/terrain/MapRenderChunk.h"
@@ -65,7 +64,7 @@ void Fault(const char* format, ...) {
     }
 }
 
-bool ReadWhole(const char* name, std::vector<std::byte>& out) {
+bool ReadWhole(FileKey name, std::vector<std::byte>& out) {
     SFileImpl* file = nullptr;
     out.clear();
 
@@ -87,14 +86,13 @@ bool ReadWhole(const char* name, std::vector<std::byte>& out) {
 
 /** A tile read from its files by this program, with the client's reader: not the block of memory the world holds. */
 std::unique_ptr<TerrainTile> ReadApart(int32_t tileX, int32_t tileY, bool& refused) {
-    char name[512];
     std::vector<std::byte> root;
     std::vector<std::byte> parts[3];
     std::unique_ptr<TerrainTile> tile;
     ReadReport report;
     const TerrainMapFacts facts(CMap::s_map);
 
-    if (CMap::TileFileName(tileX, tileY, CMap::TILE_FILE_ROOT, name, sizeof(name)) && ReadWhole(name, root) && !root.empty()) {
+    if (ReadWhole(CMap::TileFile(tileX, tileY, CMap::TILE_FILE_ROOT), root) && !root.empty()) {
         const Bytes rootBytes(root.data(), root.size());
 
         if (!IsModernTerrainRoot(rootBytes)) {
@@ -103,9 +101,7 @@ std::unique_ptr<TerrainTile> ReadApart(int32_t tileX, int32_t tileY, bool& refus
             static constexpr CMap::TILE_FILE KINDS[3] = { CMap::TILE_FILE_TEXTURES, CMap::TILE_FILE_OBJECTS, CMap::TILE_FILE_FAR_OBJECTS };
 
             for (uint32_t part = 0; part < 3; part++) {
-                if (CMap::TileFileName(tileX, tileY, KINDS[part], name, sizeof(name))) {
-                    ReadWhole(name, parts[part]);
-                }
+                ReadWhole(CMap::TileFile(tileX, tileY, KINDS[part]), parts[part]);
             }
 
             if (!parts[0].empty()) {
@@ -121,6 +117,12 @@ std::unique_ptr<TerrainTile> ReadApart(int32_t tileX, int32_t tileY, bool& refus
 
     refused = !tile;
     return tile ? std::move(tile) : MakeEmptyTerrainTile();
+}
+
+/** The name of a file, else its number. */
+std::string NameOf(uint32_t file) {
+    const FileIdentity identity = SFile::Identify(FileKey(file));
+    return identity.name ? identity.name : FileText(FileKey(file)).Get();
 }
 
 /** A file's name as a texture keeps it: without what follows the dot. */
@@ -753,7 +755,8 @@ class Checker final : public TerrainChunkListener {
     }
 
     void CheckTextures(uint32_t number, uint32_t index, const CMapArea* area, const TerrainTile& tile, const TerrainLayer& layer, const TerrainTexture& texture, const TerrainChunkLayerValues& given) {
-        char name[260] = {};
+        // What the texture is called: by the name of its file, else by the number, as in the tile.
+        std::string name;
         this->counts.colorTextures++;
 
         if (!area || layer.texture >= area->m_textures.Count() || area->m_textures.m_data[layer.texture].m_texture != given.color) {
@@ -762,34 +765,32 @@ class Checker final : public TerrainChunkListener {
         }
 
         if (texture.name != TerrainTexture::NO_NAME) {
-            SStrCopy(name, tile.Name(texture.name), sizeof(name));
-        } else if (!texture.file || !WorldFileNames::Find(texture.file, "blp", name, sizeof(name))) {
-            name[0] = 0;
+            name = tile.Name(texture.name);
+        } else if (texture.file) {
+            name = NameOf(texture.file);
         }
 
         if (!given.color) {
             this->counts.colorTexturesNull++;
-        } else if (!name[0]) {
+        } else if (name.empty()) {
             // A texture without a file is the black one.
             this->counts.colorTexturesBlack++;
         } else {
             const char* const loaded = TextureGetFilename(given.color);
             // On this card the client asks for the file with the shine, unless the tile says there is none.
             const bool shine = texture.name != TerrainTexture::NO_NAME && !(texture.flags & TerrainTexture::F_NO_SPECULAR) && CMap::enableSpecularTerrain;
-            const std::string asked = WithoutExtension(name) + (shine ? "_s.blp" : ".blp");
+            const std::string asked = FileKey(name).IsNumber() ? name : WithoutExtension(name.c_str()) + (shine ? "_s.blp" : ".blp");
 
-            if (loaded && !SStrCmpI(loaded, "SolidTexture", STORM_MAX_STR) && !SFile::FileExists(asked.c_str())) {
+            if (loaded && !SStrCmpI(loaded, "SolidTexture", STORM_MAX_STR) && !SFile::FileExists(asked)) {
                 this->counts.colorTexturesMissing++;
-            } else if (!loaded || !SameFile(loaded, name, shine)) {
-                Fault("chunk %u: layer %u has the texture %s and its file names %s", number, index, loaded ? loaded : "(none)", name);
+            } else if (!loaded || !SameFile(loaded, name.c_str(), shine)) {
+                Fault("chunk %u: layer %u has the texture %s and its file names %s", number, index, loaded ? loaded : "(none)", name.c_str());
             } else {
                 this->counts.colorTexturesNamed++;
             }
         }
 
-        const bool named = texture.heightFile && WorldFileNames::Find(texture.heightFile, "blp", name, sizeof(name));
-
-        if (!named) {
+        if (!texture.heightFile) {
             if (given.heights) {
                 Fault("chunk %u: layer %u has a texture of heights and its file names none", number, index);
             }
@@ -798,12 +799,13 @@ class Checker final : public TerrainChunkListener {
         }
 
         this->counts.heightTextures++;
+        name = NameOf(texture.heightFile);
 
         if (!given.heights) {
             this->counts.heightTexturesNull++;
 
-            if (SFile::FileExists(name)) {
-                Fault("chunk %u: layer %u has no texture of heights and its file is there: %s", number, index, name);
+            if (SFile::FileExists(FileKey(texture.heightFile))) {
+                Fault("chunk %u: layer %u has no texture of heights and its file is there: %s", number, index, name.c_str());
             }
 
             return;
@@ -811,8 +813,8 @@ class Checker final : public TerrainChunkListener {
 
         const char* const loaded = TextureGetFilename(given.heights);
 
-        if (!loaded || !SameFile(loaded, name, false)) {
-            Fault("chunk %u: layer %u has the heights %s and its file names %s", number, index, loaded ? loaded : "(none)", name);
+        if (!loaded || !SameFile(loaded, name.c_str(), false)) {
+            Fault("chunk %u: layer %u has the heights %s and its file names %s", number, index, loaded ? loaded : "(none)", name.c_str());
         }
     }
 

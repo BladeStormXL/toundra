@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <windows.h>
+#include "engine/blizzard-core/files/FileKey.h"
 #include "engine/graphics/device/Types.h"
 #include "engine/graphics/particles/ParticleStyle.h"
 #include "engine/models/data/ModelData.h"
@@ -306,7 +307,7 @@ class CParticleEmitter2 {
     void BuildParticleVertices(ParticleVertex& vertex, uint32_t count, const ParticleXform& xform, CSortableParticleRecord* records, ParticleSource* sources = nullptr);
     int32_t BuildVertex(const CParticle2& particle, const ParticleXform& xform, ParticleVertex& vertex);
     void ChangeFrameOfReference(const C44Matrix* matrix);
-    void CreateChildEmittersFromModel(CM2Scene* scene, const char* name);
+    void CreateChildEmittersFromModel(CM2Scene* scene, FileKey file);
     void DecRef();
     void DetermineIfSimple();
     void EmitParticle(float time, const C44Matrix& transform);
@@ -334,7 +335,7 @@ class CParticleEmitter2 {
     void SetChooseRandomTexture(int32_t choose);
     void SetFollowParams(float speed1, float scale1, float speed2, float scale2);
     void SetMaterial(const CParticleMat& material, HTEXTURE texture);
-    void SetModel(CM2Scene* scene, const char* name);
+    void SetModel(CM2Scene* scene, FileKey file);
     void SetParticleColors(const CImVector& color0, const CImVector& color1, const CImVector& color2);
     void SetParticleStyle(int32_t head, int32_t tail, float tailLength, int32_t clampTail);
     void SetSimpleAlphaKeys();

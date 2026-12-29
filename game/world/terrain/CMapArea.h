@@ -51,8 +51,6 @@ class CMapArea : public CMapBaseObj {
     C2iVector tileChunkIndex;
     /// One for each texture of the tile, in its order.
     TSGrowableArray<CMapAreaTexture> m_textures;
-    /// The names of those of them the tile names by number.
-    std::vector<std::string> m_textureNames;
     /// The texture with the heights of a texture of the tile.
     struct HeightTextureSlot {
         HTEXTURE texture = nullptr;
@@ -87,6 +85,7 @@ class CMapArea : public CMapBaseObj {
     bool IsRequested() const {
         return this->tile || this->asyncObject;
     }
+    /// @param fileName  the name of the tile, or its number in digits. A text, as the extensions that hook this are promised.
     void Load(const char* fileName);
     void CancelLoad();
     /**

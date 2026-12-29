@@ -170,7 +170,7 @@ int32_t ProbeCallback(void* param, uint32_t flags, uint64_t param64, uintptr_t p
 bool QueriesWrite(const char* path, const C3Vector& center, uint32_t count) {
     const CreatureDisplayRow* display = CreatureLooks::FindDisplay(PROBE_DISPLAY);
     const CreatureModelRow* data = display ? CreatureLooks::ModelOf(*display) : nullptr;
-    CM2Model* model = data ? World::s_m2Scene->CreateModel(data->modelName, 0) : nullptr;
+    CM2Model* model = data ? World::s_m2Scene->CreateModel(data->File(), 0) : nullptr;
 
     if (!model) {
         return false;

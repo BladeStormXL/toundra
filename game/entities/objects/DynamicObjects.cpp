@@ -333,29 +333,28 @@ static void ShouldRender(CGObject_C& object, uint32_t flags, int32_t& render, in
     }
 }
 
-static int32_t GetModelFileName(const CGObject_C& object, const char** name) {
+static FileKey GetModelFile(const CGObject_C& object) {
     const CGDynamicObjectData& fields = FieldsOf(object);
     const SpellRec* spell = g_table<SpellRec>.Find(fields.m_spellID);
 
     if (!spell) {
         SysMsgPrintf(SYSMSG_WARNING, SYSMSG_FILTER_WORLD, "NOSPELLIDFOUND|%d", fields.m_spellID);
-        return 0;
+        return {};
     }
 
     // The models of a newer visual are effects (NewerVisuals::AreaStart): the object itself has none.
     if (NewerVisuals::Of(spell)) {
-        return 0;
+        return {};
     }
 
     const SpellVisualEffectNameRec* effect = FindEffect(fields, *spell);
 
     if (!effect) {
         SysMsgPrintf(SYSMSG_FATAL, SYSMSG_FILTER_WORLD, "NOOBJECTFILENAME|%d|Dynamic", object.m_obj->m_entryID);
-        return 0;
+        return {};
     }
 
-    *name = effect->m_fileName;
-    return *name != nullptr;
+    return effect->m_fileName;
 }
 
 static void ModelLoaded(CGObject_C& object, CM2Model* loaded) {
@@ -404,7 +403,7 @@ constinit const ObjectBehaviour DynamicObjects::g_behaviour = {
     .m_getScale = &GetScale,
     .m_getMatrix = &GetMatrix,
     .m_setFrameOfReference = &SetFrameOfReference,
-    .m_getModelFileName = &GetModelFileName,
+    .m_getModelFile = &GetModelFile,
     .m_modelLoaded = &ModelLoaded,
     .m_shouldRender = &ShouldRender,
 };

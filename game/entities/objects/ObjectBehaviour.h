@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <windows.h>
+#include "engine/blizzard-core/files/FileKey.h"
 #include "game/entities/objects/Object_C.h"
 
 class C3Vector;
@@ -28,7 +29,7 @@ namespace ObjectBase {
     float GetTrueScale(const CGObject_C& object);
     C44Matrix GetMatrix(const CGObject_C& object);
     void SetFrameOfReference(CGObject_C& object, const C44Matrix* matrix);
-    int32_t GetModelFileName(const CGObject_C& object, const char** name);
+    FileKey GetModelFile(const CGObject_C& object);
     void ModelLoaded(CGObject_C& object, CM2Model* model);
     int32_t Animate(CGObject_C& object, float elapsed);
     void ShouldRender(CGObject_C& object, uint32_t flags, int32_t& render, int32_t& hidden);
@@ -99,7 +100,8 @@ struct ObjectBehaviour {
     float (*m_getTrueScale)(const CGObject_C& object) = &ObjectBase::GetTrueScale;
     C44Matrix (*m_getMatrix)(const CGObject_C& object) = &ObjectBase::GetMatrix;
     void (*m_setFrameOfReference)(CGObject_C& object, const C44Matrix* matrix) = &ObjectBase::SetFrameOfReference;
-    int32_t (*m_getModelFileName)(const CGObject_C& object, const char** name) = &ObjectBase::GetModelFileName;
+    /// The model of the object, empty for none. A name goes with what gives it, or until the next call.
+    FileKey (*m_getModelFile)(const CGObject_C& object) = &ObjectBase::GetModelFile;
     void (*m_modelLoaded)(CGObject_C& object, CM2Model* model) = &ObjectBase::ModelLoaded;
     int32_t (*m_animate)(CGObject_C& object, float elapsed) = &ObjectBase::Animate;
     void (*m_shouldRender)(CGObject_C& object, uint32_t flags, int32_t& render, int32_t& hidden) = &ObjectBase::ShouldRender;

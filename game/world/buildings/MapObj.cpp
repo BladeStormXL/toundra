@@ -9,6 +9,7 @@
 #include <cstdlib>
 #include <malloc.h>
 #include <new>
+#include <unordered_map>
 #include "engine/graphics/device/gpu-resources/CGxVertexPC.h"
 #include "game/world/queries/PolyClipper.h"
 #include <cstring>
@@ -17,6 +18,7 @@
 #include "engine/base/HookPoint.h"
 #include "engine/base/Handle.h"
 #include "engine/base/ObjectAlloc.h"
+#include "engine/blizzard-core/files/SFile2-Core.h"
 #include "engine/blizzard-core/mpq/SFile.h"
 #include "engine/graphics/device/gpu-resources/CGxBuf.h"
 #include "engine/graphics/device/CGxDevice.h"
@@ -91,6 +93,9 @@ CMapObjDef* s_stampedMapObjDef;
 uint32_t s_portalStamp;
 
 static HASHKEY_NONE s_mapObjHashKey;
+
+/// Those of mapObjHash whose file has a number, by it.
+static std::unordered_map<uint32_t, CMapObj*> s_mapObjOfFiles;
 
 RENDER_CALLBACK CMapObj::gRenderCallback;
 
@@ -514,8 +519,7 @@ void CMapObj::ClearCache(int32_t unused1) {
         CMapObj* next = CMapObj::mapObjHash.Next(mapObj);
 
         if (!mapObj->refCount) {
-            CMapObj::mapObjHash.Unlink(mapObj);
-            CMap::FreeMapObj(mapObj);
+            CMapObj::FreeUnused(mapObj);
         }
 
         mapObj = next;
@@ -601,8 +605,10 @@ CMapObj::CMapObj() {
     this->Init();
 }
 
-CMapObj* CMapObj::Create(char* fileName) {
-    uint32_t hashval = SStrHash(fileName, 0, 0);
+CMapObj* CMapObj::Create(FileKey asked) {
+    const FileIdentity identity = asked.IsNumber() ? SFile::Identify(asked) : FileIdentity{ asked.GetName() };
+    const FileText fileName(identity.name ? FileKey(identity.name) : asked);
+    uint32_t hashval = SStrHash(fileName.Get(), 0, 0);
     CMapObj* mapObj = CMapObj::mapObjHash.Ptr(hashval, s_mapObjHashKey);
 
     if (mapObj) {
@@ -610,16 +616,36 @@ CMapObj* CMapObj::Create(char* fileName) {
         return mapObj;
     }
 
-    mapObj = CMap::AllocMapObj();
+    const char* opened = fileName.Get();
+    SFileImpl* const file = CMapObj::OpenFile(opened);
 
-    if (!mapObj->Read(fileName)) {
-        DebugLog("CMapObj::Create(): mapObj->Read(\"%s\") failed", fileName);
+    // The same file, asked for the other way.
+    if (const auto known = file ? s_mapObjOfFiles.find(file->m_number) : s_mapObjOfFiles.end(); known != s_mapObjOfFiles.end()) {
+        SFileCloseFile(file);
+        known->second->refCount++;
+        return known->second;
     }
 
+    mapObj = CMap::AllocMapObj();
+    mapObj->fileNumber = file ? file->m_number : 0;
+    mapObj->Read(opened, file);
     CMapObj::mapObjHash.Insert(mapObj, hashval, s_mapObjHashKey);
     mapObj->refCount = 1;
 
+    if (mapObj->fileNumber) {
+        s_mapObjOfFiles.emplace(mapObj->fileNumber, mapObj);
+    }
+
     return mapObj;
+}
+
+void CMapObj::FreeUnused(CMapObj* mapObj) {
+    if (mapObj->fileNumber) {
+        s_mapObjOfFiles.erase(mapObj->fileNumber);
+    }
+
+    CMapObj::mapObjHash.Unlink(mapObj);
+    CMap::FreeMapObj(mapObj);
 }
 
 void CMapObj::CreateRefs(CMapObj* mapObj, CMapObjGroup* mapObjGroup, CMapObjDef* mapObjDef, CMapObjDefGroup* mapObjDefGroup) {
@@ -655,14 +681,12 @@ void CMapObj::CreateRefs(CMapObj* mapObj, CMapObjGroup* mapObjGroup, CMapObjDef*
 
         const BuildingDoodad* def = &mapObj->root->doodads[doodadRef];
 
-        const char* const byNumber = def->model.id ? CMap::FindModelByNumber(def->model.id) : nullptr;
-
         // One that names nothing is not made.
-        if (def->model.id ? !byNumber : def->model.name == FileRef::NO_NAME) {
+        if (def->model.id ? !CMap::ModelIsThere(def->model.id) : def->model.name == FileRef::NO_NAME) {
             continue;
         }
 
-        CMapDoodadDef* doodadDef = CMap::CreateDoodadDef(doodadRef, def, def->model.id ? byNumber : mapObj->root->Name(def->model.name), mapObjDef->m_hashval + 1, &mapObjDef->mat, static_cast<uint16_t>(overrideSet));
+        CMapDoodadDef* doodadDef = CMap::CreateDoodadDef(doodadRef, def, def->model.id ? FileKey(def->model.id) : FileKey(mapObj->root->Name(def->model.name)), mapObjDef->m_hashval + 1, &mapObjDef->mat, static_cast<uint16_t>(overrideSet));
         STORM_ASSERT(doodadDef);
         CMapBaseObjLink* link = CMap::AllocBaseObjLink(doodadDef);
         link->ref = mapObjDefGroup;

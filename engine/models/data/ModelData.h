@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <memory>
 #include <span>
+#include "engine/blizzard-core/files/FileKey.h"
 #include "engine/formats/Bytes.h"
 #include "engine/math/C2Vector.h"
 #include "engine/math/C3Vector.h"
@@ -950,6 +951,12 @@ struct ModelData {
 
     const char* Name(ModelFile file) const {
         return names.data() + file.name;
+    }
+
+    /// By its name when the file of the model has one, else by its number. Empty for none.
+    FileKey File(ModelFile file) const {
+        const char* const name = this->Name(file);
+        return *name ? FileKey(name) : FileKey(file.id);
     }
 
     /// The box of the model while it plays a sequence: a model gives its own for those of the parent of its skeleton.

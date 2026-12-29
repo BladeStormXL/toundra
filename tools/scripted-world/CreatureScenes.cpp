@@ -1,4 +1,5 @@
 #include "tools/scripted-world/ScriptedWorld.h"
+#include "tools/scripted-world/NamedFiles.h"
 
 #include <algorithm>
 #include <cmath>
@@ -12,7 +13,6 @@
 #include "engine/formats/names/FileNames.h"
 #include "engine/formats/tables/StockPlaces.h"
 #include "engine/formats/tables/StockRows.h"
-#include "engine/services/WorldFileNames.h"
 #include "game/data/Tables.h"
 #include "game/data/db2/CharacterLooks.h"
 #include "game/data/db2/CharacterRows.h"
@@ -100,12 +100,17 @@ static std::string ModelKey(const char* name) {
 }
 
 /// Whether an archive holds the model a row names: a 3.3.5 row writes .mdx or .mdl for a file that ends in .m2.
-static bool ModelExists(const char* name) {
-    return *name && SFile::FileExists((ModelKey(name) + ".m2").c_str()) != 0;
+static bool ModelExists(const CreatureModelRow& row) {
+    return row.file ? SFile::FileExists(row.File()) != 0 : *row.modelName && SFile::FileExists(ModelKey(row.modelName) + ".m2") != 0;
 }
 
 /// Whether an archive holds a texture as the client asks for it: a path without an extension is a .blp.
-static bool TextureExists(const char* path) {
+static bool TextureExists(FileKey file) {
+    if (file.IsNumber()) {
+        return SFile::FileExists(file) != 0;
+    }
+
+    const char* const path = file.GetName();
     const char* dot = strrchr(path, '.');
     const bool extension = dot && !strpbrk(dot, "\\/");
     return SFile::FileExists(extension ? path : (std::string(path) + ".blp").c_str()) != 0;
@@ -197,8 +202,7 @@ static bool Close(float a, float b) {
 static const CreatureModelRow* ExpectedModel(const CreatureDisplayRow& display, bool newer) {
     const CreatureModelRow* ofNewer = g_table<CreatureModelRow>.FindNewer(display.modelId);
     const CreatureModelRow* ofStock = g_table<CreatureModelRow>.FindStock(display.modelId);
-    const std::string_view name = ofNewer ? WorldFileNames::All().Find(ofNewer->file) : std::string_view();
-    const bool opens = !name.empty() && name.size() <= 259 && SFile::FileExists(std::string(name).c_str());
+    const bool opens = ofNewer && SFile::FileExists(FileKey(ofNewer->file));
 
     if (newer) {
         return ofNewer ? (opens ? ofNewer : nullptr) : ofStock;
@@ -223,7 +227,7 @@ static void CheckRows() {
         wrongIds += g_table<CreatureModelRow>.FindNewer(row.id) != &row || !row.file ? 1 : 0;
         const CreatureModelRow* stock = g_table<CreatureModelRow>.FindStock(row.id);
 
-        if (stock && *row.modelName && ModelKey(row.modelName) == ModelKey(stock->modelName)) {
+        if (stock && row.file && ModelKey(NameOf(row.File()).c_str()) == ModelKey(stock->modelName)) {
             sameFile++;
             bool close = Close(row.collisionWidth, stock->collisionWidth) && Close(row.collisionHeight, stock->collisionHeight) && Close(row.modelScale, stock->modelScale) && Close(row.mountHeight, stock->mountHeight)
                 && row.sizeClass == stock->sizeClass;
@@ -369,15 +373,13 @@ static void CheckRows() {
             wrongStock.push_back(id);
         }
 
-        if (!ModelExists(found.model->modelName)) {
+        if (!ModelExists(*found.model)) {
             noModelFile.push_back(id);
             continue;
         }
 
-        char path[260];
-
         for (uint32_t i = 0; i < CreatureLooks::TEXTURES; i++) {
-            if (CreatureLooks::TexturePath(*found.display, *found.model, i, path, sizeof(path)) && !TextureExists(path)) {
+            if (const KeptFileKey texture = CreatureLooks::TextureOf(*found.display, *found.model, i); !texture.IsEmpty() && !TextureExists(texture)) {
                 noTexture.push_back(id);
                 break;
             }
@@ -390,7 +392,7 @@ static void CheckRows() {
 
     for (const auto& [model, looks] : modelsOnlyNewer) {
         const CreatureModelRow* row = g_table<CreatureModelRow>.FindNewer(model);
-        Check(row && ModelExists(row->modelName), "model %u, which %u looks of the 3.3.5 file ask for and its models lack: %s", model, looks, row ? row->modelName : "no row");
+        Check(row && ModelExists(*row), "model %u, which %u looks of the 3.3.5 file ask for and its models lack: %s", model, looks, row ? NameOf(row->File()).c_str() : "no row");
     }
 
     // The textures and the groups of meshes of the looks of the newer file, each against its own table read here.
@@ -403,14 +405,11 @@ static void CheckRows() {
             continue;
         }
 
-        char path[260];
-
         for (uint32_t i = 0; i < CreatureLooks::TEXTURES; i++) {
-            const std::string_view name = row.textureFile[i] ? WorldFileNames::All().Find(row.textureFile[i]) : std::string_view();
-            const bool has = CreatureLooks::TexturePath(row, *found.model, i, path, sizeof(path));
-            textures += has ? 1 : 0;
-            fourth += has && i == 3 ? 1 : 0;
-            wrongTextures += has != (!name.empty() && name.size() <= 259) || (has && name != path) ? 1 : 0;
+            const KeptFileKey texture = CreatureLooks::TextureOf(row, *found.model, i);
+            textures += texture.IsEmpty() ? 0 : 1;
+            fourth += !texture.IsEmpty() && i == 3 ? 1 : 0;
+            wrongTextures += texture == KeptFileKey(FileKey(row.textureFile[i])) ? 0 : 1;
         }
 
         std::vector<std::pair<uint32_t, uint32_t>> expected, given;
@@ -479,7 +478,7 @@ static bool AllThere(bool there) {
 /// holds, is not judged.
 static bool HoldsItsFile(const Thing& unit) {
     const CreatureLook look = CreatureLooks::Find(static_cast<int32_t>(unit.Get(F_UNIT_DISPLAYID)));
-    return !look || !ModelExists(look.model->modelName) || ModelKey(ClientModelFile(unit.guid).c_str()) == ModelKey(look.model->modelName);
+    return !look || !ModelExists(*look.model) || ModelKey(NameOf(ClientModelFile(unit.guid)).c_str()) == ModelKey(NameOf(look.model->File()).c_str());
 }
 
 /// One turn of the batches; true when the whole part was made and let go.
@@ -586,14 +585,10 @@ static void TraceLook(const Thing& unit, const char* when) {
     const CreatureLook look = CreatureLooks::Find(static_cast<int32_t>(unit.Get(F_UNIT_DISPLAYID)));
     const CreatureDisplayRow* stockDisplay = look ? CreatureLooks::Stock(look.display) : nullptr;
     const CreatureModelRow* stockModel = look ? CreatureLooks::Stock(look.display, look.model) : nullptr;
-    char texture[260] = "";
-
-    if (look) {
-        CreatureLooks::TexturePath(*look.display, *look.model, 0, texture, sizeof(texture));
-    }
+    const std::string texture = look ? NameOf(CreatureLooks::TextureOf(*look.display, *look.model, 0)) : "";
 
     Trace("%s %s: a look of the %s file on a model of the %s file, %s; it holds %s; texture '%s', scale %g x %g, collision %g x %g, sound %d", unit.name.c_str(), when,
-        look && CreatureLooks::IsNewer(*look.display) ? "newer" : "3.3.5", look && CreatureLooks::IsNewer(*look.model) ? "newer" : "3.3.5", look ? look.model->modelName : "no row", ClientModelFile(unit.guid).c_str(), texture,
+        look && CreatureLooks::IsNewer(*look.display) ? "newer" : "3.3.5", look && CreatureLooks::IsNewer(*look.model) ? "newer" : "3.3.5", look ? NameOf(look.model->File()).c_str() : "no row", NameOf(ClientModelFile(unit.guid)).c_str(), texture.c_str(),
         look ? look.display->modelScale : 0.0f, look ? look.model->modelScale : 0.0f, look ? look.model->collisionWidth : 0.0f, look ? look.model->collisionHeight : 0.0f,
         stockDisplay && stockDisplay->soundId ? stockDisplay->soundId : stockModel ? stockModel->soundId : 0);
 }

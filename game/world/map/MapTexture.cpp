@@ -6,13 +6,13 @@
 #include "engine/storm/storm.h"
 #include "game/world/map/MapLoad.h"
 
-HTEXTURE CMap::LoadTexture(const char* fileName) {
+HTEXTURE CMap::LoadTexture(FileKey file) {
     CStatus status;
-    HTEXTURE texture = TextureCreate(fileName, CGxTexFlags(GxTex_LinearMipLinear, 1, 1, 0, 0, 0, 1), &status, 0);
+    HTEXTURE texture = TextureCreate(file, CGxTexFlags(GxTex_LinearMipLinear, 1, 1, 0, 0, 0, 1), &status, 0);
     SysMsgAdd(&status);
 
     if (!texture) {
-        DebugLog("Failed to load texture: %s\n", fileName);
+        DebugLog("Failed to load texture: %s\n", FileText(file).Get());
     }
 
     return texture;

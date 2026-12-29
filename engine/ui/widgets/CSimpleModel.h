@@ -4,7 +4,9 @@
 #include <typeinfo>
 #include <cstddef>
 #include <cstdint>
+#include <string>
 #include <windows.h>
+#include "engine/blizzard-core/files/FileKey.h"
 #include "engine/memory/CDataAllocator.h"
 #include "engine/ui/animations/CSimpleAnim.h"
 #include "engine/ui/frames/CSimpleFrame.h"
@@ -93,6 +95,10 @@ class CSimpleModel : public CSimpleFrame {
 
     private:
     CSimpleModelStage* m_stage = nullptr;
+    /// What its file was asked by, when that is not what the model is called: other frames share it and asked in another way.
+    std::string m_askedName;
+
+    void KeepAskedName(FileKey file);
 
     /// Draws its scene in this part of the colour target, once it is animated.
     void DrawScene(const CRect& screen);
@@ -114,6 +120,8 @@ class CSimpleModel : public CSimpleFrame {
     void OnLayerUpdate(float elapsedSec) override;
     void OnFrameRender(CRenderBatch* batch, uint32_t layer) override;
     void UpdateAlpha() override;
+    /// What a script is told of the file of its model. Null without a model.
+    const char* GetModelName() const;
     virtual void SetModel(const char* fileName);
     virtual void SetModel(CM2Model* model);
     virtual BOOL IsDrawable();

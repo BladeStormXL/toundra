@@ -32,7 +32,6 @@
 #include "engine/models/ModelSkeletonFile.h"
 #include "engine/models/data/ModelData.h"
 #include "engine/services/AsyncFile.h"
-#include "engine/services/WorldFileNames.h"
 #include "tools/render-bench/Clock.h"
 #include "tools/render-bench/Startup.h"
 
@@ -311,15 +310,9 @@ void Weigh(const std::set<const CM2Shared*>& files) {
         skins += shared->GetSkin()->block.size;
 
         for (const ModelTexture& texture : model->textures) {
-            std::string name = model->Name(texture.file);
-
-            if (name.empty() && texture.file.id) {
-                char found[260];
-                WorldFileNames::Find(texture.file.id, "blp", found, sizeof(found));
-                name = found;
-            }
-
-            if (!name.empty()) {
+            if (const FileKey file = model->File(texture.file); !file.IsEmpty()) {
+                const FileIdentity identity = SFile::Identify(file);
+                std::string name = identity.name ? identity.name : FileText(file).Get();
                 std::transform(name.begin(), name.end(), name.begin(), [](char c) { return c == '/' ? '\\' : c >= 'A' && c <= 'Z' ? static_cast<char>(c + 32) : c; });
                 textures.insert(name);
             }

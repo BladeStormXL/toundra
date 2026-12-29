@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include "engine/blizzard-core/files/FileKey.h"
 #include "engine/sound/SoundEngine.h"
 #include "engine/storm/stpl.h"
 
@@ -12,7 +13,7 @@ class SoundEntriesAdvancedRec;
 class SOUNDKITDEF {
     public:
     const char* m_name;
-    char* m_files[10];
+    KeptFileKey m_files[10];
     float m_minDistance;
     float m_distanceCutoff;
     float m_volume;
@@ -32,7 +33,8 @@ class SOUNDKITDEF {
     SOUNDKITDEF();
     ~SOUNDKITDEF();
     void ResetWeights();
-    const char* SelectFile(SE2_FILE_SELECT_MODE mode, int32_t* index, int32_t fileIndex, int32_t priority);
+    /** The file to play, empty when there is none. It goes with this. */
+    FileKey SelectFile(SE2_FILE_SELECT_MODE mode, int32_t* index, int32_t fileIndex, int32_t priority);
 };
 
 struct SOUNDKITLOOKUP : public TSHashObject<SOUNDKITLOOKUP, HASHKEY_STRI> {

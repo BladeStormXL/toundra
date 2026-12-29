@@ -11,6 +11,7 @@
 #include "game/data/cache/DBCacheInstances.h"
 #include "game/data/cache/GameObjectStats_C.h"
 #include "game/data/db2/CharacterRows.h"
+#include "game/data/db2/CreatureLooks.h"
 #include "game/data/db2/CreatureRows.h"
 #include "game/data/names/NameCache.h"
 #include "game/data/names/PetNameCache.h"
@@ -242,12 +243,9 @@ const char* Units::GetDisplayClassNameFromRecord(const ChrClassesRec* rec, int32
     return rec->m_name_lang;
 }
 
-const char* Units::GetPortraitTextureName(Unit unit) {
-    if (unit.State().m_appearance->m_displayInfo) {
-        return unit.State().m_appearance->m_displayInfo->portraitTextureName;
-    }
-
-    return nullptr;
+KeptFileKey Units::GetPortraitFile(Unit unit) {
+    const CreatureDisplayRow* const display = unit.State().m_appearance->m_displayInfo;
+    return display ? CreatureLooks::PortraitOf(*display) : KeptFileKey();
 }
 
 bool Units::ShowFactionTooltip(Unit unit) {

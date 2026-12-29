@@ -10,13 +10,16 @@
 #include <thread>
 #include <vector>
 #include "engine/base/Coordinate.h"
+#include "engine/blizzard-core/files/StorageFiles.h"
 #include "engine/event/CMouseEvent.h"
 #include "engine/event/Types.h"
 #include "engine/ui/frames/CSimpleFrame.h"
 #include "engine/ui/frames/SimpleFrameScript.h"
+#include "engine/ui/regions/CSimpleTexture.h"
 #include "engine/ui/script/FrameScript.h"
 #include "engine/ui/xml/FrameXML.h"
 #include "game/extensions/Common.h"
+#include "tools/casc-test/BuiltStorage.h"
 #include "tools/ext-tables-test/Checks.h"
 #include "tools/ext-tables-test/Scripts.h"
 #include "tools/ext-tables-test/SilentDevice.h"
@@ -568,9 +571,55 @@ void PastProtectedCases() {
     CHECK(Click(screen) == UNDER);
 }
 
+/// A script shows a file by its number, and is told of each texture what it gave to that one.
+void FileNumberCases() {
+    Case("widgets: textures by the number of their file");
+    // Files that are there and too short for a picture: nothing is read of them.
+    const auto file = [](uint8_t mark) { return std::vector<uint8_t>{ 'B', mark }; };
+    WriteStorage(BuildStorage(
+                     {
+                         { "Interface\\First.blp", 10, Casc::LANGUAGE_ALL, file(1) },
+                         { "Interface\\Second.blp", 11, Casc::LANGUAGE_ALL, file(2) },
+                         { "", 12, Casc::LANGUAGE_ALL, file(3) },
+                     },
+                     2, [](BuiltPart, std::vector<uint8_t>&) {}),
+        "numbers");
+    std::string error;
+    CHECK(StorageFiles::Open("numbers", "", "", error));
+    StorageFiles::Mount(Casc::LANGUAGE_FR_FR, {});
+    CHECK(ExtensionTables::g_files.number("interface/first.BLP") == 10 && ExtensionTables::g_files.number("10") == 10 && !ExtensionTables::g_files.number("13") && !ExtensionTables::g_files.number("Interface\\None.blp"));
+
+    {
+        Screen screen;
+        const auto told = [](const std::string& given) {
+            Run("SET = tostring(Region:SetTexture(" + given + ")) TOLD = tostring(Region:GetTexture())");
+            return String("SET") + " " + String("TOLD");
+        };
+        const auto textureOf = [](const char* name) { return ExtensionTables::WidgetTexture(WidgetOfGlobal(name))->m_texture; };
+        Run("Other = Root:CreateTexture('Other') Region = Root:CreateTexture('Region') Other:SetTexture('Interface\\\\First')");
+        // The other one keeps what it was given, and both show one texture.
+        CHECK(told("10") == "1 10" && String("TOLD") == "10" && textureOf("Region") && textureOf("Region") == textureOf("Other"));
+        Run("TOLD = Other:GetTexture()");
+        CHECK(String("TOLD") == "Interface\\First");
+        // The same file by its name, by its digits, and the way back.
+        CHECK(told("'Interface\\\\First.blp'") == "1 Interface\\First" && told("'10'") == "1 10" && told("10, true") == "1 10");
+        // First by its number, then by its name.
+        CHECK(told("11") == "1 11" && told("'Interface\\\\Second'") == "1 Interface\\Second" && told("12") == "1 12");
+        // Colours, as before; and what is no number of a file.
+        CHECK(told("1") == "1 SolidTexture" && told("0") == "1 SolidTexture" && told("10, 0, 0") == "1 SolidTexture" && told("10.5") == "1 SolidTexture" && told("4294967296") == "1 SolidTexture");
+        CHECK(told("12") == "1 12" && told("13") == "nil 12" && told("nil") == "1 nil");
+        // The empty name is no file, and never the one that is shown.
+        CHECK(told("12") == "1 12" && told("''") == "1 nil" && !textureOf("Region"));
+        Run("Other, Region = nil, nil");
+    }
+
+    CHECK(!StorageFiles::Open("no storage", "", "", error) && !StorageFiles::IsOpen());
+}
+
 } // namespace
 
 void WidgetsCases() {
+    FileNumberCases();
     ToldCases();
     CursorCases();
     DropCases();

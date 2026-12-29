@@ -482,9 +482,26 @@ typedef struct ext_net_api {
  * (`storageLooseFolders`): all that is said below holds, with these differences.
  * - A name answers for the language of the client (`language` of ext_host_api.h) or for all languages. A file that is there
  *   for another language only is not found, by its name or by its number.
- * - "fdid\<number>.<extension>" is the file of that number, whether it has a name too or not. The extension is not looked at.
  * - A damaged file answers EXT_FILE_NOT_READ, and the client goes on.
  * - `list` knows the names of the storage's own list. A file known by its number alone has none and is not told.
+ *
+ * A file by its number. Wherever a path is taken, by a function of these tables, by a script function or by an attribute of a
+ * .xml file, a text of digits alone is the file of that number: "12345", from 1 to 4294967295 with no zero in front. Another
+ * text of digits, 0 or 007, is a name as any other. A loose file whose whole name is such a number cannot be reached by it. A
+ * client whose table has no `number` does not have this rule: ask EXT_TABLE_NEEDS(ext_files_api, number).
+ * - From a storage the number is enough, whether the file has a name or not. From archives it becomes the name that the tables of
+ *   names of the data (ModelFilePath, TextureFilePath, SoundFilePath) give it: a number without one is a file that is not there. A script
+ *   that keeps digits for another day keeps them for the day of another client too.
+ * - A number says nothing of what the file is: no extension is put behind it, and a picture may be a BLP or a TGA.
+ * - What tells a path tells the digits when it was given digits: Texture:GetTexture(), Model:GetModel(). Each region has the
+ *   text it was given, also when another region shows the same file by its name.
+ * - Texture:SetTexture(12345), a whole number from 2 on with no other number after it, is the file too. SetTexture(1) and
+ *   SetTexture(r, g, b) stay colours.
+ * - The client asks for its tables (DBFilesClient\*.dbc, *.db2) and for the files of the interface (*.lua, *.xml, *.toc) by
+ *   name, with a storage too. Of the models, textures, sounds, buildings and tiles that newer data names by a number it asks by the
+ *   number: a resolver and a provider see the digits, and with archives the name the tables of names give, the digits only for a
+ *   number they do not have.
+ * "fdid\<number>.<extension>" is the same file as the digits, for a DLL made before them. The client writes it nowhere.
  */
 
 #define EXT_FILE_OK 0
@@ -577,6 +594,12 @@ typedef struct ext_files_api {
      * block, as `write`. The list of every archive is read at each call: ask once and keep the answer.
      */
     int (*list)(const char* folder, void (*fn)(void* user, const char* name, int is_folder), void* user);
+
+    /*
+     * The number of the file the client would open for this name, the resolver asked. 0: no such file, or it has no number that is
+     * known: from an archive, from a loose file, from the provider. Digits answer themselves when that file is there. Any thread.
+     */
+    uint32_t (*number)(const char* name);
 } ext_files_api;
 
 /* ---- "widgets", version 1: the frames, regions, fonts, animations and animation groups behind the script tables. */
@@ -2538,7 +2561,7 @@ typedef struct ext_items_api {
 typedef struct ext_sound {
     uint32_t struct_size;
     uint32_t file_id;  /* the data number of the file, for a null `file` */
-    const char* file;  /* its path, as for PlaySoundFile, under 260 bytes; or null */
+    const char* file;  /* its path, as for PlaySoundFile, under 260 bytes, or its number in digits ("files"); or null */
     uint32_t channel;  /* EXT_SOUND_MASTER to EXT_SOUND_AMBIENCE */
     uint32_t flags;    /* EXT_SOUND_LOOP or 0 */
     float volume;      /* 0 to 1, cut to these: a part of what the player chose, never more */
@@ -2638,7 +2661,7 @@ typedef struct ext_stage_camera {
 typedef struct ext_stage_model {
     uint32_t struct_size;
     uint32_t file_id;               /* the data number of the file */
-    const char* file;               /* its path, under 260 bytes */
+    const char* file;               /* its path, under 260 bytes, or its number in digits ("files") */
     const ext_model_outfit* outfit; /* the clothes and the face for this display, or null for those the display has of its own */
     uint32_t display;               /* CreatureDisplayInfo */
     uint32_t reserved;              /* 0 */
@@ -2758,8 +2781,8 @@ typedef struct ext_stages_api {
      * the colours and the clothes it has in the world, not the size: that is `scale`.
      *
      * 1; 0 with `model` as it was: no stage, a struct_size too small, nothing to put, a name too long, a file number the client
-     * does not know, a display no file has, an outfit that set_model_outfit would refuse or that is for another display, a
-     * reserved number that is not 0, too many models. A file that is not there is told, as EXT_STAGE_NEVER.
+     * has no file for, a display no file has, an outfit that set_model_outfit would refuse or that is for another display, a
+     * reserved number that is not 0, too many models. A path where no file is is told, as EXT_STAGE_NEVER.
      */
     int (*add)(uint64_t stage, const ext_stage_model* what, uint64_t* model);
 
@@ -3099,8 +3122,9 @@ EXT_TABLE_PLACE_IS(ext_interface_api, set_login_tooltip, 64);
 EXT_TABLE_PLACE_IS(ext_interface_api, set_login_closing, 72);
 EXT_TABLE_PLACE_IS(ext_interface_api, shares_addon_tables, 80);
 EXT_TABLE_SIZE_IS(ext_net_api, 48);
-EXT_TABLE_SIZE_IS(ext_files_api, 48);
+EXT_TABLE_SIZE_IS(ext_files_api, 56);
 EXT_TABLE_PLACE_IS(ext_files_api, list, 40);
+EXT_TABLE_PLACE_IS(ext_files_api, number, 48);
 EXT_TABLE_SIZE_IS(ext_model_outfit, 84);
 EXT_TABLE_PLACE_IS(ext_model_outfit, items, 40);
 EXT_TABLE_SIZE_IS(ext_widgets_api, 216);

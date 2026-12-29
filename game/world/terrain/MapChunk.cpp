@@ -743,13 +743,13 @@ void CMapChunk::CreateRefs() {
     const std::span<const uint32_t> doodadRefs = tile.refs.subspan(this->data->firstRef, this->data->doodadCount);
     const std::span<const uint32_t> buildingRefs = tile.refs.subspan(this->data->firstRef + this->data->doodadCount, this->data->buildingCount);
     const CMapArea* const area = static_cast<CMapArea*>(this->m_parentLinkList.Head()->ref);
-    char fileName[260];
 
     for (const uint32_t ref : buildingRefs) {
         const BuildingPlacement* def = &tile.buildings[ref];
+        const FileKey file = CMap::PlacedFile(tile, def->file, def->name, area);
 
-        // A building whose file nothing names is left out, and nothing else with it.
-        if (!CMap::PlacedFileName(tile, def->file, def->name, "wmo", area, fileName, sizeof(fileName))) {
+        // A building without a file is left out, and nothing else with it.
+        if (file.IsEmpty()) {
             continue;
         }
 
@@ -778,12 +778,12 @@ void CMapChunk::CreateRefs() {
 
             if (proxy.m_sphere.r < 0.001f) {
                 proxy.m_sphere.r = 50.0f;
-                SysMsgPrintf(SYSMSG_ERROR, SYSMSG_FILTER_WORLD, "Destructible building WMO(%s) has invalid geobox", fileName);
+                SysMsgPrintf(SYSMSG_ERROR, SYSMSG_FILTER_WORLD, "Destructible building WMO(%s) has invalid geobox", FileText(file).Get());
             }
 
             World::FindOrCreateDestructibleProxy(&proxy);
         } else {
-            CMapObjDef* mapObjDef = CMap::CreateMapObjDef(fileName, *def, &center, true);
+            CMapObjDef* mapObjDef = CMap::CreateMapObjDef(file, *def, &center, true);
             CMapBaseObjLink* link = CMap::AllocBaseObjLink(mapObjDef);
             link->ref = this;
             this->mapObjDefLinkList.LinkToTail(link);
@@ -793,13 +793,11 @@ void CMapChunk::CreateRefs() {
     for (const uint32_t ref : doodadRefs) {
         const DoodadPlacement& def = tile.doodads[ref];
 
-        const char* const byNumber = def.file ? CMap::FindModelByNumber(def.file) : nullptr;
-
-        if (def.file && !byNumber) {
+        if (def.file && !CMap::ModelIsThere(def.file)) {
             continue;
         }
 
-        CMapDoodadDef* doodadDef = CMap::CreateDoodadDef(def.file ? byNumber : tile.Name(def.name), def, &center);
+        CMapDoodadDef* doodadDef = CMap::CreateDoodadDef(def.file ? FileKey(def.file) : FileKey(tile.Name(def.name)), def, &center);
         STORM_ASSERT(doodadDef);
         CMapBaseObjLink* link = CMap::AllocBaseObjLink(doodadDef);
         link->ref = this;

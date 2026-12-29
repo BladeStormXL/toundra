@@ -741,7 +741,7 @@ int32_t Players::UpdateUnitCollisionBox(Player player, int32_t skipFitCheck, BOO
     float scale = Units::GetScaledModelScale(player, displayInfo, modelData, &modelScale);
 
     if (fabsf(modelData->collisionWidth) < 0.00000095367432f || fabsf(modelData->collisionHeight) < 0.00000095367432f) {
-        SysMsgPrintf(SYSMSG_ERROR, SYSMSG_FILTER_MODELS, "NOCOLLISIONBOX|%s", modelData->modelName);
+        SysMsgPrintf(SYSMSG_ERROR, SYSMSG_FILTER_MODELS, "NOCOLLISIONBOX|%s", FileText(modelData->File()).Get());
         return 1;
     }
 
@@ -751,7 +751,7 @@ int32_t Players::UpdateUnitCollisionBox(Player player, int32_t skipFitCheck, BOO
     }
 
     if (modelData->collisionWidth + 0.00000011920929f < 0.4167f) {
-        SysMsgPrintf(SYSMSG_ERROR, SYSMSG_FILTER_WORLD, "CreatureModelData record %d (%s) collision width is too small.", displayInfo->modelId, modelData->modelName);
+        SysMsgPrintf(SYSMSG_ERROR, SYSMSG_FILTER_WORLD, "CreatureModelData record %d (%s) collision width is too small.", displayInfo->modelId, FileText(modelData->File()).Get());
     }
 
     if (!skipFitCheck && Units::IsActivePlayer(player) && player.State().m_movement->CollisionBoxDoesntFit(modelData->collisionWidth, modelData->collisionHeight, scale)) {

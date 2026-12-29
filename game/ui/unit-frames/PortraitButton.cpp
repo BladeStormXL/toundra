@@ -577,27 +577,26 @@ void SetPortraitTexture(CSimpleTexture* texture, uint32_t displayId, CGPartyPetS
     texture->SetTexture("Interface\\CharacterFrame\\TemporaryPortrait-Pet", 0, 0, CSimpleTexture::s_textureFilterMode, ImageMode_Normal);
 }
 
-void SetPortraitTexture(CSimpleTexture* texture, const char* fileName) {
-    if (!fileName || !*fileName) {
-        return;
+bool SetPortraitTexture(CSimpleTexture* texture, FileKey file) {
+    if (file.IsEmpty()) {
+        return false;
     }
 
-    ITEMPORTRAIT* hash = s_itemPortraits.Ptr(fileName);
+    const FileText text(file);
+    ITEMPORTRAIT* hash = s_itemPortraits.Ptr(text.Get());
 
     if (hash) {
         texture->SetTexture(hash->texture);
-        return;
+        return hash->texture != nullptr;
     }
 
-    hash = s_itemPortraits.New(fileName, 0, 0);
+    hash = s_itemPortraits.New(text.Get(), 0, 0);
     CBLPFile texFile;
     char blpName[260];
-    SStrPrintf(blpName, sizeof(blpName), "%s.blp", fileName);
+    SStrPrintf(blpName, sizeof(blpName), "%s.blp", text.Get());
 
-    if (texFile.Open(blpName, 1)) {
-        STORM_ASSERT(texFile.Width(0) == PORTRAIT_SIZE_SMALL);
-        STORM_ASSERT(texFile.Height(0) == PORTRAIT_SIZE_SMALL);
-
+    // A picture named by its number may be any.
+    if (texFile.Open(file.IsNumber() ? file : FileKey(blpName), 1) && texFile.Width(0) == PORTRAIT_SIZE_SMALL && texFile.Height(0) == PORTRAIT_SIZE_SMALL) {
         if (!hash->texels.Count()) {
             hash->texels.SetCount(4096);
         }
@@ -628,6 +627,7 @@ void SetPortraitTexture(CSimpleTexture* texture, const char* fileName) {
     }
 
     texFile.Close();
+    return hash->texture != nullptr;
 }
 
 void RenderPortraitTexture(CSimpleTexture* texture, Unit unit) {
@@ -635,10 +635,7 @@ void RenderPortraitTexture(CSimpleTexture* texture, Unit unit) {
         return;
     }
 
-    if (Units::GetPortraitTextureName(unit) && *Units::GetPortraitTextureName(unit)) {
-        char fileName[260];
-        SStrPrintf(fileName, sizeof(fileName), "interface\\icons\\%s", Units::GetPortraitTextureName(unit));
-        SetPortraitTexture(texture, fileName);
+    if (SetPortraitTexture(texture, Units::GetPortraitFile(unit))) {
         return;
     }
 

@@ -13,7 +13,6 @@
 #include "engine/math/cmath.h"
 #include "engine/models/M2Model.h"
 #include "engine/platform/TimeManager.h"
-#include "engine/services/WorldFileNames.h"
 #include "engine/storm/storm.h"
 #include "game/data/db2/Animations.h"
 #include "game/data/records/SpellRec.h"
@@ -70,8 +69,7 @@ struct Lists {
     std::vector<const SpellVisualKitEffectRow*> effects; // by kit
     std::vector<const SpellVisualMissileRow*> missiles;  // by set
     std::vector<const AnimKitBonesRow*> bones;           // by the configuration of a segment
-    std::unordered_map<uint32_t, std::string> files;     // the file of a model by its row; empty: it cannot be shown
-    std::unordered_map<uint32_t, NewerVisuals::Reason> refused;
+    std::unordered_map<uint32_t, NewerVisuals::Reason> refused; // why the model of a row cannot be shown; NUM_REASONS: it can
 };
 
 Lists s_lists;
@@ -147,39 +145,24 @@ void LeftOut(NewerVisuals::Reason reason, uint32_t what, const char* said) {
     }
 }
 
-/// The file of the model of a row, null when it cannot be shown: then the reason is counted.
-const char* FileOf(const SpellVisualEffectNameRow& name) {
+/// The file of the model of a row, empty when it cannot be shown: then the reason is counted.
+FileKey FileOf(const SpellVisualEffectNameRow& name) {
     TheLists();
-    auto known = s_lists.files.find(name.id);
+    const FileKey file(name.modelFile);
+    const auto [known, isNew] = s_lists.refused.try_emplace(name.id, NewerVisuals::NUM_REASONS);
 
-    if (known == s_lists.files.end()) {
-        std::string file;
-        NewerVisuals::Reason reason = NewerVisuals::REASON_MODEL_MISSING;
-
-        if (name.type != SpellVisualEffectNameRow::TYPE_FILE) {
-            reason = NewerVisuals::REASON_MODEL_KIND;
-        } else if (name.modelFile) {
-            char path[MAX_PATH] = "";
-            WorldFileNames::Find(name.modelFile, "m2", path, sizeof(path));
-            SFileImpl* opened = nullptr;
-
-            if (SFileOpenFile(path, &opened)) {
-                SFileCloseFile(opened);
-                file = path;
-            }
-        }
-
-        s_lists.refused.emplace(name.id, reason);
-        known = s_lists.files.emplace(name.id, std::move(file)).first;
+    if (isNew && name.type != SpellVisualEffectNameRow::TYPE_FILE) {
+        known->second = NewerVisuals::REASON_MODEL_KIND;
+    } else if (isNew && (file.IsEmpty() || !SFile::FileExists(file))) {
+        known->second = NewerVisuals::REASON_MODEL_MISSING;
     }
 
-    if (known->second.empty()) {
-        const NewerVisuals::Reason reason = s_lists.refused[name.id];
-        LeftOut(reason, name.id, reason == NewerVisuals::REASON_MODEL_KIND ? "the model of row" : "the file of the model of row");
-        return nullptr;
+    if (known->second != NewerVisuals::NUM_REASONS) {
+        LeftOut(known->second, name.id, known->second == NewerVisuals::REASON_MODEL_KIND ? "the model of row" : "the file of the model of row");
+        return {};
     }
 
-    return known->second.c_str();
+    return file;
 }
 
 // ---- The rule of the end.
@@ -609,7 +592,7 @@ C3Vector PointOf(CGObject_C* object, int32_t attachment, const float* offset);
 bool GiveModel(const SpellVisualEffectNameRow& name, NewerModel& what) {
     if (!EffectModels::IsNamed(name)) {
         what.file = FileOf(name);
-        return what.file != nullptr;
+        return !what.file.IsEmpty();
     }
 
     what.model = EffectModels::Create(name, &what.size);

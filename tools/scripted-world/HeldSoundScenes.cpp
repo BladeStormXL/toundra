@@ -1,4 +1,5 @@
 #include "tools/scripted-world/ScriptedWorld.h"
+#include "tools/scripted-world/NamedFiles.h"
 
 #include <algorithm>
 #include <cctype>
@@ -13,7 +14,6 @@
 #include <vector>
 #include "engine/console/ConsoleVar.h"
 #include "engine/blizzard-core/files/SFile2-Core.h"
-#include "engine/services/WorldFileNames.h"
 #include "engine/sound/SoundEngine.h"
 #include "engine/ui/widgets/CSimpleMovieFrame.h"
 #include "game/extensions/Common.h"
@@ -441,11 +441,12 @@ static void StepsRefused(Script& script) {
     script.After(500, "a data number", [] {
         Check(ToldOnce({ &s_one, 1 }), "the damaged file is a sound that ended");
         ext_sound what = { sizeof(ext_sound), 0, nullptr, 0, 0, 1.0f, 0.0f };
-        char name[SFile::NAME_RESOLVER_SIZE];
+        const char* name = nullptr;
 
         for (uint32_t id = 530000; id < 7000000 && !what.file_id; id++) {
-            const bool isSound = WorldFileNames::Find(id, "", name, sizeof(name)) && !_strnicmp(name, "sound", 5);
-            what.file_id = isSound && SFile::FileExists(name) ? id : 0;
+            name = ArchiveNames::Find(id);
+            const bool isSound = name && !_strnicmp(name, "sound", 5);
+            what.file_id = isSound && SFile::FileExists(FileKey(id)) ? id : 0;
         }
 
         s_one = 0;

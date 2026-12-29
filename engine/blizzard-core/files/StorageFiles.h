@@ -5,6 +5,7 @@
 #include <string>
 #include <string_view>
 #include <vector>
+#include "engine/blizzard-core/files/FileKey.h"
 #include "engine/casc/Catalogue.h"
 #include "engine/casc/PackedFile.h"
 
@@ -21,6 +22,9 @@ namespace StorageFiles {
 struct Place {
     /// The path of the loose file; empty for one of the storage.
     std::string loosePath;
+    /// Its number; 0 for a loose file whose name the storage does not know.
+    uint32_t number = 0;
+    /// For one of the storage.
     Casc::CatalogueEntry entry;
 };
 
@@ -49,14 +53,17 @@ std::string Describe();
 void Mount(uint32_t language, const std::vector<std::string>& looseFolders);
 
 /**
- * The file of a name. "fdid\<number>.<extension>" is the file of that number, whatever the extension, when no loose folder has
- * one of that very name.
+ * Finds a file by its name or by its number. The name of a file of the storage and its number are one file in the loose folders too: one
+ * that lies there under that name, or as "fdid\<number>.<extension>" with any extension, is found both ways.
  */
-bool Find(const char* name, Place& place);
+bool Find(FileKey file, Place& place);
 /// The same in the storage only.
-bool FindStored(const char* name, Casc::CatalogueEntry& entry);
+bool FindStored(FileKey file, Casc::CatalogueEntry& entry);
 /// Never null; its Check says whether it can be read.
 std::unique_ptr<Casc::PackedFile> OpenFile(const Casc::CatalogueEntry& entry);
+
+/// The name the list of the storage gives to a number, empty for none. The first call reads the whole list, each one a part of it.
+std::string NameOf(uint32_t number);
 
 /// Whole paths, with their last separator, in the order they are asked in.
 const std::vector<std::string>& GetLooseFolders();

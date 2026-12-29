@@ -28,7 +28,6 @@
 #include "game/world/buildings/MapObjGroup.h"
 #include "game/world/buildings/StockBuildingLight.h"
 #include "game/world/queries/AaBsp.h"
-#include "engine/services/WorldFileNames.h"
 #include "tools/render-bench/Startup.h"
 
 // See Buildings.h.
@@ -1061,15 +1060,13 @@ struct NamedFiles {
     std::map<uint32_t, bool> present;
     uint32_t named = 0;
 
-    void Add(uint32_t id, const char* extension) {
+    void Add(uint32_t id) {
         if (!id || this->present.count(id)) {
             return;
         }
 
-        char name[260];
-        const bool named = WorldFileNames::Find(id, extension, name, sizeof(name));
-        this->named += named;
-        this->present[id] = SFile::FileExists(name) != 0;
+        this->named += SFile::Identify(FileKey(id)).name != nullptr;
+        this->present[id] = SFile::FileExists(FileKey(id)) != 0;
     }
 
     void Print(const char* what) const {
@@ -1423,14 +1420,14 @@ bool BuildingsCheck(uint32_t damagedSeconds) {
 
         for (const BuildingMaterial& material : root->materials) {
             for (uint32_t i = 0; i < material.textureCount; i++) {
-                textures.Add(material.textureFiles[i].id, "blp");
+                textures.Add(material.textureFiles[i].id);
             }
         }
 
         uint32_t scaledHere = 0;
 
         for (const BuildingDoodad& doodad : root->doodads) {
-            models.Add(doodad.model.id, "m2");
+            models.Add(doodad.model.id);
             doodadCount++;
             scaledHere += doodad.colorScale != 1.0f;
             leastScale = std::min(leastScale, doodad.colorScale);
@@ -1468,7 +1465,8 @@ bool BuildingsCheck(uint32_t damagedSeconds) {
                 const uint32_t id = root->GroupFile(index, level).id;
                 char groupName[260];
                 File groupFile;
-                bool byTable = id && WorldFileNames::Find(id, "wmo", groupName, sizeof(groupName)) && ReadFile(groupName, groupFile);
+                const char* const known = id ? SFile::Identify(FileKey(id)).name : nullptr;
+                const bool byTable = known && ReadFile(known, groupFile);
 
                 if (!byTable) {
                     if (level && !id) {
@@ -1482,6 +1480,8 @@ bool BuildingsCheck(uint32_t damagedSeconds) {
                         printf("missing: group %u level %u of %s (file %u)\n", index, level, name.c_str(), id);
                         continue;
                     }
+                } else {
+                    SStrCopy(groupName, known, sizeof(groupName));
                 }
 
                 (byTable ? groupsNamedByTable : groupsNamedByRoot)++;

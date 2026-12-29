@@ -40,6 +40,8 @@ void CM2Cache::ClearSharedHash() {
 
         this->m_shared[i] = nullptr;
     }
+
+    this->m_sharedOfFiles.clear();
 }
 
 void M2SetGlobalOptFlags(uint32_t flags) {
@@ -235,39 +237,45 @@ static const char* WithoutFolder(const char* path) {
     return folderEnd ? folderEnd + 1 : path;
 }
 
-CM2Shared* CM2Cache::CreateShared(const char* name, uint32_t flags) {
+CM2Shared* CM2Cache::CreateShared(FileKey asked, uint32_t flags) {
+    const FileIdentity identity = asked.IsNumber() ? SFile::Identify(asked) : FileIdentity{ asked.GetName() };
     char path[260];
-    SStrCopy(path, name, sizeof(path));
-    SStrLower(path);
-    std::replace(path, path + strlen(path), '/', '\\');
-
-    char* ext = strrchr(path, '.');
-
-    if (!(flags & M2_MODEL_CREATE_FLAG_ANY_EXTENSION)) {
-        if (!ext) {
-            DebugLog("Model2: Invalid file extension: %s\n", path);
-            return nullptr;
-        }
-
-        if (!strcmp(ext, ".mdl") || !strcmp(ext, ".mdx")) {
-            strcpy(ext, ".m2");
-        } else if (strcmp(ext, ".m2")) {
-            DebugLog("Model2: Invalid file extension: %s\n", path);
-            return nullptr;
-        }
-    }
-
-    if (ext) {
-        *ext = '\0';
-    }
-
     CAaBox boundingBox;
     boundingBox.b = C3Vector();
     boundingBox.t = C3Vector();
-    ModelBlobQuery(path, boundingBox.b, boundingBox.t);
 
-    if (ext) {
-        *ext = '.';
+    if (identity.name) {
+        SStrCopy(path, identity.name, sizeof(path));
+        SStrLower(path);
+        std::replace(path, path + strlen(path), '/', '\\');
+
+        char* ext = strrchr(path, '.');
+
+        if (!(flags & M2_MODEL_CREATE_FLAG_ANY_EXTENSION)) {
+            if (!ext) {
+                DebugLog("Model2: Invalid file extension: %s\n", path);
+                return nullptr;
+            }
+
+            if (!strcmp(ext, ".mdl") || !strcmp(ext, ".mdx")) {
+                strcpy(ext, ".m2");
+            } else if (strcmp(ext, ".m2")) {
+                DebugLog("Model2: Invalid file extension: %s\n", path);
+                return nullptr;
+            }
+        }
+
+        if (ext) {
+            *ext = '\0';
+        }
+
+        ModelBlobQuery(path, boundingBox.b, boundingBox.t);
+
+        if (ext) {
+            *ext = '.';
+        }
+    } else {
+        SStrCopy(path, FileText(asked).Get(), sizeof(path));
     }
 
     // By its whole path: files of several folders have the same name.
@@ -301,13 +309,19 @@ CM2Shared* CM2Cache::CreateShared(const char* name, uint32_t flags) {
 
     if (!SFile::OpenEx(nullptr, path, (flags & M2_MODEL_CREATE_FLAG_DIRECT_ACCESS) != 0, &file)) {
         // Some names of the game's files have a wrong folder. One that is there and cannot be read has the right one.
-        if (CM2Shared* const other = SFile::WasUnreadable() ? nullptr : this->FindByName(WithoutFolder(path))) {
+        if (CM2Shared* const other = SFile::WasUnreadable() || !identity.name ? nullptr : this->FindByName(WithoutFolder(path))) {
             other->AddRef();
             return other;
         }
 
         DebugLog("Model2: File not found: %s\n", path);
         return nullptr;
+    }
+
+    if (const auto known = this->m_sharedOfFiles.find(file->m_number); known != this->m_sharedOfFiles.end()) {
+        SFileCloseFile(file);
+        known->second->AddRef();
+        return known->second;
     }
 
     CM2Shared* shared = new (SMemAlloc(sizeof(CM2Shared), __FILE__, __LINE__, 0)) CM2Shared(this);
@@ -322,6 +336,7 @@ CM2Shared* CM2Cache::CreateShared(const char* name, uint32_t flags) {
     shared->m_pathHash = hash;
     shared->m_fileNameHash = HashName(shared->m_fileNameWithoutPath);
     shared->m_number = ++this->m_sharedCreated;
+    shared->m_fileNumber = file->m_number;
 
     // The load has its name from the file.
     if (!shared->Load(file, flags & M2_MODEL_CREATE_FLAG_DIRECT_ACCESS, &boundingBox)) {
@@ -339,6 +354,10 @@ CM2Shared* CM2Cache::CreateShared(const char* name, uint32_t flags) {
         }
 
         *link = shared;
+
+        if (shared->m_fileNumber) {
+            this->m_sharedOfFiles.emplace(shared->m_fileNumber, shared);
+        }
     }
 
     if (flags & M2_MODEL_CREATE_FLAG_TEXTURE_PRIORITY_AND_DEFERRED_CANCEL) {

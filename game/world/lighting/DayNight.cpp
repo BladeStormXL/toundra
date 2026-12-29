@@ -2628,9 +2628,7 @@ DayNight::DNOverrideSky::DNOverrideSky() : m_model(nullptr), m_animLengthMs(0), 
 
 /** The sky of a skybox row; none when the row names no model. */
 static DayNight::DNOverrideSky* SkyOfRow(const LightSkyboxRow& skybox) {
-    char path[MAX_PATH];
-    DayNight::SkyboxModel(skybox, path, sizeof(path));
-    return DayNight::GetOverrideSky(path, skybox.flags);
+    return DayNight::GetOverrideSky(DayNight::SkyboxModel(skybox), skybox.flags);
 }
 
 static C3Vector StateColor(CImVector color) {
@@ -2790,25 +2788,26 @@ const DayNight::LightState& DayNight::State() {
     return s_lightState;
 }
 
-DayNight::DNOverrideSky* DayNight::GetOverrideSky(const char* path, uint32_t flags) {
-    if (!path || !*path) {
+DayNight::DNOverrideSky* DayNight::GetOverrideSky(FileKey file, uint32_t flags) {
+    if (file.IsEmpty()) {
         return nullptr;
     }
 
-    DNOverrideSky* sky = DayNight::g_overrideSky.Ptr(path);
+    const FileText text(file);
+    DNOverrideSky* sky = DayNight::g_overrideSky.Ptr(text.Get());
 
     if (sky) {
         return sky;
     }
 
-    sky = DayNight::g_overrideSky.New(path, 0, 0);
+    sky = DayNight::g_overrideSky.New(text.Get(), 0, 0);
 
     if (!s_skyScene) {
         s_skyScene = M2CreateScene();
         s_skySceneTimeMs = OsGetAsyncTimeMs();
     }
 
-    sky->m_model = s_skyScene->CreateModel(path, 0);
+    sky->m_model = s_skyScene->CreateModel(file, 0);
     sky->m_flags = flags;
 
     return sky;

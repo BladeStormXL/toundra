@@ -34,7 +34,6 @@
 #include "engine/models/ModelMaterials.h"
 #include "engine/models/data/ModelTracks.h"
 #include "engine/services/AsyncFile.h"
-#include "engine/services/WorldFileNames.h"
 #include "engine/graphics/camera/Camera.h"
 #include "engine/graphics/particles/ParticleSystem2.h"
 #include "engine/graphics/particles/RibbonEmitter.h"
@@ -1650,15 +1649,12 @@ void CM2Model::SetExtraModels(std::span<const ExtraModel> models) {
             continue;
         }
 
-        char name[260];
-        WorldFileNames::Find(wanted.file, "m2", name, sizeof(name));
-
-        if (!SFile::FileExists(name)) {
-            CGxDevice::Log("Extra model refused: %s: the file is not there", name);
+        if (!SFile::FileExists(FileKey(wanted.file))) {
+            CGxDevice::Log("Extra model refused: %u: the file is not there", wanted.file);
             continue;
         }
 
-        model = this->m_scene->CreateModel(name, 0);
+        model = this->m_scene->CreateModel(FileKey(wanted.file), 0);
 
         if (!model) {
             continue;
@@ -1686,7 +1682,7 @@ void CM2Model::SetExtraModels(std::span<const ExtraModel> models) {
 
         for (const ExtraModelTexture& texture : wanted.textures) {
             CStatus status;
-            const HTEXTURE file = texture.file.empty() ? TextureCreateSolid(CImVector(texture.plain, texture.plain, texture.plain, texture.plain)) : TextureCreate(texture.file.c_str(), CGxTexFlags(GxTex_LinearMipLinear, 1, 1, 0, 0, 0, 1), &status, 0);
+            const HTEXTURE file = texture.file.IsEmpty() ? TextureCreateSolid(CImVector(texture.plain, texture.plain, texture.plain, texture.plain)) : TextureCreate(texture.file, CGxTexFlags(GxTex_LinearMipLinear, 1, 1, 0, 0, 0, 1), &status, 0);
             model->ReplaceTexture(texture.kind, file);
 
             if (file) {
@@ -4249,12 +4245,13 @@ int32_t CM2Model::InitializeLoaded() {
                 static_cast<CSplineParticleEmitter*>(emitter)->SetSpline(particleData.spline.data(), static_cast<uint32_t>(particleData.spline.size()));
             }
 
-            if (const char* name = model.Name(particleData.geometryModel); *name) {
-                emitter->SetModel(this->m_scene, name);
+            // A file by its number that is not there is none: one by its name is drawn as the model of errors.
+            if (const FileKey file = model.File(particleData.geometryModel); !file.IsNumber() || SFile::FileExists(file)) {
+                emitter->SetModel(this->m_scene, file);
             }
 
-            if (const char* name = model.Name(particleData.recursionModel); *name) {
-                emitter->CreateChildEmittersFromModel(this->m_scene, name);
+            if (const FileKey file = model.File(particleData.recursionModel); !file.IsEmpty() && (!file.IsNumber() || SFile::FileExists(file))) {
+                emitter->CreateChildEmittersFromModel(this->m_scene, file);
             }
 
             emitter->DetermineIfSimple();

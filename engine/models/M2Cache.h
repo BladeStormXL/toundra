@@ -2,7 +2,9 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <unordered_map>
 #include <windows.h>
+#include "engine/blizzard-core/files/FileKey.h"
 #include "engine/models/M2Shared.h"
 #include "engine/storm/stpl.h"
 
@@ -47,6 +49,8 @@ class CM2Cache {
     CM2Shared* m_freeList;
     CM2Shared** m_freeTail;
     CM2Shared* m_shared [1021];
+    /// Those of m_shared whose file has a number, by it.
+    std::unordered_map<uint32_t, CM2Shared*> m_sharedOfFiles;
     // 1004 to 101B: the thread that animated every other model in the original. Jobs takes its place.
     char unused_101C [64];
     char unused_105C [64];
@@ -58,7 +62,8 @@ class CM2Cache {
     CM2Cache();
     ~CM2Cache();
     void ClearSharedHash();
-    CM2Shared* CreateShared(const char* name, uint32_t flags);
+    /// One stands for a file, whether it is asked for by its name or by its number, as far as the storage knows both.
+    CM2Shared* CreateShared(FileKey file, uint32_t flags);
     void Destroy();
     /// The first file asked for, among those that are loaded, with a name without its folder. Null when there is none.
     CM2Shared* FindByName(const char* name) const;

@@ -711,7 +711,7 @@ void CM2Scene::MakeElements(uint32_t& additiveCount) {
         const ModelData& data = model->m_shared->Model();
 
         for (const ModelEmitter& emitter : model->m_shared->GetDraws().emitters) {
-            elements += *data.Name(emitter.recursionModel) ? 1 + CParticleEmitter2::MAX_CHILD_EMITTERS : 1;
+            elements += !data.File(emitter.recursionModel).IsEmpty() ? 1 + CParticleEmitter2::MAX_CHILD_EMITTERS : 1;
         }
     }
 

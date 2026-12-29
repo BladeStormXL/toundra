@@ -5,6 +5,7 @@
 #include <memory>
 #include <vector>
 #include <windows.h>
+#include "engine/blizzard-core/files/FileKey.h"
 #include "engine/graphics/images/Types.h"
 #include "engine/storm/stpl.h"
 #include "game/entities/appearance/Types.h"
@@ -14,7 +15,7 @@ using HTEXTURECACHE = CACHEENTRY*;
 
 void TextureCacheComputeLoadProgress(HTEXTURECACHE handle, int64_t& local, int64_t& total);
 HTEXTURECACHE TextureCacheCopyTexture(HTEXTURECACHE handle);
-HTEXTURECACHE TextureCacheCreateTexture(const char* fileName);
+HTEXTURECACHE TextureCacheCreateTexture(FileKey file);
 void TextureCacheDestroy();
 void TextureCacheDestroyTexture(HTEXTURECACHE handle);
 /**
@@ -32,7 +33,8 @@ int32_t TextureCacheGetInfo(HTEXTURECACHE handle, TCTEXTUREINFO& info, BOOL wait
  * while it is read and when it cannot be.
  */
 std::shared_ptr<void> TextureCacheShareFile(HTEXTURECACHE handle, uint32_t& size);
-const char* TextureCacheGetFileName(HTEXTURECACHE handle);
+/** What it was asked for by. Goes with the handle. */
+FileKey TextureCacheGetFile(HTEXTURECACHE handle);
 void* TextureCacheGetMip(HTEXTURECACHE handle, uint32_t mipLevel);
 BlpPalPixel* TextureCacheGetPal(HTEXTURECACHE handle);
 int32_t TextureCacheHasMips(HTEXTURECACHE handle);

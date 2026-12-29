@@ -304,8 +304,7 @@ inline void CDetailDoodadData::CheckGeometry() {
         return;
     }
 
-    char buffer[260];
-    this->texture = CMap::LoadTexture(CM2Shared::TextureName(data, 0, buffer));
+    this->texture = CMap::LoadTexture(data.File(data.textures[0].file));
     STORM_ASSERT(texture);
 }
 

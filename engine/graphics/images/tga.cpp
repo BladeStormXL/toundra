@@ -447,17 +447,32 @@ void CTgaFile::Close() {
     this->m_colorMap = nullptr;
 }
 
-int32_t CTgaFile::Open(const char* fileName, int32_t flags) {
-    if (!fileName || !*fileName) {
+int32_t CTgaFile::Open(FileKey fileKey, int32_t flags) {
+    if (fileKey.IsEmpty()) {
         SErrSetLastError(STORM_ERROR_INVALID_PARAMETER);
         return 0;
     }
 
-    this->Close();
+    SFileImpl* file;
 
-    if (!SFile::OpenEx(nullptr, fileName, flags != 0, &this->m_file)) {
+    if (!SFile::OpenEx(nullptr, fileKey, flags != 0, &file)) {
+        this->Close();
         return 0;
     }
+
+    return this->Open(file);
+}
+
+bool CTgaFile::IsPicture() const {
+    const bool isPalette = this->m_header.bImageType == TGA_COLOR_MAPPED || this->m_header.bImageType == TGA_RLE_COLOR_MAPPED;
+    const bool isColor = this->m_header.bImageType == TGA_TRUE_COLOR || this->m_header.bImageType == TGA_RLE_TRUE_COLOR;
+    constexpr uint32_t MAX_SIDE = 8192;
+    return this->Width() && this->Height() && this->Width() <= MAX_SIDE && this->Height() <= MAX_SIDE && ((isPalette && this->m_header.bColorMapType == 1) || (isColor && (this->m_header.bPixelDepth == 24 || this->m_header.bPixelDepth == 32)));
+}
+
+int32_t CTgaFile::Open(SFileImpl* file) {
+    this->Close();
+    this->m_file = file;
 
     if (!SFileReadFile(this->m_file, &this->m_header, sizeof(this->m_header), nullptr, nullptr, 0)) {
         return 0;

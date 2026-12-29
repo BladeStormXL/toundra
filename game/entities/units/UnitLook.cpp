@@ -199,10 +199,7 @@ void UnitBase::UpdateDisplayInfo(CGObject_C& object, BOOL force) {
     unit.State().m_animation.m_animFlags &= ~UNIT_ANIM_FLAGS::UNIT_ANIM_FLAG_TORSO_BONES;
     unit.State().m_animation.m_splitBone = -1;
 
-    const char* fileName;
-    unit->GetModelFileName(&fileName);
-
-    CM2Model* model = World::s_m2Scene->CreateModel(fileName, 0);
+    CM2Model* model = World::s_m2Scene->CreateModel(unit->GetModelFile(), 0);
     STORM_ASSERT(model);
 
     if (!model) {
@@ -561,18 +558,9 @@ float Units::GetStandHeight(Unit unit) {
     return unit->GetTrueScale() * height;
 }
 
-int32_t UnitBase::GetModelFileName(const CGObject_C& object, const char** name) {
-    Unit unit = Unit::Of(object);
-
-    const CreatureModelRow* modelData = Units::GetModelData(unit);
-
-    if (modelData) {
-        *name = modelData->modelName;
-        return *name != nullptr;
-    }
-
-    *name = "Spells\\ErrorCube.mdx";
-    return 1;
+FileKey UnitBase::GetModelFile(const CGObject_C& object) {
+    const CreatureModelRow* modelData = Units::GetModelData(Unit::Of(object));
+    return modelData ? modelData->File() : FileKey("Spells\\ErrorCube.mdx");
 }
 
 CAaBox Units::GetStandBox(Unit unit) {

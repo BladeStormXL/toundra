@@ -9,8 +9,8 @@
 #include <string>
 #include <typeinfo>
 #include <vector>
+#include "engine/blizzard-core/files/SFile2-Core.h"
 #include "engine/models/M2Model.h"
-#include "engine/services/WorldFileNames.h"
 #include "engine/ui/widgets/CSimpleModel.h"
 #include "game/entities/appearance/CharacterOutfit.h"
 #include "game/entities/appearance/Types.h"
@@ -135,15 +135,14 @@ namespace ExtensionTables {
         return keyBone == -1 ? M2_KEY_BONE_NONE : static_cast<uint32_t>(keyBone);
     }
 
-    // The name of its file, empty when it has none the client can open.
-    static std::string FileOf(const ext_stage_model& what) {
+    // Its file, empty when it names none, or by a number no file has.
+    static FileKey FileOf(const ext_stage_model& what) {
         if (what.file) {
-            const std::string name = what.file;
-            return name.size() < FILE_NAME_SIZE ? name : std::string();
+            return strlen(what.file) < FILE_NAME_SIZE ? FileKey(what.file) : FileKey();
         }
 
-        char name[FILE_NAME_SIZE];
-        return what.file_id && WorldFileNames::Find(what.file_id, "m2", name, sizeof(name)) ? name : std::string();
+        const FileKey file(what.file_id);
+        return SFile::FileExists(file) ? file : FileKey();
     }
 
     static C44Matrix MatrixOf(const ext_stage_place& place) {
@@ -246,13 +245,13 @@ namespace ExtensionTables {
             return (!what.outfit || outfit) && stage.AddDisplay(number, what.display, outfit ? &outfit->outfit : nullptr);
         }
 
-        const std::string file = what.outfit ? std::string() : FileOf(what);
+        const FileKey file = what.outfit ? FileKey() : FileOf(what);
 
-        if (file.empty()) {
+        if (file.IsEmpty()) {
             return false;
         }
 
-        stage.AddFile(number, file.c_str());
+        stage.AddFile(number, file);
         return true;
     }
 

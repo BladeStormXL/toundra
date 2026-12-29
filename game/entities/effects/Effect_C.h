@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <optional>
 #include <windows.h>
+#include "engine/blizzard-core/files/FileKey.h"
 #include "game/entities/effects/NewerAnimation.h"
 #include "game/entities/objects/WGUID.h"
 #include "engine/math/C3Vector.h"
@@ -37,7 +38,7 @@ struct NewerModel {
     const SpellVisualEventRow* event = nullptr;         ///< null for the model of a missile
     const SpellVisualKitModelAttachRow* attach = nullptr; ///< null for the model of a missile
     const SpellVisualEffectNameRow* name = nullptr;
-    const char* file = "";
+    FileKey file;
     CM2Model* model = nullptr; ///< a model made already, in place of `file`: the effect takes it over
     float size = 1.0f;         ///< the size of `model`, before that of the row
     KitVariation::Placement drawn; ///< the offset, the turn and the size of `attach`, drawn for this one model

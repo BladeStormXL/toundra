@@ -323,7 +323,7 @@ static CM2Model* HungOn(uint32_t point) {
 
 static bool Holds(uint32_t point, uint32_t display) {
     const CM2Model* const held = HungOn(point);
-    return held && PlainPath(held->m_shared->m_fileName) == PlainPath(NewerHeldFile(display));
+    return held && PlainPath(NameOf(held->m_shared->m_fileName)) == PlainPath(NewerHeldFile(display));
 }
 
 static bool Hold(uint32_t right, uint32_t left, uint32_t bow) {

@@ -200,8 +200,8 @@ struct Counts {
             U(modelHeld), U(skinBytes), U(skinHeld), U(geometryBytes), U(keysBytes), U(keysHeld));
         printf("%s time: models %.2f s, skins %.2f s, keys %.2f s; longest model %.2f ms (%s); largest held %llu bytes (%s)\n", kind, modelSeconds,
             skinSeconds, keysSeconds, longest * 1000.0, longestName.c_str(), U(largestHeld), largestName.c_str());
-        printf("%s notes: %u files named by a number without a name; %u lists of keys past the sequences; %u lists whose counts of times and values differ; %u lists whose times do not go up; "
-               "%u tracks that follow a loop with several lists\n", kind, notes.filesWithoutName, notes.tracksPastSequences, notes.keyCountsOff, notes.timesOutOfOrder, notes.loopTracksSeveralLists);
+        printf("%s notes: %u lists of keys past the sequences; %u lists whose counts of times and values differ; %u lists whose times do not go up; "
+               "%u tracks that follow a loop with several lists\n", kind, notes.tracksPastSequences, notes.keyCountsOff, notes.timesOutOfOrder, notes.loopTracksSeveralLists);
         printf("%s memory: the most a model holds for a byte of its file: %.2f (%s); the most it holds past the size of its file: %llu bytes (%s); the most bytes of keys for a byte of their file: %.2f\n",
             kind, mostHeldPerByte, mostHeldPerByteName.c_str(), U(mostHeldPastFile), mostHeldPastFileName.c_str(), notes.mostKeyBytesPerFileByte);
         printf("%s sections: the bone of %llu sections looked up again in the bytes of the files, %llu not the one of the skin%s%s\n", kind, U(sectionBonesChecked), U(sectionBonesWrong),
@@ -1004,7 +1004,6 @@ void Check::Newer(const std::string& name, File& file, const ModelFileFacts& fac
     }
 
     ModelReadContext readContext;
-    readContext.names = &m_names;
     readContext.skeleton = context->skeleton.get();
     readContext.notes = &m_newer.notes;
     const double start = Seconds();
@@ -1269,7 +1268,6 @@ void Check::Damaged() {
                 sample.modelFile = context->modelFile.All();
                 sample.model = context->model.get();
                 sample.skeleton = context->skeleton.get();
-                sample.names = sample.model && sample.model->filesByNumber ? &m_names : nullptr;
             }
 
             bool read = false;
@@ -1463,7 +1461,6 @@ void Check::Threads() {
         ReadResult result;
         ModelReadNotes notes;
         ModelReadContext context;
-        context.names = &m_names;
         context.skeleton = item.skeleton.get();
         context.notes = &notes;
         ReadReport report;
