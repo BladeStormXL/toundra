@@ -123,6 +123,9 @@ static ArgumentEntry s_near("near");
 static ArgumentEntry s_across("across");
 static ArgumentEntry s_again("again");
 static ArgumentEntry s_spot("spot");
+static ArgumentEntry s_alpha("alpha");
+static ArgumentEntry s_lift("lift");
+static ArgumentEntry s_still("still");
 using Event = SpellVisualEventRow::Event;
 
 static const uint8_t BUFF = AURA_FLAG_EFFECT_0 | AURA_FLAG_CANCELABLE | AURA_FLAG_HAS_DURATION;
@@ -506,7 +509,7 @@ void MakeLanes(const std::vector<int32_t>& spells, float width) {
         const float to[2] = { PLACE[0] + ahead[0] * further - ahead[1] * left, PLACE[1] + ahead[1] * further + ahead[0] * left };
         char name[32];
         snprintf(name, sizeof(name), index < 26 ? "Caster%c" : "Caster%cx", static_cast<char>('a' + index % 26));
-        lane.caster = MakePlayer(6302 + static_cast<uint32_t>(index) * 2, name, from[0], from[1], PLACE[2], PLACE[3] + static_cast<float>(atof(Option("turned", "0"))));
+        lane.caster = MakePlayer(6302 + static_cast<uint32_t>(index) * 2, name, from[0], from[1], PLACE[2] + static_cast<float>(atof(Option("lift", "0"))), PLACE[3] + static_cast<float>(atof(Option("turned", "0"))));
         snprintf(name, sizeof(name), index < 26 ? "Target%c" : "Target%cx", static_cast<char>('a' + index % 26));
         lane.target = MakePlayer(6303 + static_cast<uint32_t>(index) * 2, name, to[0], to[1], PLACE[2], PLACE[3] + 3.14159f);
 
@@ -779,6 +782,16 @@ std::string SurfaceDraws() {
     return text;
 }
 
+/// How strong what a spell put on a caster is in this frame.
+std::string SurfaceValues() {
+    const CGObject_C* caster = s_lanes.empty() ? nullptr : Object(s_lanes.front().caster.guid);
+    const SurfaceEffects* shown = caster ? MaterialEffects::On(caster) : nullptr;
+    char text[160];
+    snprintf(text, sizeof(text), "glow %.3f, look %.3f and %.3f, cover %.3f with an edge of %.3f", shown && shown->values.glow ? shown->values.glow->strength : 0.0f, shown && shown->values.look ? shown->values.look->middleStrength : 0.0f,
+        shown && shown->values.look ? shown->values.look->edgeStrength : 0.0f, shown && shown->values.cover ? shown->values.cover->share : 0.0f, shown && shown->values.cover ? shown->values.cover->edgeStrength : 0.0f);
+    return text;
+}
+
 /// The casters of all lanes in eight columns ahead of the character.
 void PutInRows() {
     const float ahead[2] = { std::cos(PLACE[3]), std::sin(PLACE[3]) };
@@ -902,7 +915,24 @@ static void SceneSpellVisualShow(Script& script) {
 
         SendLanes();
     });
-    script.When("they are there", LanesThere, 20000, DescribeLanes);
+    script.When("they are there", LanesThere, 20000, [] {
+        DescribeLanes();
+
+        // -alpha <0 to 1>: how much of the casters is seen. -lift <yards>: they stand this much above the place, as over water.
+        if (const float alpha = static_cast<float>(atof(Option("alpha", "1"))); alpha < 1.0f) {
+            for (const Lane& lane : s_lanes) {
+                Object(lane.caster.guid)->DoFade(alpha, 0);
+            }
+        }
+
+        // Who does not fly comes down again.
+        if (atof(Option("lift", "0")) > 0.0) {
+            for (const Lane& lane : s_lanes) {
+                const Place& place = lane.caster.place;
+                SendPlayerMove(MSG_MOVE_HEARTBEAT, lane.caster, MOVEMENTFLAG_CAN_FLY | MOVEMENTFLAG_FLYING, place.x, place.y, place.z, place.facing);
+            }
+        }
+    });
 
     // -moment: what is held for the picture. "cast": a cast of a minute. "missile" and "impact": the spell goes every
     // 1.2 s, by a caster turned by -turned radians, -near yards ahead. "state": the aura of the spell on the target. "self": the same on the caster, who stands nearer. "run": the
@@ -910,7 +940,7 @@ static void SceneSpellVisualShow(Script& script) {
     // (500) before the time of -at if there is one. "channel": a channel of a minute, begun as long
     // before that time. Each for -hold ms.
     // "surface": what the spell does to the surface of a unit, on the caster, begun -lead ms before the time of -at and
-    // then again every -again ms (0: never). "plain": the same picture without it. "crowd": the same on 40 casters, close together, on and off in turn, with the time of a frame of each: with -pace 0.
+    // then again every -again ms (0: never); with -still the clock stands from that many ms after the start until the picture was taken. "plain": the same picture without it. "crowd": the same on 40 casters, close together, on and off in turn, with the time of a frame of each: with -pace 0.
     // -across 1: the two stand across the view and near, for what goes from one to the other.
     const std::string moment = Option("moment", "cast");
     const uint32_t hold = static_cast<uint32_t>(atoi(Option("hold", "30000")));
@@ -996,7 +1026,13 @@ static void SceneSpellVisualShow(Script& script) {
         const uint32_t start = static_cast<uint32_t>(atoi(Option("at", "0"))) * 1000 - static_cast<uint32_t>(atoi(Option("lead", "500")));
         script.When("it is time for the picture", [start] { return ClockSinceStartMs() >= start; }, 120000, [] { Check(StartSurfaces() > 0, "it starts on the casters"); });
 
-        if (const uint32_t again = static_cast<uint32_t>(atoi(Option("again", "0")))) {
+        if (const uint32_t still = static_cast<uint32_t>(atoi(Option("still", "0")))) {
+            script.After(still, "the clock stands", [] { ClockHold(true); });
+            script.When("the picture is taken", [] { return ClockSinceStartMs() >= static_cast<uint32_t>(atoi(Option("at", "0"))) * 1000 + 1500; }, 1000, [] {
+                Trace("shown: %s; draws: %s", SurfaceValues().c_str(), SurfaceDraws().c_str());
+                ClockHold(false);
+            });
+        } else if (const uint32_t again = static_cast<uint32_t>(atoi(Option("again", "0")))) {
             for (uint32_t time = 0; time < hold / again; time++) {
                 script.After(again, "again", [] { StartSurfaces(); });
             }
@@ -3237,6 +3273,10 @@ struct AskedSurface {
     bool cut = false;
     bool look = false;
     const SurfaceEffects* record = nullptr;
+    const ShadowyEffectRow* brief = nullptr; // with a fade out longer than its duration
+    uint32_t startedMs = 0;
+    uint32_t lastSeenMs = 0;
+    float most = 0.0f; // the greatest strength of it that was seen
 };
 
 AskedSurface s_surface;
@@ -3291,6 +3331,18 @@ MaterialEffects::Origin SurfaceOrigin(bool isEnded) {
     origin.caster = WOWGUID{ s_cases.a.guid };
     origin.isEnded = isEnded;
     return origin;
+}
+
+/// Notes how strong the look of a unit is now. @return whether it is over
+bool WatchBrief(uint64_t guid) {
+    const SurfaceEffects* shown = SurfaceOf(guid);
+
+    if (shown && shown->values.look) {
+        s_surface.most = std::max(s_surface.most, shown->values.look->edgeStrength);
+        s_surface.lastSeenMs = OsGetAsyncTimeMs();
+    }
+
+    return !shown && OsGetAsyncTimeMs() != s_surface.startedMs;
 }
 
 uint32_t EndSurface(uint64_t guid) {
@@ -3812,7 +3864,28 @@ static void StepsSurface(Script& script) {
         Check(!draws[static_cast<size_t>(Glow)] && !draws[static_cast<size_t>(Layer)], "nothing else is");
         EndSurface(s_cases.b.guid);
     });
-    script.After(1500, "nothing is left of it", [] { Check(DrewOnly({}), "nothing is drawn: %s", SurfaceDraws().c_str()); });
+    script.After(1500, "nothing is left of it; B has a look that fades out for longer than it lasts", [] {
+        Check(DrewOnly({}), "nothing is drawn: %s", SurfaceDraws().c_str());
+        const auto isPlain = [](uint32_t curve) { return !curve || (Curves::IsPlayable(curve) && Curves::At(curve, 0.5f) == 0.5f && Curves::At(curve, 1.0f) == 1.0f); };
+
+        for (const ShadowyEffectRow& row : g_table<ShadowyEffectRow>.Rows()) {
+            if (!s_surface.brief && row.duration > 0.0f && row.fadeOutTime > row.duration && row.fadeInTime <= row.duration && row.initialDelay == 0.0f && isPlain(row.curveId) && row.outerStrength * row.value > 0.0f) {
+                s_surface.brief = &row;
+            }
+        }
+
+        Check(s_surface.brief && MaterialEffects::Start(Object(s_cases.b.guid), SpellVisualKitEffectRow::TYPE_SHADOWY, s_surface.brief->id, SurfaceOrigin(false)) == MaterialEffects::Answer::Started, "it starts");
+        s_surface.startedMs = OsGetAsyncTimeMs();
+    });
+    script.When("it is over", [] { return s_surface.brief && WatchBrief(s_cases.b.guid); }, 10000, [] {
+        const float whole = s_surface.brief->outerStrength * s_surface.brief->value;
+        const float seconds = static_cast<float>(s_surface.lastSeenMs - s_surface.startedMs) * 0.001f;
+        Check(s_surface.most > 0.8f * whole && s_surface.most <= whole, "it was as strong as its row says: %.2f of %.2f", s_surface.most, whole);
+        // It is looked at a frame after its values were made.
+        const float all = s_surface.brief->duration + s_surface.brief->fadeOutTime + 0.05f;
+        Check(seconds > s_surface.brief->duration + 0.5f * s_surface.brief->fadeOutTime && seconds < all, "and faded after its %.2f seconds, for %.2f: it was seen for %.2f",
+            s_surface.brief->duration, s_surface.brief->fadeOutTime, seconds);
+    });
     script.After(500, "C comes back", [] { Update().Create(s_cases.c).Send(); });
     script.When("C is there", [] { return HasObject(s_cases.c.guid); }, 20000, [] { Check(!SurfaceOf(s_cases.c.guid), "nothing of it came back"); });
 }
