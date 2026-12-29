@@ -427,7 +427,7 @@ void SI2::NewerSoundKitCounts(uint32_t* kits, uint32_t* replaced, uint32_t* with
  * whose id the newer table has is the newer one, whole; the others stay those of the 3.3.5 file. A newer sound without
  * any file is no sound: it replaces nothing and is not there. A newer sound keeps its first ten files, the number a
  * sound of this client holds. Of its flags the three both files say the same way are kept: looping, varied pitch,
- * varied volume. Its SoundKitAdvanced row is not read.
+ * varied volume. The delay of its SoundKitAdvanced row is for those who ask for the sound: KitSounds::DrawDelay.
  */
 static void AddNewerSoundKits() {
     constexpr uint32_t KEPT_FLAGS = SoundKitRow::FLAG_LOOPING | SoundKitRow::FLAG_VARY_PITCH | SoundKitRow::FLAG_VARY_VOLUME;

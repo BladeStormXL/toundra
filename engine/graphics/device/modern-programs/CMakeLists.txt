@@ -28,6 +28,9 @@ add_library(ModernPrograms STATIC
     Layout.h
     Model.cpp
     Model.h
+    ModelEffect.cpp
+    ModelEffect.h
+    ModelParts.h
     Passes.cpp
     Passes.h
     Program.cpp

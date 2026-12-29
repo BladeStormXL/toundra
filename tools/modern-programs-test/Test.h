@@ -152,6 +152,21 @@ uint32_t RunModelChecks();
 uint32_t RunModelFolderChecks(const std::filesystem::path& folder, const Validator& validator);
 
 /**
+ * The checks of what a spell puts on models: the draws of a batch, their programs, the places of what the blocks hold, and the records.
+ *
+ * @return the number of failed checks, each printed
+ */
+uint32_t RunModelEffectChecks();
+
+/**
+ * With a player's files: every program of these effects is in the folder, translates for its stage, is valid, and reads its blocks, its
+ * pictures and its vertices, with the bones apart.
+ *
+ * @return the number of failed checks, each printed
+ */
+uint32_t RunModelEffectFolderChecks(const std::filesystem::path& folder, const Validator& validator);
+
+/**
  * The checks of the bones read apart, on vertex programs made here: the rows of the bones are read from the bones of the frame
  * and nothing else changes, programs that do something else with their bones are refused, damaged ones change nothing
  * silently; and the fills that go with it.

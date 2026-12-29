@@ -9,6 +9,7 @@
 #include <limits>
 #include <map>
 #include "engine/console/ConsoleVar.h"
+#include "engine/graphics/SurfaceEffects.h"
 #include "engine/graphics/particles/ParticleSystem2.h"
 #include "engine/graphics/particles/RibbonEmitter.h"
 #include "engine/math/C44Matrix.h"
@@ -26,14 +27,18 @@
 #include "game/data/db2/CreatureLooks.h"
 #include "game/data/db2/CreatureRows.h"
 #include "game/data/db2/ItemLooks.h"
+#include "game/data/db2/MaterialEffectRows.h"
 #include "game/data/db2/MissileRows.h"
+#include "game/data/db2/SoundDelayRows.h"
 #include "game/data/db2/SpellVisualRows.h"
+#include "game/data/db2/WeaponTrailRows.h"
 #include "game/data/records/SpellMissileMotionRec.h"
 #include "game/data/records/SpellRec.h"
 #include "game/ecs/Ecs.h"
 #include "game/entities/effects/Effect_C.h"
 #include "game/entities/effects/Missile_C.h"
 #include "game/entities/effects/MissileMotions.h"
+#include "game/entities/effects/NewerTrails.h"
 #include "game/entities/effects/NewerVisualsBox.h"
 #include "game/entities/effects/WTOBJECT.h"
 #include "game/entities/manager/ObjectMgrClient.h"
@@ -64,7 +69,11 @@
 #include "game/ui/input/InputControl.h"
 #include "game/ui/input/Types.h"
 #include "game/spells/AnimKits.h"
+#include "game/spells/KitSounds.h"
 #include "game/spells/KitVariation.h"
+#include "game/spells/Lightning.h"
+#include "game/spells/NewerChains.h"
+#include "game/spells/MaterialEffects.h"
 #include "game/spells/NewerProcedures.h"
 #include "game/spells/NewerVisuals.h"
 #include "game/spells/PendingSpellCastData.h"
@@ -72,6 +81,7 @@
 #include "game/spells/SpellEnums.h"
 #include "game/spells/Spell_C.h"
 #include "game/world/World.h"
+#include "game/world/time/FrameTime.h"
 #include "tools/scripted-world/Fields.h"
 
 /**
@@ -105,6 +115,9 @@ static ArgumentEntry s_ownPart("part");
 static ArgumentEntry s_ownHold("hold");
 static ArgumentEntry s_at("at");
 static ArgumentEntry s_lead("lead");
+static ArgumentEntry s_turned("turned");
+static ArgumentEntry s_near("near");
+static ArgumentEntry s_across("across");
 using Event = SpellVisualEventRow::Event;
 
 static const uint8_t BUFF = AURA_FLAG_EFFECT_0 | AURA_FLAG_CANCELABLE | AURA_FLAG_HAS_DURATION;
@@ -213,8 +226,29 @@ static bool ThrowsWeapon(const SpellVisualRow& visual, const SpellVisualMissileR
     return false;
 }
 
+/// Whether a kit of the visual draws the trail of a weapon.
+static bool HasTrail(const SpellVisualRow& visual) {
+    for (const SpellVisualEventRow& row : g_table<SpellVisualEventRow>.Rows()) {
+        if (row.visualId != visual.id) {
+            continue;
+        }
+
+        for (const SpellVisualKitEffectRow& effect : g_table<SpellVisualKitEffectRow>.Rows()) {
+            const bool ofVisual = effect.kitId == static_cast<uint32_t>(row.kitId) && effect.effectType == SpellVisualKitEffectRow::TYPE_PROCEDURE;
+            const SpellProceduralEffectRow* procedure = ofVisual ? g_table<SpellProceduralEffectRow>.Find(effect.effect) : nullptr;
+
+            if (procedure && (procedure->type == 8 || procedure->type == 27)) {
+                return true;
+            }
+        }
+    }
+
+    return false;
+}
+
 /// The field of what a player holds in its main hand, the same as the character of the player when it `holds` something.
 static const uint16_t MAIN_HAND = static_cast<uint16_t>(F_PLAYER_VISIBLE_ITEM_1 + 2 * 15);
+static const uint16_t OFF_HAND = static_cast<uint16_t>(MAIN_HAND + 2);
 
 static void SetMainHand(Thing& unit, bool holds) {
     unit.Set(MAIN_HAND, holds ? g_server.player.Get(MAIN_HAND) : 0);
@@ -461,13 +495,13 @@ void MakeLanes(const std::vector<int32_t>& spells, float width) {
         // The ground is open ahead and to the left of the character: each lane goes away from it, the caster near
         // and its target behind, the lanes side by side to the left.
         const float left = 1.5f + 2.6f * static_cast<float>(index);
-        const float close = 10.0f;
+        const float close = static_cast<float>(atof(Option("near", "10")));
         const float further = close + width;
         const float from[2] = { PLACE[0] + ahead[0] * close - ahead[1] * left, PLACE[1] + ahead[1] * close + ahead[0] * left };
         const float to[2] = { PLACE[0] + ahead[0] * further - ahead[1] * left, PLACE[1] + ahead[1] * further + ahead[0] * left };
         char name[32];
         snprintf(name, sizeof(name), "Caster%c", static_cast<char>('a' + index));
-        lane.caster = MakePlayer(6302 + static_cast<uint32_t>(index) * 2, name, from[0], from[1], PLACE[2], PLACE[3]);
+        lane.caster = MakePlayer(6302 + static_cast<uint32_t>(index) * 2, name, from[0], from[1], PLACE[2], PLACE[3] + static_cast<float>(atof(Option("turned", "0"))));
         snprintf(name, sizeof(name), "Target%c", static_cast<char>('a' + index));
         lane.target = MakePlayer(6303 + static_cast<uint32_t>(index) * 2, name, to[0], to[1], PLACE[2], PLACE[3] + 3.14159f);
 
@@ -476,6 +510,12 @@ void MakeLanes(const std::vector<int32_t>& spells, float width) {
 
         if (const SpellVisualRow* visual = spell ? NewerVisuals::Of(spell) : nullptr; visual && ThrowsWeapon(*visual)) {
             SetMainHand(lane.caster, true);
+        }
+
+        // Who strikes has a weapon drawn in each hand.
+        if (const SpellVisualRow* visual = spell ? NewerVisuals::Of(spell) : nullptr; visual && HasTrail(*visual)) {
+            SetMainHand(lane.caster, true);
+            lane.caster.Set(OFF_HAND, g_server.player.Get(MAIN_HAND)).Set(F_UNIT_BYTES_2, 1);
         }
 
         s_lanes.push_back(lane);
@@ -543,6 +583,22 @@ void PutAcross() {
         };
         put(s_lanes[index].caster.place, 24.0f, 3.0f * static_cast<float>(index));
         put(s_lanes[index].target.place, 6.0f + 3.5f * static_cast<float>(index), 0.5f);
+    }
+}
+
+/// Each caster to the left of the character and its target before it, near, so that what goes between them is seen from its side.
+void PutAside() {
+    const float ahead[2] = { std::cos(PLACE[3]), std::sin(PLACE[3]) };
+
+    for (size_t index = 0; index < s_lanes.size(); index++) {
+        const auto put = [&](Place& place, float left, float turn) {
+            const float distance = 5.0f + 3.0f * static_cast<float>(index);
+            place.x = PLACE[0] + ahead[0] * distance - ahead[1] * left;
+            place.y = PLACE[1] + ahead[1] * distance + ahead[0] * left;
+            place.facing = PLACE[3] + turn;
+        };
+        put(s_lanes[index].caster.place, 7.0f, -1.5708f);
+        put(s_lanes[index].target.place, 1.2f, 1.5708f);
     }
 }
 
@@ -656,7 +712,7 @@ void TraceLanes(const char* when) {
             Lasting(lane.target.guid));
 
         if (CGObject_C* caster = Object(lane.caster.guid); caster && caster->m_worldModel) {
-            Trace("%s: %s plays animation %u", when, lane.caster.name.c_str(), caster->m_worldModel->GetBoneSequenceAnimId(M2_KEY_BONE_NONE, nullptr));
+            Trace("%s: %s plays animation %u, its model is %s", when, lane.caster.name.c_str(), caster->m_worldModel->GetBoneSequenceAnimId(M2_KEY_BONE_NONE, nullptr), caster->m_worldModel->m_shared->m_fileName);
         }
     }
 
@@ -741,6 +797,8 @@ static void SceneSpellVisualShow(Script& script) {
 
         if (!strcmp(Option("moment", "cast"), "run") || !strcmp(Option("moment", "cast"), "walk")) {
             PutAcross();
+        } else if (atoi(Option("across", "0")) > 0) {
+            PutAside();
         }
 
         SendLanes();
@@ -748,9 +806,11 @@ static void SceneSpellVisualShow(Script& script) {
     script.When("they are there", LanesThere, 20000, DescribeLanes);
 
     // -moment: what is held for the picture. "cast": a cast of a minute. "missile" and "impact": the spell goes every
-    // 1.2 s. "state": the aura of the spell on the target. "self": the same on the caster, who stands nearer. "run": the
+    // 1.2 s, by a caster turned by -turned radians, -near yards ahead. "state": the aura of the spell on the target. "self": the same on the caster, who stands nearer. "run": the
     // aura on a target that runs from one side of the view to the other, "walk": that walks. "area": its area on the ground, opened -lead ms
-    // (500) before the time of -at if there is one. "channel": a channel of a minute. Each for -hold ms.
+    // (500) before the time of -at if there is one. "channel": a channel of a minute, begun as long
+    // before that time. Each for -hold ms.
+    // -across 1: the two stand across the view and near, for what goes from one to the other.
     const std::string moment = Option("moment", "cast");
     const uint32_t hold = static_cast<uint32_t>(atoi(Option("hold", "30000")));
 
@@ -856,7 +916,14 @@ static void SceneSpellVisualShow(Script& script) {
         script.After(100, "the areas end", [] { TraceAreas("in the end"); });
         script.When("nothing of them is left", [] { return OfAreas(false) == 0; }, 8000);
     } else {
-        script.After(1500, "each caster channels the spell for a minute", [] {
+        const uint32_t picture = static_cast<uint32_t>(atoi(Option("at", "0"))) * 1000;
+
+        if (picture) {
+            const uint32_t lead = static_cast<uint32_t>(atoi(Option("lead", "500")));
+            script.When("it is time for the picture", [picture, lead] { return ClockSinceStartMs() + lead >= picture; }, 120000);
+        }
+
+        script.After(picture ? 0 : 1500, "each caster channels the spell for a minute", [] {
             for (Lane& lane : s_lanes) {
                 SetChannelFields(lane.caster, lane.spell, lane.target.guid);
                 SendChannelStart(lane.caster.guid, lane.spell, 60000);
@@ -900,10 +967,17 @@ struct Cases {
     uint32_t channel = 0;       // a spell whose visual holds something in a channel
     Thing a, b, c, d;
     uint8_t casts = 0;
-    uint64_t memoryBefore = 0;
+    std::vector<uint64_t> held; // what the program holds of its heap, before the rounds and after each 50 of them
 };
 
 Cases s_cases;
+
+/// The bytes of the blocks in use in the heap of the process, 0 when it does not say.
+uint64_t HeldOfHeap() {
+    HEAP_SUMMARY summary = {};
+    summary.cb = sizeof(summary);
+    return HeapSummary(GetProcessHeap(), 0, &summary) ? summary.cbAllocated : 0;
+}
 
 bool Holds(const SpellVisualRow& visual, uint32_t start, uint32_t end, int32_t target) {
     for (const SpellVisualEventRow& row : g_table<SpellVisualEventRow>.Rows()) {
@@ -1143,22 +1217,22 @@ static void SceneSpellVisualCases(Script& script) {
     });
     script.When("A is there", [] { return HasObject(s_cases.a.guid); }, 20000);
 
-    // ---- The same things many times: the memory of the process does not grow with them. The first rounds are not counted: what
-    // the start left goes in them, by blocks of 16 MB. Nor is the first minute: at its end 40 MB are taken, once, whatever goes
-    // on in the scene, most likely by the graphics driver. This wait holds for the default clock of the scenes only.
+    // ---- The same things many times: what the program holds does not grow with them. It is counted in the blocks of its heap that are in
+    // use: the memory of the process grows by whole blocks of 16 MB, and by 40 MB at once when the graphics driver takes them, at a time
+    // of its own. What comes at once shows in one or two of the six parts of the rounds, what is left behind by each round in all of them:
+    // the middle part tells. The first rounds are not counted, what the start left goes in them.
     static constexpr uint32_t UNCOUNTED_ROUNDS = 100;
-    static constexpr uint32_t SETTLED_MS = 65000;
+    static constexpr uint32_t ROUNDS_OF_PART = 50;
+    // The middle part measures 683 to 792 bytes a round from one run to another. This is above it by less than the size of one effect:
+    // one a round leaves behind is seen.
+    static constexpr int64_t MOST_LEFT = 1200;
     script.After(3000, "the rounds start", [] {});
 
     for (uint32_t round = 0; round < UNCOUNTED_ROUNDS + 300; round++) {
-        if (round == UNCOUNTED_ROUNDS) {
-            script.When("the memory before 300 rounds", [] { return ClockNow() >= SETTLED_MS; }, 2 * SETTLED_MS, [] { s_cases.memoryBefore = MemoryNow(); });
-        }
-
         script.After(50, "a cast starts on B, B has an aura, the spell with a missile goes at B", [round] {
-            // A growth with each round is a leak; one that comes at once is the system's or the graphics driver's.
-            if (round % 50 == 0) {
-                Trace("memory of the process at round %u: %llu KB", round, static_cast<unsigned long long>(MemoryNow() / 1024));
+            if (round >= UNCOUNTED_ROUNDS && round % ROUNDS_OF_PART == 0) {
+                s_cases.held.push_back(HeldOfHeap());
+                Trace("at round %u the heap holds %llu KB, the process %llu KB", round, static_cast<unsigned long long>(s_cases.held.back() / 1024), static_cast<unsigned long long>(MemoryNow() / 1024));
             }
 
             SendSpellStart(s_cases.a.guid, ++s_cases.casts, s_cases.precast, 5000, s_cases.b.guid);
@@ -1172,9 +1246,17 @@ static void SceneSpellVisualCases(Script& script) {
     }
 
     script.After(8000, "eight seconds after the last round", [] {
-        const uint64_t now = MemoryNow();
-        Trace("memory of the process: %llu KB before the 300 rounds, %llu KB after", static_cast<unsigned long long>(s_cases.memoryBefore / 1024), static_cast<unsigned long long>(now / 1024));
-        Check(now < s_cases.memoryBefore + 24 * 1024 * 1024, "the 300 rounds did not grow the memory by 24 MB");
+        s_cases.held.push_back(HeldOfHeap());
+        std::vector<int64_t> grown;
+
+        for (size_t part = 1; part < s_cases.held.size(); part++) {
+            grown.push_back(static_cast<int64_t>(s_cases.held[part]) - static_cast<int64_t>(s_cases.held[part - 1]));
+        }
+
+        std::ranges::sort(grown);
+        const int64_t each = grown[grown.size() / 2] / ROUNDS_OF_PART;
+        Check(s_cases.held.front() && each < MOST_LEFT, "a round leaves less than %lld bytes behind: %lld in the middle of %zu parts, %lld to %lld", static_cast<long long>(MOST_LEFT), static_cast<long long>(each), grown.size(),
+            static_cast<long long>(grown.front() / ROUNDS_OF_PART), static_cast<long long>(grown.back() / ROUNDS_OF_PART));
         Clean("300 rounds");
         Check(NewerVisuals::Waiting() == 0 && Ecs::BoxCount(Ecs::BOX_NEWER_VISUALS) == 0, "nothing waits: %u objects, %u boxes", NewerVisuals::Waiting(), Ecs::BoxCount(Ecs::BOX_NEWER_VISUALS));
         Trace("effects of newer visuals still playing: %u on A, %u on B, %u on C, %u on D", Effects(s_cases.a.guid), Effects(s_cases.b.guid), Effects(s_cases.c.guid), Effects(s_cases.d.guid));
@@ -2855,6 +2937,8 @@ static void StepsThrown(Script& script) {
     script.After(500, "after it", [] { Landed("a throw of nothing"); });
 }
 
+static uint32_t WaitingSound(uint32_t* delay);
+
 // ---- A missile held in the cast, one over the ground, the sounds of several, and what a kit does to the unit itself.
 
 namespace {
@@ -2874,6 +2958,14 @@ struct AskedCases {
     const SpellProceduralEffectRow* opacityRow = nullptr;
     const SpellProceduralEffectRow* flashRow = nullptr;
     const SpellProceduralEffectRow* trailRow = nullptr;
+    uint32_t newerTrail = 0; // its trail has a texture and times of its own, and begins at once
+    uint32_t trailLook = 0;  // its trail takes its times from the strike
+    const SpellProceduralEffectRow* newerTrailRow = nullptr;
+    uint32_t strokes = 0; // its channel has a trail of which one stroke begins soon and another late
+    const SpellProceduralEffectRow* strokesRow = nullptr;
+    uint32_t laterAura = 0; // what it shows on who has it waits a while
+    SpellVisualEventRow once; // an event that names no end, of the visual the steps are about
+    const SpellProceduralEffectRow* trailLookRow = nullptr;
     const CM2Model* model = nullptr;
     uint32_t procedures = 0;
 };
@@ -2898,6 +2990,169 @@ const SpellProceduralEffectRow* ProcedureOf(const SpellVisualRow& visual, uint32
     }
 
     return nullptr;
+}
+
+struct TrailTimes {
+    uint32_t rows = 0;
+    float delay = 0.0f;
+    float end = 0.0f;
+};
+
+/// When the strips of a trail begin and when the last one is gone, in seconds.
+TrailTimes TimesOf(const SpellProceduralEffectRow* procedure) {
+    TrailTimes times;
+
+    for (const WeaponTrailParamRow& row : g_table<WeaponTrailParamRow>.NewerRows()) {
+        if (procedure && row.trailId == static_cast<uint32_t>(procedure->value[0])) {
+            times.delay = times.rows++ ? std::max(times.delay, row.initialDelay) : row.initialDelay;
+            times.end = std::max(times.end, row.initialDelay + row.duration + row.edgeLifeSpan);
+        }
+    }
+
+    return times;
+}
+
+/// Of the trails a channel of the visual shows until its end, the first with a stroke in the first half second and one after more than 1.2 s.
+const SpellProceduralEffectRow* StrokesOf(const SpellVisualRow& visual) {
+    const bool isHeld = std::ranges::any_of(g_table<SpellVisualEventRow>.Rows(), [&](const SpellVisualEventRow& row) { return row.visualId == visual.id && row.startEvent == Event::EVENT_CHANNEL_START && row.endEvent == Event::EVENT_CHANNEL_END && row.targetType == SpellVisualEventRow::TARGET_CASTER; });
+    const SpellProceduralEffectRow* const trail = isHeld ? ProcedureOf(visual, Event::EVENT_CHANNEL_START, SpellVisualEventRow::TARGET_CASTER, 27) : nullptr;
+    uint32_t soon = 0;
+    uint32_t late = 0;
+    uint32_t between = 0;
+
+    for (const WeaponTrailParamRow& row : g_table<WeaponTrailParamRow>.NewerRows()) {
+        if (trail && row.trailId == static_cast<uint32_t>(trail->value[0])) {
+            (row.initialDelay <= 0.5f ? soon : row.initialDelay >= 1.2f ? late : between)++;
+        }
+    }
+
+    return soon && late && !between && NewerTrails::Has(static_cast<uint32_t>(trail->value[0])) ? trail : nullptr;
+}
+
+/// The strips of A that have begun, and those whose time is still to come.
+struct Strokes {
+    size_t begun = 0;
+    size_t ahead = 0;
+};
+
+Strokes StrokesOfA() {
+    Strokes strokes;
+
+    for (const NewerTrails::Shown& shown : NewerTrails::ShownOn(WOWGUID{ s_cases.a.guid })) {
+        (shown.isAhead ? strokes.ahead : strokes.begun)++;
+    }
+
+    return strokes;
+}
+
+/// Whether what an aura shows on who has it waits, long enough for the steps, and ends with it.
+bool WaitsUnderAura(const SpellVisualRow& visual) {
+    return std::ranges::any_of(g_table<SpellVisualEventRow>.Rows(), [&](const SpellVisualEventRow& row) {
+        return row.visualId == visual.id && row.startEvent == Event::EVENT_AURA_START && row.endEvent == Event::EVENT_AURA_END && row.targetType == SpellVisualEventRow::TARGET_TARGET && row.startMinOffsetMs >= 400 && row.startMinOffsetMs <= 1000;
+    });
+}
+
+/// Whether the cast of a visual has its caster play a strike the tables have a trail for.
+bool HasStrike(const SpellVisualRow& visual) {
+    for (const SpellVisualEventRow& row : g_table<SpellVisualEventRow>.Rows()) {
+        if (row.visualId != visual.id || row.startEvent != SpellVisualEventRow::EVENT_CAST || row.targetType != SpellVisualEventRow::TARGET_CASTER) {
+            continue;
+        }
+
+        for (const SpellVisualKitEffectRow& effect : g_table<SpellVisualKitEffectRow>.Rows()) {
+            const bool ofKit = effect.kitId == static_cast<uint32_t>(row.kitId) && effect.effectType == SpellVisualKitEffectRow::TYPE_ANIMATION;
+            const SpellVisualAnimRow* anim = ofKit ? g_table<SpellVisualAnimRow>.Find(effect.effect) : nullptr;
+
+            const AnimKits::Segments segments = anim ? AnimKits::Of(anim->animKitId) : AnimKits::Segments();
+            const int32_t strike = segments.empty() ? -1 : segments.front()->animId;
+
+            if (std::ranges::any_of(g_table<WeaponTrailModelRow>.NewerRows(), [&](const WeaponTrailModelRow& trail) { return static_cast<int32_t>(trail.animationId) == strike; })) {
+                return true;
+            }
+        }
+    }
+
+    return false;
+}
+
+/// The strips of A of the trail a procedure names, with the frames they were drawn in.
+bool HasTrails(const SpellProceduralEffectRow& procedure, uint32_t* frames) {
+    bool has = false;
+
+    for (const NewerTrails::Shown& shown : NewerTrails::ShownOn(WOWGUID{ s_cases.a.guid })) {
+        const bool isDrawn = shown.trail == static_cast<uint32_t>(procedure.value[0]) && !shown.waits && shown.edges >= 2;
+        has = has || isDrawn;
+        *frames += isDrawn ? shown.frames : 0;
+    }
+
+    return has;
+}
+
+struct AskedSurface {
+    uint32_t spell = 0; // its aura gives a glow, without a duration, to the one who has it
+    const EdgeGlowEffectRow* row = nullptr;
+    const EdgeGlowEffectRow* above = nullptr; // of a greater priority
+    const DissolveEffectRow* cover = nullptr; // without a duration, all its pictures in the data
+    uint32_t covers = 0; // that can start
+    const SurfaceEffects* record = nullptr;
+};
+
+AskedSurface s_surface;
+
+void FindSurface() {
+    s_surface = AskedSurface();
+
+    for (const SpellRec& spell : g_table<SpellRec>.Rows()) {
+        const SpellVisualRow* visual = s_surface.row ? nullptr : NewerVisuals::Of(&spell);
+
+        if (!visual) {
+            continue;
+        }
+
+        for (const SpellVisualEventRow& event : g_table<SpellVisualEventRow>.Rows()) {
+            if (event.visualId != visual->id || event.startEvent != Event::EVENT_AURA_START || event.targetType != SpellVisualEventRow::TARGET_TARGET) {
+                continue;
+            }
+
+            for (const SpellVisualKitEffectRow& effect : g_table<SpellVisualKitEffectRow>.Rows()) {
+                const bool isGlow = effect.kitId == static_cast<uint32_t>(event.kitId) && effect.effectType == SpellVisualKitEffectRow::TYPE_EDGE_GLOW;
+                const EdgeGlowEffectRow* row = isGlow ? g_table<EdgeGlowEffectRow>.Find(static_cast<int32_t>(effect.effect)) : nullptr;
+
+                if (row && row->duration == 0.0f && row->initialDelay == 0.0f && row->fadeIn <= 0.5f && row->fadeOut >= 0.1f && row->fadeOut <= 0.5f) {
+                    s_surface.spell = static_cast<uint32_t>(spell.m_ID);
+                    s_surface.row = row;
+                }
+            }
+        }
+    }
+
+    for (const EdgeGlowEffectRow& row : g_table<EdgeGlowEffectRow>.Rows()) {
+        if (s_surface.row && !s_surface.above && row.priority > s_surface.row->priority && row.duration == 0.0f && row.initialDelay == 0.0f && row.fadeIn <= 0.5f && row.fadeOut <= 0.5f) {
+            s_surface.above = &row;
+        }
+    }
+}
+
+const SurfaceEffects* SurfaceOf(uint64_t guid) {
+    const CGObject_C* object = Object(guid);
+    return object ? MaterialEffects::On(object) : nullptr;
+}
+
+bool HasGlowOf(uint64_t guid, const EdgeGlowEffectRow& row) {
+    const SurfaceEffects* shown = SurfaceOf(guid);
+    return shown && shown->values.glow && shown->values.glow->colour.x == row.glowRed && shown->values.glow->colour.y == row.glowGreen && shown->values.glow->colour.z == row.glowBlue && shown->values.glow->power == row.fresnelCoefficient;
+}
+
+MaterialEffects::Origin SurfaceOrigin(bool isEnded) {
+    MaterialEffects::Origin origin;
+    origin.event = g_table<SpellVisualEventRow>.Rows().data();
+    origin.caster = WOWGUID{ s_cases.a.guid };
+    origin.isEnded = isEnded;
+    return origin;
+}
+
+uint32_t EndSurface(uint64_t guid) {
+    return MaterialEffects::End(Object(guid), [](const MaterialEffects::Origin& origin, bool) { return origin.caster == WOWGUID{ s_cases.a.guid }; });
 }
 
 void FindShown() {
@@ -2955,11 +3210,35 @@ void FindShown() {
         take(s_asked.flash, s_asked.flashRow, spell, flash, flash && flash->value[2] > 1.0f && spell.m_speed == 0.0f);
         const SpellProceduralEffectRow* trail = ProcedureOf(*visual, Event::EVENT_CAST, SpellVisualEventRow::TARGET_CASTER, 8);
         take(s_asked.trail, s_asked.trailRow, spell, trail, trail && trail->value[2] > 200.0f);
+        const SpellProceduralEffectRow* newerTrail = ProcedureOf(*visual, Event::EVENT_CAST, SpellVisualEventRow::TARGET_CASTER, 27);
+        const bool isShown = newerTrail && NewerTrails::Has(static_cast<uint32_t>(newerTrail->value[0]));
+        const TrailTimes times = TimesOf(isShown ? newerTrail : nullptr);
+        take(s_asked.newerTrail, s_asked.newerTrailRow, spell, newerTrail, times.rows && times.delay == 0.0f && times.end <= 2.5f);
+        const SpellProceduralEffectRow* strokes = s_asked.strokes ? nullptr : StrokesOf(*visual);
+        take(s_asked.strokes, s_asked.strokesRow, spell, strokes, true);
+        s_asked.laterAura = !s_asked.laterAura && WaitsUnderAura(*visual) ? id : s_asked.laterAura;
+        take(s_asked.trailLook, s_asked.trailLookRow, spell, newerTrail, isShown && !times.rows && !s_asked.trailLook && HasStrike(*visual));
     }
 
     Trace("a missile is held by spell %u, goes over the ground for %u, has a sound that does not loop for %u; a tint %u, an opacity %u, a flash %u, a trail %u", s_asked.held, s_asked.ground, s_asked.sound, s_asked.tint, s_asked.opacity,
         s_asked.flash, s_asked.trail);
-    Check(s_asked.held && s_asked.ground && s_asked.sound && s_asked.tint && s_asked.opacity && s_asked.flash && s_asked.trail, "the data has a spell for each");
+    Check(s_asked.held && s_asked.ground && s_asked.sound && s_asked.tint && s_asked.opacity && s_asked.flash && s_asked.trail && s_asked.laterAura, "the data has a spell for each");
+
+    // With the tables, a spell that is not found would leave its steps without anything to check.
+    if (g_table<WeaponTrailRow>.NewerRows().empty()) {
+        Trace("the data has no textured trails");
+    } else {
+        Check(s_asked.newerTrail && s_asked.trailLook && s_asked.strokes, "the data has a spell with a textured trail %u, with one in the look of its strike %u, with one of several strokes in a channel %u", s_asked.newerTrail, s_asked.trailLook,
+            s_asked.strokes);
+    }
+
+    uint32_t delay = 0;
+
+    if (g_table<SoundKitAdvancedRow>.NewerRows().empty()) {
+        Trace("the data has no sounds that wait");
+    } else {
+        Check(WaitingSound(&delay) != 0, "the data has a sound that waits");
+    }
 }
 
 const RunningNewerVisuals* BoxOf(uint64_t guid) {
@@ -3097,8 +3376,72 @@ static void StepsMissiles(Script& script) {
     script.When("they arrived", [] { return NewerVisuals::Waiting() == 0; }, 20000);
 }
 
+/// The effects of B this picks.
+template <class Test>
+static uint32_t EffectsOfB(const Test& test) {
+    uint32_t count = 0;
+
+    for (const CEffect* effect = Object(s_cases.b.guid)->m_effectList; effect; effect = effect->m_next) {
+        count += !(effect->m_flags & CEffect::EFFECT_FLAGS::EFFECT_DESTROY_PENDING) && test(*effect);
+    }
+
+    return count;
+}
+
+static uint32_t ItemLooksOfB() {
+    return EffectsOfB([](const CEffect& effect) { return (effect.m_flags & CEffect::EFFECT_FLAGS::EFFECT_ITEM_VISUAL) != 0; });
+}
+
+/// How many starts wait on B for an aura of this caster.
+static size_t WaitingOnB(uint64_t caster) {
+    const RunningNewerVisuals* const box = BoxOf(s_cases.b.guid);
+    return box ? static_cast<size_t>(std::ranges::count_if(box->later, [&](const RunningNewerVisuals::Later& later) { return !later.end && later.spellId == s_asked.laterAura && later.caster.m_guid == caster; })) : 0;
+}
+
+/// A sound with a wait that is long enough to be seen, and that is not heard in the time of the steps after it.
+static uint32_t WaitingSound(uint32_t* delay) {
+    for (const SoundKitRow& kit : g_table<SoundKitRow>.NewerRows()) {
+        const SoundKitAdvancedRow* more = g_table<SoundKitAdvancedRow>.Find(kit.soundKitAdvancedId);
+
+        if (more && more->delayMin >= 600 && more->delayMax <= 1200 && SI2::SoundKitExists(static_cast<int32_t>(kit.id)) && !(kit.flags & SoundKitRow::FLAG_LOOPING)) {
+            *delay = more->delayMax;
+            return kit.id;
+        }
+    }
+
+    return 0;
+}
+
 static void StepsProcedures(Script& script) {
+    script.After(1000, "B has an aura of A and of C that shows after a while", [] {
+        SendAuras(s_cases.b.guid, { { 0, s_asked.laterAura, BUFF, 80, 1, s_cases.a.guid, 60000 }, { 1, s_asked.laterAura, BUFF, 80, 1, s_cases.c.guid, 60000 } }, false);
+    });
+    script.After(100, "the one of A ends before it showed", [] {
+        Check(WaitingOnB(s_cases.a.guid) && WaitingOnB(s_cases.c.guid), "both wait (%zu and %zu)", WaitingOnB(s_cases.a.guid), WaitingOnB(s_cases.c.guid));
+        SendAuras(s_cases.b.guid, { { 0, 0, 0, 0, 0, 0, 0 } }, false);
+    });
+    script.After(100, "the one of C still waits", [] {
+        Check(!WaitingOnB(s_cases.a.guid) && WaitingOnB(s_cases.c.guid), "what waited for A is forgotten, what waits for C is not (%zu and %zu)", WaitingOnB(s_cases.a.guid), WaitingOnB(s_cases.c.guid));
+    });
+    script.After(1000, "the one of C ends", [] {
+        Check(!WaitingOnB(s_cases.c.guid), "it started");
+        // With the look of an item, of an event that names no end: the aura ends it all the same.
+        const SpellRec* const spell = g_table<SpellRec>.Find(static_cast<int32_t>(s_asked.laterAura));
+        s_asked.once = SpellVisualEventRow();
+        s_asked.once.visualId = NewerVisuals::Of(spell)->id;
+        s_asked.once.startEvent = Event::EVENT_AURA_START;
+        s_asked.once.endEvent = Event::EVENT_ONE_SHOT;
+        UnitProcedure procedure;
+        procedure.event = &s_asked.once;
+        SpellProceduralEffectRow item;
+        item.type = 17;
+        item.value[1] = 6948.0f;
+        NewerProcedures::Show(Unit::From(Object(s_cases.b.guid)), spell, item, procedure);
+        Check(ItemLooksOfB() == 1, "B has the look of an item (%u)", ItemLooksOfB());
+        SendAuras(s_cases.b.guid, { { 1, 0, 0, 0, 0, 0, 0 } }, false);
+    });
     script.After(1000, "B has an aura that tints of A and of C", [] {
+        Check(ItemLooksOfB() == 0, "the look of the item went with the aura");
         SendAuras(s_cases.b.guid, { { 0, s_asked.tint, BUFF, 80, 1, s_cases.a.guid, 60000 }, { 1, s_asked.tint, BUFF, 80, 1, s_cases.c.guid, 60000 } }, false);
     });
     script.After(300, "the one of A ends", [] {
@@ -3128,14 +3471,37 @@ static void StepsProcedures(Script& script) {
         procedure.starter = WOWGUID{ s_cases.a.guid };
         NewerProcedures::Show(unit, g_table<SpellRec>.Find(static_cast<int32_t>(s_asked.tint)), *s_asked.tintRow, procedure);
         NewerProcedures::Show(unit, g_table<SpellRec>.Find(static_cast<int32_t>(s_asked.opacity)), *s_asked.opacityRow, procedure);
+        SpellProceduralEffectRow item;
+        item.type = 17;
+        item.value[1] = 6948.0f;
+        NewerProcedures::Show(unit, nullptr, item, procedure);
+        uint32_t delay = 0;
+
+        if (const uint32_t sound = WaitingSound(&delay)) {
+            CEffect* effect = new (SMemAlloc(sizeof(CEffect), __FILE__, __LINE__, 0)) CEffect();
+            effect->AddSoundEffect(static_cast<int32_t>(sound), 0, 0, nullptr, unit.Object(), 0);
+            Check(effect->m_waitingSound == static_cast<int32_t>(sound), "the sound %u waits, %u ms at most", sound, delay);
+            effect->Release();
+        }
+    });
+    script.After(300, "they are there", [] {
+        uint32_t delay = 0;
+        const uint32_t waiting = EffectsOfB([](const CEffect& effect) { return effect.m_waitingSound != 0; });
+        Check(!WaitingSound(&delay) || waiting == 1, "the sound still waits (%u)", waiting);
+        Check(ItemLooksOfB() == 1, "B has the look of an item (%u)", ItemLooksOfB());
     });
     script.After(1500, "A goes out of sight", [] {
         Check(Units::Effects(Unit::From(Object(s_cases.b.guid))).m_procEffects && OpacityOf(s_cases.b.guid) < 255, "B keeps both while A is there (%u)", OpacityOf(s_cases.b.guid));
+        Check(EffectsOfB([](const CEffect& effect) { return effect.m_waitingSound != 0; }) == 0, "the sound was heard");
         Update().OutOfRange({ s_cases.a.guid }).Send();
     });
     script.After(1500, "A is gone", [] {
         const UnitEffects& effects = Units::Effects(Unit::From(Object(s_cases.b.guid)));
         Check(!HasObject(s_cases.a.guid) && !effects.m_procEffects && !effects.m_auraEffects && OpacityOf(s_cases.b.guid) == 255, "B has its colour again and is whole (%u)", OpacityOf(s_cases.b.guid));
+        Check(ItemLooksOfB() == 0, "and has the look of the item no more");
+        // A kind of sound of a unit: those the client has, and one of those it has not.
+        const Unit unit = Unit::From(Object(s_cases.b.guid));
+        Check(KitSounds::Play(unit, 1) && KitSounds::Play(unit, 25) && !KitSounds::Play(unit, 38) && !KitSounds::Play(nullptr, 1), "the kinds of sounds of a unit the client has are played");
         Update().Create(s_cases.a).Send();
     });
     script.When("A is there", [] { return HasObject(s_cases.a.guid); }, 20000);
@@ -3161,9 +3527,304 @@ static void StepsProcedures(Script& script) {
         const uint32_t color = static_cast<uint32_t>(s_asked.trailRow->value[0]);
         Check(swing && swing->m_duration == static_cast<uint32_t>(s_asked.trailRow->value[2]) && swing->m_color.r == static_cast<uint8_t>(color >> 16) && swing->m_color.b == static_cast<uint8_t>(color),
             "the weapon of A draws a trail with the colour and for the time of the row, %u ms", swing ? swing->m_duration : 0);
+
+        if (s_asked.newerTrail) {
+            SendGo(s_cases.a.guid, ++s_cases.casts, s_asked.newerTrail, { s_cases.b.guid });
+        }
+    });
+    script.After(200, "the textured trail", [] {
+        uint32_t frames = 0;
+        Check(!s_asked.newerTrail || HasTrails(*s_asked.newerTrailRow, &frames), "the weapon of A draws the textured trail of spell %u, in %u frames", s_asked.newerTrail, frames);
+    });
+    script.After(3000, "it is over", [] {
+        Check(!s_asked.newerTrail || NewerTrails::ShownOn(WOWGUID{ s_cases.a.guid }).empty(), "nothing of it is left");
+        NewerTrails::Show(Unit::From(Object(s_cases.a.guid)), 0xFFFFFFFF);
+        Check(!NewerTrails::Has(0) && !NewerTrails::Has(0xFFFFFFFF), "a trail without a row is none");
+
+        if (s_asked.trailLook) {
+            SendGo(s_cases.a.guid, ++s_cases.casts, s_asked.trailLook, { s_cases.b.guid });
+        }
+    });
+    script.When("the trail of a strike in the look of its spell", [] {
+        uint32_t frames = 0;
+        return !s_asked.trailLook || (HasTrails(*s_asked.trailLookRow, &frames) && frames >= 2);
+    }, 1500);
+    script.After(0, "it was drawn", [] { Trace("the strike of spell %u gave its trail the times", s_asked.trailLook); });
+    script.When("it is over too", [] { return NewerTrails::ShownOn(WOWGUID{ s_cases.a.guid }).empty(); }, 5000);
+    script.After(500, "A channels a trail of several strokes, and has the same of an event without an end", [] {
+        if (s_asked.strokes) {
+            Channels(s_cases.a, s_asked.strokes, s_cases.b.guid);
+            s_asked.once = SpellVisualEventRow();
+            s_asked.once.visualId = NewerVisuals::Of(g_table<SpellRec>.Find(static_cast<int32_t>(s_asked.strokes)))->id;
+            s_asked.once.startEvent = Event::EVENT_CAST;
+            s_asked.once.endEvent = Event::EVENT_ONE_SHOT;
+            NewerTrails::Show(Unit::From(Object(s_cases.a.guid)), static_cast<uint32_t>(s_asked.strokesRow->value[0]), { &s_asked.once, s_asked.strokes, WOWGUID{ s_cases.a.guid } });
+        }
+    });
+    script.After(600, "the channel ends before the last stroke", [] {
+        const Strokes before = StrokesOfA();
+
+        if (s_asked.strokes) {
+            NewerVisuals::ChannelEnd(Unit::From(Object(s_cases.a.guid)), static_cast<int32_t>(s_asked.strokes));
+            const Strokes after = StrokesOfA();
+            Check(before.begun && before.ahead && after.begun == before.begun && after.ahead * 2 == before.ahead, "spell %u: of %zu strokes that have begun %zu go on, of %zu to come %zu are left, those of the event without an end", s_asked.strokes,
+                before.begun, after.begun, before.ahead, after.ahead);
+            Channels(s_cases.a, 0, 0);
+        }
+    });
+    script.When("nothing of them is left", [] { return NewerTrails::ShownOn(WOWGUID{ s_cases.a.guid }).empty(); }, 5000, [] {
         SetMainHand(s_cases.a, false);
         Update().Values(s_cases.a, { MAIN_HAND }).Send();
     });
+}
+
+/// What a kit does to the surface of a unit: the values a drawing side reads. Nothing draws them here.
+static void StepsSurface(Script& script) {
+    script.After(1000, "B has an aura with a glow", [] {
+        FindSurface();
+        Check(s_surface.row && s_surface.above, "the data has an aura with a glow, spell %u, and one of a greater priority", s_surface.spell);
+        SendAuras(s_cases.b.guid, { { 0, s_surface.spell, BUFF, 80, 1, s_cases.a.guid, 60000 } }, false);
+    });
+    script.After(1000, "it shows, and one of a greater priority comes", [] {
+        s_surface.record = SurfaceOf(s_cases.b.guid);
+        const float asked = s_surface.row->glowAlpha * s_surface.row->glowMultiplier;
+        Check(HasGlowOf(s_cases.b.guid, *s_surface.row) && std::fabs(s_surface.record->values.glow->strength - asked) < 0.01f, "B has the glow of its row, %.2f", asked);
+        const uint32_t type = SpellVisualKitEffectRow::TYPE_EDGE_GLOW;
+        const int32_t above = static_cast<int32_t>(s_surface.above->id);
+        Check(MaterialEffects::Start(Object(s_cases.b.guid), type, above, SurfaceOrigin(false)) == MaterialEffects::Answer::NoEnd, "without an end, one without a duration is refused");
+        Check(MaterialEffects::Start(Object(s_cases.b.guid), type, 0x7FFFFFFF, SurfaceOrigin(true)) == MaterialEffects::Answer::NoRow, "a row that is not there is refused");
+        Check(MaterialEffects::Start(Object(s_cases.b.guid), type, above, SurfaceOrigin(true)) == MaterialEffects::Answer::Started, "the other one starts");
+    });
+    script.After(1000, "it ends", [] {
+        Check(HasGlowOf(s_cases.b.guid, *s_surface.above) && SurfaceOf(s_cases.b.guid) == s_surface.record, "the greater priority shows, in the same record");
+        MaterialEffects::End(Object(s_cases.b.guid), [](const MaterialEffects::Origin& origin, bool) { return origin.spellId == 0; });
+    });
+    script.After(1000, "the aura ends", [] {
+        Check(HasGlowOf(s_cases.b.guid, *s_surface.row), "the first one shows again");
+        SendAuras(s_cases.b.guid, { { 0, 0, 0, 0, 0, 0, 0 } }, false);
+    });
+    script.After(1000, "C is covered", [] {
+        Check(!SurfaceOf(s_cases.b.guid), "nothing is left after the fade");
+
+        for (const DissolveEffectRow& row : g_table<DissolveEffectRow>.Rows()) {
+            if (row.duration != 0.0f || row.fadeInTime > 0.5f || row.startValue != 0.0f || row.endValue != 1.0f || row.curveId) {
+                continue;
+            }
+
+            if (MaterialEffects::Start(Object(s_cases.c.guid), SpellVisualKitEffectRow::TYPE_DISSOLVE, row.id, SurfaceOrigin(true)) == MaterialEffects::Answer::Started) {
+                s_surface.covers++;
+                s_surface.cover = &row;
+                break;
+            }
+        }
+
+        Trace("%s cover has all its pictures", s_surface.cover ? "a" : "no");
+    });
+    script.After(1000, "C goes out of sight", [] {
+        const SurfaceEffects* shown = SurfaceOf(s_cases.c.guid);
+        Check(s_surface.cover ? shown && shown->values.cover && shown->values.cover->share == 1.0f && shown->pictures[0] : !shown, "C is covered whole when the pictures are there, and else not at all");
+        Check(EndSurface(s_cases.c.guid) == s_surface.covers, "it ends");
+        Update().OutOfRange({ s_cases.c.guid }).Send();
+    });
+    script.After(500, "C comes back", [] { Update().Create(s_cases.c).Send(); });
+    script.When("C is there", [] { return HasObject(s_cases.c.guid); }, 20000, [] { Check(!SurfaceOf(s_cases.c.guid), "nothing of it came back"); });
+}
+
+// ---- Chains and beams.
+
+namespace {
+
+/// The spells whose newer visual ties the caster to others, 0 when the data has none.
+struct ChainCases {
+    uint32_t aura = 0;    // for as long as the aura lasts
+    uint32_t channel = 0; // for as long as the channel lasts
+    uint32_t cast = 0;    // for the time of the chain
+    uint32_t castMs = 0;
+    uint32_t onGround = 0; // a spell whose models show textures on the ground whatever the setting
+};
+
+ChainCases s_chains;
+
+/// What a row asks for between two people; its chain is 0 when it asks for none.
+NewerChains::Asked ChainOf(const SpellVisualRow& visual, const SpellVisualEventRow& row) {
+    NewerVisuals::Moment moment;
+    moment.visual = &visual;
+    moment.event = row.startEvent;
+    moment.caster = WOWGUID{ s_cases.a.guid };
+    moment.target = WOWGUID{ s_cases.b.guid };
+
+    for (const SpellVisualKitEffectRow& effect : g_table<SpellVisualKitEffectRow>.Rows()) {
+        if (effect.kitId != static_cast<uint32_t>(row.kitId)) {
+            continue;
+        }
+
+        const SpellProceduralEffectRow* procedure = effect.effectType == SpellVisualKitEffectRow::TYPE_PROCEDURE ? g_table<SpellProceduralEffectRow>.Find(effect.effect) : nullptr;
+
+        if (procedure && NewerChains::IsChain(*procedure)) {
+            return NewerChains::OfProcedure(moment, *procedure, false);
+        }
+
+        if (effect.effectType == SpellVisualKitEffectRow::TYPE_BEAM) {
+            return NewerChains::OfBeam(moment, effect.effect, false);
+        }
+    }
+
+    return {};
+}
+
+void FindChains() {
+    s_chains = ChainCases();
+
+    for (const SpellRec& spell : g_table<SpellRec>.Rows()) {
+        const SpellVisualRow* visual = NewerVisuals::Of(&spell);
+
+        if (!visual || (s_chains.aura && s_chains.channel && s_chains.cast)) {
+            continue;
+        }
+
+        for (const SpellVisualEventRow& row : g_table<SpellVisualEventRow>.Rows()) {
+            const bool aura = row.startEvent == Event::EVENT_AURA_START && row.endEvent == Event::EVENT_AURA_END && row.targetType == SpellVisualEventRow::TARGET_TARGET;
+            const bool channel = row.startEvent == Event::EVENT_CHANNEL_START && row.endEvent == Event::EVENT_CHANNEL_END;
+            const bool cast = row.startEvent == Event::EVENT_CAST && row.targetType == SpellVisualEventRow::TARGET_CASTER;
+            uint32_t& found = aura ? s_chains.aura : channel ? s_chains.channel : s_chains.cast;
+
+            if (row.visualId != visual->id || (!aura && !channel && !cast) || found) {
+                continue;
+            }
+
+            const NewerChains::Asked asked = ChainOf(*visual, row);
+            const std::vector<const SpellChainRow*> chains = CLightning::ChainsOf(asked.chainId);
+
+            if (chains.empty() || asked.lasts == cast) {
+                continue;
+            }
+
+            found = static_cast<uint32_t>(spell.m_ID);
+
+            for (const SpellChainRow* chain : chains) {
+                s_chains.castMs = cast ? std::max(s_chains.castMs, chain->delay + chain->duration + 3 * static_cast<uint32_t>(chain->delayBetween)) : s_chains.castMs;
+            }
+        }
+    }
+
+    Trace("spells with a chain: under an aura %u, in a channel %u, at a cast %u for %u ms", s_chains.aura, s_chains.channel, s_chains.cast, s_chains.castMs);
+
+    if (g_table<SpellChainRow>.NewerRows().empty() || g_table<BeamEffectRow>.NewerRows().empty()) {
+        Trace("the data has no newer chains or no beams");
+    } else {
+        Check(s_chains.aura && s_chains.channel && s_chains.cast, "the data has a spell for each");
+    }
+}
+
+std::vector<NewerChains::Held::Line> LinesOn(const Thing& thing) {
+    std::vector<NewerChains::Held::Line> lines;
+    const CGObject_C* object = Object(thing.guid);
+
+    for (const CEffect* effect = object ? object->m_effectList : nullptr; effect; effect = effect->m_next) {
+        if (effect->m_newerChains) {
+            const std::span<const NewerChains::Held::Line> held = effect->m_newerChains->Lines();
+            lines.insert(lines.end(), held.begin(), held.end());
+        }
+    }
+
+    return lines;
+}
+
+/// Whether a line of the list is drawn between the two, each end within a few yards of who it is on.
+bool Ties(const std::vector<NewerChains::Held::Line>& lines, const Thing& from, const Thing& to) {
+    const auto isBy = [](const Thing& thing, const C3Vector& point) {
+        const CGObject_C* object = Object(thing.guid);
+        return object && C3Vector::Distance(object->GetPosition(), point) < 5.0f;
+    };
+    return std::any_of(lines.begin(), lines.end(), [&](const NewerChains::Held::Line& line) { return line.drawn && line.from.m_guid == from.guid && line.to.m_guid == to.guid && isBy(from, line.start) && isBy(to, line.end); });
+}
+
+} // namespace
+
+static void StepsChains(Script& script) {
+    script.After(1000, "B has an aura that ties it to A and to C", [] {
+        FindChains();
+        Check(CLightning::ChainsOf(0xFFFFFFF0).empty() && !NewerChains::OfBeam(NewerVisuals::Moment(), 0xFFFFFFF0, false).chainId, "a chain and a beam the tables lack are none");
+        SendAuras(s_cases.b.guid, { { 0, s_chains.aura, BUFF, 80, 1, s_cases.a.guid, 60000 }, { 1, s_chains.aura, BUFF, 80, 1, s_cases.c.guid, 60000 } }, false);
+    });
+    script.After(500, "the one of A ends", [] {
+        const std::vector<NewerChains::Held::Line> lines = LinesOn(s_cases.b);
+        Check(!s_chains.aura || (lines.size() == 2 && Ties(lines, s_cases.a, s_cases.b) && Ties(lines, s_cases.c, s_cases.b)), "a chain comes to B from A and one from C (%zu)", lines.size());
+        SendAuras(s_cases.b.guid, { { 0, 0, 0, 0, 0, 0, 0 } }, false);
+    });
+    script.After(300, "C goes out of sight", [] {
+        const std::vector<NewerChains::Held::Line> lines = LinesOn(s_cases.b);
+        Check(!s_chains.aura || (lines.size() == 1 && Ties(lines, s_cases.c, s_cases.b)), "only the one from C is left (%zu)", lines.size());
+        Update().OutOfRange({ s_cases.c.guid }).Send();
+    });
+    script.After(300, "C comes back", [] {
+        const std::vector<NewerChains::Held::Line> lines = LinesOn(s_cases.b);
+        Check(!s_chains.aura || (lines.size() == 1 && !lines[0].drawn), "the chain of who is gone is not drawn");
+        Update().Create(s_cases.c).Send();
+    });
+    script.When("C is there", [] { return HasObject(s_cases.c.guid); }, 20000);
+    script.After(500, "the aura of C ends", [] {
+        Check(!s_chains.aura || Ties(LinesOn(s_cases.b), s_cases.c, s_cases.b), "it is drawn again");
+        SendAuras(s_cases.b.guid, { { 1, 0, 0, 0, 0, 0, 0 } }, false);
+    });
+
+    script.After(300, "A channels a chain on B", [] {
+        Check(LinesOn(s_cases.b).empty(), "nothing ties B any more");
+        Channels(s_cases.a, s_chains.channel, s_chains.channel ? s_cases.b.guid : 0);
+    });
+    script.After(500, "B goes out of sight", [] {
+        Check(!s_chains.channel || Ties(LinesOn(s_cases.a), s_cases.a, s_cases.b), "the chain goes from A to B");
+        Update().OutOfRange({ s_cases.b.guid }).Send();
+    });
+    script.After(300, "the channel ends", [] {
+        const std::vector<NewerChains::Held::Line> lines = LinesOn(s_cases.a);
+        Check(std::none_of(lines.begin(), lines.end(), [](const NewerChains::Held::Line& line) { return line.drawn; }), "no chain is drawn to who is gone");
+        Channels(s_cases.a, 0, 0);
+        Update().Create(s_cases.b).Send();
+    });
+    script.When("B is there", [] { return HasObject(s_cases.b.guid); }, 20000);
+
+    script.After(500, "A hits B, C and D with a chain", [] {
+        Check(LinesOn(s_cases.a).empty(), "the chain ended with the channel");
+        SendGoAt(s_cases.a.guid, ++s_cases.casts, s_chains.cast, { s_cases.b.guid, s_cases.c.guid, s_cases.d.guid }, {}, nullptr, ClockNow());
+    });
+    script.After(20, "at once", [] {
+        const std::vector<NewerChains::Held::Line> lines = LinesOn(s_cases.a);
+        const bool each = !lines.empty() && std::all_of(lines.begin(), lines.end(), [](const NewerChains::Held::Line& line) { return line.fromSource; });
+        Check(!s_chains.cast || (lines.size() >= 3 && Ties(lines, s_cases.a, s_cases.b) && Ties(lines, each ? s_cases.a : s_cases.b, s_cases.c) && Ties(lines, each ? s_cases.a : s_cases.c, s_cases.d)), "%zu chains, %s", lines.size(), each ? "each from A" : "from one to the next");
+    });
+    script.When("the chains had their time", [] { return LinesOn(s_cases.a).empty(); }, 15000);
+
+    // An effect that is a chain has no model to mark.
+    script.After(300, "a chain of each kind, of a spell that marks its models", [] {
+        for (const SpellRec& spell : g_table<SpellRec>.Rows()) {
+            s_chains.onGround = !s_chains.onGround && (spell.m_attributesExE & SPELL_ATTR5::SPELL_ATTR5_ALWAYS_SHOW_GROUND_TEXTURE) ? static_cast<uint32_t>(spell.m_ID) : s_chains.onGround;
+        }
+
+        const WOWGUID a = { s_cases.a.guid };
+        CEffect* effect = new (SMemAlloc(sizeof(CEffect), __FILE__, __LINE__, 0)) CEffect();
+        effect->AddLightning(static_cast<int32_t>(FrameTime::s_curTimeMs + 400), s_chains.onGround, nullptr, &a, CEffect::EFFECT_FLAGS::EFFECT_NONE);
+        effect->Release();
+
+        NewerVisuals::Moment moment;
+        moment.visual = NewerVisuals::Of(g_table<SpellRec>.Find(static_cast<int32_t>(s_chains.cast)));
+        moment.spellId = s_chains.onGround;
+        moment.event = Event::EVENT_CAST;
+        moment.caster = a;
+        moment.target = { s_cases.b.guid };
+        NewerVisuals::Start(moment);
+    });
+    script.After(100, "both are there", [] {
+        uint32_t stock = 0;
+
+        for (const CEffect* effect = Object(s_cases.a.guid)->m_effectList; effect; effect = effect->m_next) {
+            stock += effect->m_spellId == s_chains.onGround && !effect->m_model && !effect->m_newerEvent && (effect->m_flags & CEffect::EFFECT_FLAGS::EFFECT_POST_INITIALIZED);
+        }
+
+        Check(s_chains.onGround && stock == 1, "the 3.3.5 one of spell %u is begun (%u)", s_chains.onGround, stock);
+        Check(!s_chains.cast || !LinesOn(s_cases.a).empty(), "the newer one too");
+    });
+    script.When("they had their time", [] { return LinesOn(s_cases.a).empty(); }, 15000);
 }
 
 static CRibbonEmitter* MakeRibbon(float edgesPerSecond, float life, bool hasMovingTint) {
@@ -3214,6 +3875,12 @@ static void CheckRibbonEmitter() {
     }
 
     Check(isKept && edges.front().tint.alpha == 0.25f && ribbon->GetLeastAlpha() == 0.0f, "and keep them as they age, %zu edges now", edges.size());
+
+    // A colour of a file that is no number.
+    const float none = std::numeric_limits<float>::quiet_NaN();
+    move(2.0f, none, none, 0.2f);
+    move(3.0f, none, 1.0f, 0.2f);
+    Check(std::ranges::all_of(edges, [](const CRibbonEmitter::Edge& edge) { return edge.tint.alpha >= 0.0f && edge.tint.alpha <= 1.0f && edge.tint.colour.x >= 0.0f && edge.tint.colour.x <= 1.0f; }), "a colour that is no number is 0 in the %zu edges", edges.size());
     ribbon->DecRef();
 
     // One edge a second and a life of 0.6 seconds: enough for a curve, and for the keys of a colour that moves.
@@ -3977,6 +4644,8 @@ static void SceneSpellVisualRules(Script& script) {
     StepsThrown(script);
     StepsMissiles(script);
     StepsProcedures(script);
+    StepsSurface(script);
+    StepsChains(script);
     StepsCamera(script);
     StepsReplacedAnims(script, s_rules.cast);
     script.After(500, "the end", [] {

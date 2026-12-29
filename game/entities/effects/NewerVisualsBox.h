@@ -31,6 +31,7 @@ struct RunningNewerVisuals {
         uint32_t spellId = 0;
         WOWGUID caster{};
         WOWGUID target{};
+        std::vector<WOWGUID> struck; ///< all the cast reached, for the kits of a cast
         bool hasPlace = false;
         C3Vector place;
         WOWGUID transport{};

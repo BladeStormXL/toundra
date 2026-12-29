@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <string>
+#include <vector>
 #include "engine/math/C3Vector.h"
 #include "game/entities/effects/NewerVisualsBox.h"
 #include "game/entities/objects/WGUID.h"
@@ -19,7 +20,7 @@ enum MISS_REASON : int32_t;
  * A newer visual is a list of events. An event starts a kit at a moment of the spell (the start of the cast, the
  * cast, the flight of a missile, the impact, the aura, the channel, an area) on the caster, on the target or at a
  * place, and names the moment that ends it. A kit is a list of effects: a model put on the body, a sound, an
- * animation of the unit, a shake of the camera (game/world/camera/CameraEffects.h). The missiles of a visual are the rows of its set. Each is read where it is played, from the
+ * animation of the unit, a shake of the camera (game/world/camera/CameraEffects.h), an effect on the surface of the unit (MaterialEffects.h). The missiles of a visual are the rows of its set. Each is read where it is played, from the
  * row itself: no 3.3.5 record is made, asked or changed, and a visual the newer table does not have stays a 3.3.5
  * visual, played whole by the code written for it. `Of` is the one place where the choice is made.
  *
@@ -51,6 +52,9 @@ enum MISS_REASON : int32_t;
  * over the ground when its row asks for it: at a height, down slopes no faster than it drops, then to its target. The
  * sound of a missile, of each one when there are several, flies with it and lasts as long as its flight: it goes round
  * whether or not its kit says so. The path and that sound are those of the 3.3.5 missiles (CMissile).
+ *
+ * A chain or a beam goes from the caster to others: NewerChains.h. One for an aura is of who gave the aura, and ends
+ * with his: a unit that bears the same aura of two casters is tied to both.
  *
  * What the tables ask and the client cannot do is left out, counted by reason and named once in the console: the
  * types of effect whose table the data does not have, a model or a sound that is not there, a place the model of the
@@ -86,8 +90,10 @@ enum Reason : uint32_t {
     REASON_ANIMATION_BONES,  ///< the bones a kit of animations moves: the animation says whether it takes the legs
     REASON_ANIMATION_POSE,   ///< a pose played once, whose end is not known: its animation is played
     REASON_PROCEDURE,        ///< a procedure of a kind the client does not play for a newer kit, at a place, or that nothing would end
+    REASON_CHAIN,            ///< a chain with nobody and no place to go to, or without a file
     REASON_CAMERA,           ///< a part of an effect of the camera whose numbers are not understood: CameraEffects.h
     REASON_MISSILE_MODEL,    ///< a missile without a model that can be shown, or of a weapon its caster does not have
+    REASON_SURFACE,          ///< an effect on the surface of a model at a place, that nothing would end, or without its pictures
     NUM_REASONS
 };
 
@@ -99,6 +105,8 @@ struct Counts {
     uint32_t animations = 0;
     uint32_t shakes = 0;     ///< parts of effects of the camera
     uint32_t procedures = 0;
+    uint32_t surfaces = 0;   ///< effects on the surface of a model: MaterialEffects.h
+    uint32_t chains = 0;     ///< by a procedure or by a beam
     uint32_t missiles = 0;
     uint32_t ended = 0;      ///< effects ended by a moment
     uint32_t later = 0;      ///< starts and ends put off by a delay
@@ -130,6 +138,7 @@ struct Moment {
     uint32_t event = 0;        ///< SpellVisualEventRow::Event
     WOWGUID caster{};
     WOWGUID target{};
+    std::vector<WOWGUID> struck; ///< for a cast: all it reached, in their order
     bool hasPlace = false;
     C3Vector place;
     WOWGUID transport{};

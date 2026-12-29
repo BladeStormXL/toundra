@@ -1,6 +1,7 @@
 #include "engine/platform/TimeManager.h"
 #include "game/data/db2/CreatureLooks.h"
 #include "game/entities/effects/Effect_C.h"
+#include "game/spells/NewerChains.h"
 #include "game/entities/items/Items.h"
 #include "game/data/db2/SpellVisualRows.h"
 #include "game/entities/objects/Types.h"
@@ -37,6 +38,7 @@
 #include "game/entities/manager/ObjectMgrClient.h"
 #include "engine/console/ConsoleVar.h"
 #include "game/data/records/SpellVisualKitRec.h"
+#include "game/spells/KitSounds.h"
 #include "game/spells/SpellEnums.h"
 #include "game/spells/SpellVisuals.h"
 #include "game/ui/framework/GameUI.h"
@@ -293,6 +295,9 @@ CEffect::CEffect() {
     this->m_newerCaster = WOWGUID();
     this->m_newerBorn = 0;
     this->m_newerSize = 1.0f;
+    this->m_waitingSound = 0;
+    this->m_waitingSoundUntil = 0;
+    this->m_isSoundAtPlace = false;
 }
 
 float CEffect::OpacityOf(const SpellVisualEffectNameRow& name) {
@@ -649,13 +654,27 @@ void CEffect::AddSoundEffect(int32_t soundId, int32_t expireTime, int32_t spellI
     this->m_sourceGuid = object->m_obj->m_guid;
     this->m_fadeTime = fadeTime;
 
-    const C3Vector* soundPosition = position;
+    this->m_isSoundAtPlace = position != nullptr;
 
     if (position) {
         this->m_position = *position;
+    }
+
+    if (const uint32_t delay = KitSounds::DrawDelay(static_cast<uint32_t>(soundId))) {
+        this->m_waitingSound = soundId;
+        this->m_waitingSoundUntil = FrameTime::s_curTimeMs + delay;
     } else {
+        this->StartSound(soundId, object);
+    }
+
+    this->m_flags |= (EFFECT_FLAGS::EFFECT_POST_INITIALIZED | EFFECT_FLAGS::EFFECT_SOUND_ONLY);
+}
+
+void CEffect::StartSound(int32_t soundId, CGObject_C* object) {
+    this->m_waitingSound = 0;
+
+    if (!this->m_isSoundAtPlace) {
         this->m_position = object->GetPosition();
-        soundPosition = &this->m_position;
     }
 
     SE2SoundKitProperties properties;
@@ -673,13 +692,11 @@ void CEffect::AddSoundEffect(int32_t soundId, int32_t expireTime, int32_t spellI
         }
     }
 
-    SI2::PlaySoundKit(soundId, soundPosition, &this->m_soundKitObject, &properties, 0, nullptr, 1, 0);
+    SI2::PlaySoundKit(soundId, &this->m_position, &this->m_soundKitObject, &properties, 0, nullptr, 1, 0);
 
     if (!(this->m_flags & EFFECT_FLAGS::EFFECT_DETACHED_SOUND)) {
         SI2::AttachToObject(&this->m_soundKitObject, object->m_obj->m_guid);
     }
-
-    this->m_flags |= (EFFECT_FLAGS::EFFECT_POST_INITIALIZED | EFFECT_FLAGS::EFFECT_SOUND_ONLY);
 }
 
 void CEffect::AddAnimKitEffect(int32_t spellId, const SpellVisualKitRec* kit, const WOWGUID* guid, uint32_t flags, uint32_t fadeTime) {
@@ -777,6 +794,8 @@ void CEffect::AddSpecialByPosition(int32_t type, C3Vector position, const WOWGUI
 }
 
 void CEffect::ClearLightning() {
+    this->m_newerChains.reset();
+
     for (uint32_t i = 0; i < sizeof(this->m_lightning) / sizeof(this->m_lightning[0]); i++) {
         if (this->m_lightning[i]) {
             SpellVisualClearLightning(this->m_lightning[i]);
@@ -1434,6 +1453,18 @@ void CEffect::EffectUpdate() {
         this->MoveToDestroyList();
     }
 
+    if (this->m_waitingSound && !(this->m_flags & EFFECT_FLAGS::EFFECT_DESTROY_PENDING)) {
+        CGObject_C* const object = ClntObjMgrObjectPtr(this->m_sourceGuid, TYPE_OBJECT, __FILE__, __LINE__);
+
+        if (object && static_cast<int32_t>(FrameTime::s_curTimeMs - this->m_waitingSoundUntil) < 0) {
+            return;
+        }
+
+        if (object) {
+            this->StartSound(this->m_waitingSound, object);
+        }
+    }
+
     if ((this->m_flags & EFFECT_FLAGS::EFFECT_SOUND_ONLY) && !SI2::IsPlaying(&this->m_soundKitObject)) {
         this->MoveToDestroyList();
     }
@@ -1518,7 +1549,8 @@ void CEffect::PostInitialize() {
 
     const SpellRec* spell = g_table<SpellRec>.Find(this->m_spellId);
 
-    if (this->m_spellId && spell && (spell->m_attributesExE & SPELL_ATTR5::SPELL_ATTR5_ALWAYS_SHOW_GROUND_TEXTURE)) {
+    // A chain, a unit that stands still and the look of an item have no model.
+    if (this->m_model && this->m_spellId && spell && (spell->m_attributesExE & SPELL_ATTR5::SPELL_ATTR5_ALWAYS_SHOW_GROUND_TEXTURE)) {
         this->m_model->m_runtimeFlags |= M2_FLAGS::M2_FORCE_PROJECTED_TEXTURES;
     }
 

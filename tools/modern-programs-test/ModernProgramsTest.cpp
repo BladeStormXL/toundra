@@ -21,6 +21,7 @@
 //   --translate-only                only translates the folder, each program with the options of its file in the list, and prints
 //                                   the time and a mark of all the modules and reasons; nothing is checked or validated
 //   --backwards                     with --translate-only: the last program first
+//   --effects                       only the checks of what a spell puts on models, with the folder if one is given
 //   --list                          only the checks of the list of programs, with the folder if one is given
 //   --seed <n>                      the damages are the same for the same seed
 //   --spirv-tools <dll>             the validator; default: the one of the SDK the test was built with
@@ -61,6 +62,7 @@ struct Arguments {
     fs::path dump;
     unsigned threads = std::max(1u, std::thread::hardware_concurrency());
     bool oneThreadToo = false;
+    bool effectsOnly = false;
     bool listOnly = false;
     bool translateOnly = false;
     bool backwards = false;
@@ -482,6 +484,8 @@ int main(int argc, char** argv) {
             arguments.dump = argv[++i];
         } else if (argument == "--bones") {
             arguments.bonesApart = true;
+        } else if (argument == "--effects") {
+            arguments.effectsOnly = true;
         } else if (argument == "--list") {
             arguments.listOnly = true;
         } else if (argument == "--translate-only") {
@@ -503,7 +507,7 @@ int main(int argc, char** argv) {
         } else if (argument == "--seed" && hasValue) {
             arguments.seed = strtoull(argv[++i], nullptr, 10);
         } else if (argument.rfind("--", 0) == 0) {
-            printf("usage: ModernProgramsTest [--form natural|single|numbered] [--bones] [--threads <n>] [--one-thread-too] [--dump <folder>] [--damaged <n>] [--damaged-first <n>] [--seed <n>] [--list] [--memory] [--translate-only] [--backwards] [--spirv-tools <dll>] [--dxc <exe>] [<folder of containers> [<folder of expected modules>]]\n");
+            printf("usage: ModernProgramsTest [--form natural|single|numbered] [--bones] [--threads <n>] [--one-thread-too] [--dump <folder>] [--damaged <n>] [--damaged-first <n>] [--seed <n>] [--effects] [--list] [--memory] [--translate-only] [--backwards] [--spirv-tools <dll>] [--dxc <exe>] [<folder of containers> [<folder of expected modules>]]\n");
             return 2;
         } else {
             positional.push_back(argument);
@@ -530,6 +534,19 @@ int main(int argc, char** argv) {
     if (arguments.translateOnly) {
         const RecordForm form = arguments.form == "single" ? RecordForm::Single : arguments.form == "numbered" ? RecordForm::Numbered : RecordForm::NumberedByDraw;
         return static_cast<int>(RunTranslateOnly({ arguments.folder, arguments.threads, form, arguments.backwards }));
+    }
+
+    if (arguments.effectsOnly) {
+        uint32_t failed = RunModelEffectChecks();
+
+        if (!arguments.folder.empty()) {
+            const Validator validator(arguments.validatorDll);
+            failed += validator.Available() ? 0 : 1;
+            failed += RunModelEffectFolderChecks(arguments.folder, validator) + RunBoneFolderChecks(arguments.folder, validator);
+        }
+
+        printf("checks on the effects on models: %u wrong\n", failed);
+        return failed == 0 ? 0 : 1;
     }
 
     if (arguments.memoryOnly) {
@@ -600,6 +617,12 @@ int main(int argc, char** argv) {
     {
         const uint32_t failed = RunModelChecks();
         printf("checks on the models: %u wrong\n", failed);
+        wrong += failed;
+    }
+
+    {
+        const uint32_t failed = RunModelEffectChecks();
+        printf("checks on the effects on models: %u wrong\n", failed);
         wrong += failed;
     }
 
@@ -694,6 +717,9 @@ int main(int argc, char** argv) {
             const uint32_t failedModels = RunModelFolderChecks(arguments.folder, Validator(arguments.validatorDll));
             printf("checks on the models' programs of the folder: %u wrong\n", failedModels);
             wrong += failedModels;
+            const uint32_t failedEffects = RunModelEffectFolderChecks(arguments.folder, Validator(arguments.validatorDll));
+            printf("checks on the programs of the effects on models of the folder: %u wrong\n", failedEffects);
+            wrong += failedEffects;
             const uint32_t failedBones = RunBoneFolderChecks(arguments.folder, Validator(arguments.validatorDll));
             printf("checks on the bones apart of the folder: %u wrong\n", failedBones);
             wrong += failedBones;

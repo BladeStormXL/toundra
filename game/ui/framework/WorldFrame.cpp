@@ -47,6 +47,7 @@
 #include "game/world/shadows/ProjectTex.h"
 #include "game/ui/world-overlay/WorldText.h"
 #include "game/world/time/GameTime.h"
+#include "game/spells/MaterialEffects.h"
 #include "game/spells/SpellEnums.h"
 #include "game/spells/SpellVisuals.h"
 #include "game/spells/Spell_C.h"
@@ -54,6 +55,7 @@
 #include "game/entities/corpses/Corpses.h"
 #include "game/entities/objects/DynamicObjects.h"
 #include "game/entities/effects/Effect_C.h"
+#include "game/entities/effects/NewerTrails.h"
 #include "game/entities/game-objects/GameObjects.h"
 #include "game/entities/effects/Missile_C.h"
 #include "game/entities/objects/WGUID.h"
@@ -1731,6 +1733,9 @@ void CGWorldFrame::OnWorldRender() {
         DrawSpellCursorShadow(WORLD_QUERY_LIQUID);
     }
 
+    // The weapons are posed, and what is behind their trails is drawn.
+    NewerTrails::Draw(*scene);
+
     SpellVisualsTick();
     SpellVisualsRender();
     Units::RenderMissileTrajectoryTargetingTexture();
@@ -1939,6 +1944,8 @@ void CGWorldFrame::OnLayerUpdate(float elapsedSec) {
 }
 
 void CGWorldFrame::OnWorldUpdate() {
+    // First: what is drawn from here to the end of the frame reads the same records.
+    MaterialEffects::Update();
     float elapsedSec = this->m_elapsedSec;
     Player player = ClntObjMgrGetActivePlayerObj();
 

@@ -1,4 +1,5 @@
 #include "game/entities/units/UnitEffects.h"
+#include <algorithm>
 #include <climits>
 #include <cstdint>
 #include <new>
@@ -25,6 +26,7 @@
 #include "game/data/db2/CreatureRows.h"
 #include "game/ecs/Ecs.h"
 #include "game/entities/effects/Effect_C.h"
+#include "game/entities/effects/NewerTrails.h"
 #include "game/entities/effects/ObjectEffect.h"
 #include "game/entities/manager/ObjectMgrClient.h"
 #include "game/entities/movement/Movement.h"
@@ -816,6 +818,19 @@ bool Units::ShowProcedure(Unit unit, const SpellRec* spell, const UnitProcedure&
         case SPELL_VISUAL_CHAR_PROC_WEAPON_TRAIL:
             unit.State().m_weapons.m_pendingWeaponTrailColor = (static_cast<uint32_t>(static_cast<int32_t>(value[3])) << 24) | static_cast<uint32_t>(static_cast<int32_t>(value[0]));
             unit.State().m_weapons.m_pendingWeaponTrailDuration = static_cast<uint32_t>(static_cast<int32_t>(value[2]));
+            return true;
+
+        case SPELL_VISUAL_CHAR_PROC_ITEM_VISUAL: {
+            CEffect* effect = MakeProcedureEffect(spellId, procedure);
+            const WOWGUID self = unit->m_obj->m_guid;
+            // There is no model of its own to wait for.
+            effect->InitProceduralEffect(0, static_cast<int32_t>(value[1]), spellId, procedure.kit, &self, CEffect::EFFECT_FLAGS::EFFECT_POST_INITIALIZED);
+            effect->Release();
+            return true;
+        }
+
+        case SPELL_VISUAL_CHAR_PROC_NEWER_WEAPON_TRAIL:
+            NewerTrails::Show(unit, static_cast<uint32_t>(std::max(value[0], 0.0f)), { procedure.event, spellId, procedure.caster });
             return true;
 
         case SPELL_VISUAL_CHAR_PROC_FLASH_COLOR: {

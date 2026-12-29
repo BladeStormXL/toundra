@@ -84,6 +84,8 @@ set(WOWDECOMP_HOOKS_OUT
     game/world/lighting/ViewFrame.cpp
     game/world/post-effects
     game/world/shadows
+    # The chains and beams of spells: their points, moved for each frame, and their draws.
+    game/spells/Lightning.cpp
     # What is seen, asked of each thing of the world.
     game/world/visibility
 )

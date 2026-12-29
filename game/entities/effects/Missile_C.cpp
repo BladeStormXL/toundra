@@ -1573,6 +1573,15 @@ void CMissile::HandleMissileTrajectoryCollision(const C3Vector* direction) {
     this->ReachedTarget(nullptr, direction);
 }
 
+bool CMissile::HasFlownTooLong(uint32_t now) const {
+    if (!this->m_newerMotion || this->m_baseSpeed <= 0.0f) {
+        return false;
+    }
+
+    const float expected = std::clamp(this->m_initialDistance / this->m_baseSpeed * TIME_MILLISECONDS_PER_SECOND_FLOAT, 0.0f, 1.0e6f);
+    return static_cast<float>(now - this->m_fireTime) >= MissileMotions::LongestFlight(static_cast<uint32_t>(expected));
+}
+
 void CMissile::CalcPosition(int32_t advance) {
     uint32_t now = OsGetAsyncTimeMs();
     float elapsed = advance ? (now - this->m_lastUpdateTime) * TIME_SECONDS_PER_MILLISECOND_FLOAT : 0.0f;
@@ -1643,7 +1652,7 @@ void CMissile::CalcPosition(int32_t advance) {
             this->ReachedTarget(targetIsUnit ? target : nullptr, &delta);
             return;
         }
-    } else if (step >= distance && !(flags & MISSILE_FLAGS::MISSILE_FLAG_ATTACHED_TO_VICTIM)) {
+    } else if ((step >= distance || this->HasFlownTooLong(now)) && !(flags & MISSILE_FLAGS::MISSILE_FLAG_ATTACHED_TO_VICTIM)) {
         this->ReachedTarget(targetIsUnit ? target : nullptr, &delta);
         return;
     }

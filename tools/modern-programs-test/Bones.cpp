@@ -1271,8 +1271,8 @@ uint32_t RunBoneFolderChecks(const std::filesystem::path& folder, const Validato
 
     g_failures = 0;
 
-    // The vertex files of the models: those the choice can give.
-    std::set<std::string> files;
+    // The vertex files of the models: those the choice can give, and the two of the effects on them.
+    std::set<std::string> files = { "procedural", "shadowmonk" };
 
     for (uint32_t shader = 0; shader < 0x8030; shader++) {
         for (uint32_t choice = 0; choice < MODEL_MAX_PICTURES * 3; choice++) {

@@ -175,14 +175,22 @@ int32_t CRibbonEmitter::ReplaceTexture(uint32_t type, HTEXTURE texture) {
     return replaced;
 }
 
+/// A part of a colour. A key of a file may hold what is no number, or one no whole number holds: as a byte of a colour both are 0.
+static float PartOf(float value) {
+    return std::fabs(value) < 1.0e6f ? value : 0.0f;
+}
+
 void CRibbonEmitter::SetColor(float r, float g, float b) {
+    r = PartOf(r);
+    g = PartOf(g);
+    b = PartOf(b);
     this->m_diffuseClr.Set(this->m_diffuseClr.a * 255.0f, r, g, b);
     this->m_tint.colour = C3Vector(std::clamp(r, 0.0f, 1.0f), std::clamp(g, 0.0f, 1.0f), std::clamp(b, 0.0f, 1.0f));
 }
 
 void CRibbonEmitter::SetAlpha(float alpha, float fade) {
-    this->m_diffuseClr.a = static_cast<uint8_t>(static_cast<int32_t>(alpha * fade * 255.0f + 0.5f));
-    this->m_tint.alpha = std::clamp(alpha, 0.0f, 1.0f);
+    this->m_diffuseClr.a = static_cast<uint8_t>(static_cast<int32_t>(PartOf(alpha * fade) * 255.0f + 0.5f));
+    this->m_tint.alpha = std::clamp(PartOf(alpha), 0.0f, 1.0f);
 }
 
 void CRibbonEmitter::ChangeFrameOfReference(const C44Matrix* matrix) {

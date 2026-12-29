@@ -162,6 +162,15 @@ static void Remember(Unit unit, uint32_t played, uint32_t source) {
         Units::EndUntold(unit, before);
     }
 
+    // The body may play what the model has for this one already, for something else and under another id. That passes to the new source too.
+    if (ofModel != played && IsOnBody(unit, ofModel)) {
+        const uint32_t other = Units::SourceOf(unit, ofModel);
+
+        if (other != source && other != before) {
+            Units::EndUntold(unit, other);
+        }
+    }
+
     for (ReplacedAnim& replaced : all) {
         if (replaced.played == played) {
             replaced = ReplacedAnim();

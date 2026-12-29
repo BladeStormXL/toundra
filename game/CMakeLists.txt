@@ -87,6 +87,7 @@ add_library(DB STATIC
     data/db2/Animations.cpp
     data/db2/CharacterLooks.cpp
     data/db2/CreatureLooks.cpp
+    data/db2/Curves.cpp
     data/db2/ItemLooks.cpp
 )
 
@@ -151,6 +152,7 @@ add_library(Game STATIC
     entities/effects/CDrawBowString.cpp
     entities/effects/ViolenceLevels.cpp
     entities/effects/ViolenceLevels_CVar.cpp
+    entities/effects/NewerTrails.cpp
     entities/effects/WeaponTrails.cpp
     entities/game-objects/ShipPath.cpp
     network/win64/WardenClient.cpp
@@ -198,11 +200,15 @@ add_library(Magic STATIC
     spells/AnimKits.cpp
     spells/EffectModels.cpp
     spells/ItemCooldowns.cpp
+    spells/KitSounds.cpp
     spells/KitVariation.cpp
+    spells/MaterialEffects.cpp
     spells/Spell.cpp
     spells/SpellAmounts.cpp
     spells/SpellCast.cpp
     spells/SpellTable.cpp
+    spells/SpellTextures.cpp
+    spells/NewerChains.cpp
     spells/NewerMissiles.cpp
     spells/NewerProcedures.cpp
     spells/NewerVisuals.cpp

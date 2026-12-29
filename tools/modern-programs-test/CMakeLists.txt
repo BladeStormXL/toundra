@@ -19,6 +19,7 @@ add_executable(ModernProgramsTest EXCLUDE_FROM_ALL
     LastCopy.cpp
     Made.cpp
     Model.cpp
+    ModelEffect.cpp
     ModernProgramsTest.cpp
     Passes.cpp
     ProgramList.cpp

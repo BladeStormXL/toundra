@@ -200,12 +200,12 @@ struct SpellVisualKitEffectRow {
         TYPE_CAMERA_2 = 4,
         TYPE_SOUND = 5,         ///< a row of the table of sounds
         TYPE_ANIMATION = 6,     ///< a SpellVisualAnim row
-        TYPE_SHADOWY = 7,
+        TYPE_SHADOWY = 7,       ///< a ShadowyEffect row (MaterialEffectRows.h)
         TYPE_EMISSION = 8,
         TYPE_OUTLINE = 9,
         TYPE_UNIT_SOUND = 10,   ///< a kind of sound of the unit, not a row
-        TYPE_DISSOLVE = 11,
-        TYPE_EDGE_GLOW = 12,
+        TYPE_DISSOLVE = 11,     ///< a DissolveEffect row
+        TYPE_EDGE_GLOW = 12,    ///< an EdgeGlowEffect row
         TYPE_BEAM = 13,
         TYPE_CLIENT_SCENE = 14,
         TYPE_CLONE = 15,
@@ -398,6 +398,11 @@ struct SpellVisualAnimRow {
 struct SpellProceduralEffectRow {
     static constexpr Formats::TableFiles FILES = { .newer = "SpellProceduralEffect", .layout = 0xB442AB81, .with = "SpellVisual" };
     static constexpr uint32_t VALUES = 4;
+
+    /// The kinds of the 3.3.5 kits keep their numbers (SPELL_VISUAL_CHAR_PROC); these are newer.
+    enum Type : uint32_t {
+        TYPE_CHAIN = 26, ///< a chain: the value 0 names it, the value 3 says how it is held
+    };
 
     uint32_t id = 0;
     uint32_t type = 0;

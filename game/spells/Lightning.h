@@ -1,14 +1,18 @@
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
+#include <vector>
 #include "engine/graphics/particles/LightningCoordUpdateData.h"
 #include "engine/storm/stpl.h"
 #include "engine/math/C2Vector.h"
 #include "engine/math/C3Vector.h"
 #include "engine/math/geometry/CAaBox.h"
 #include "engine/math/CImVector.h"
-#include "game/data/records/SpellChainEffectsRec.h"
+#include "game/data/db2/ChainRows.h"
+#include "game/data/db2/Curves.h"
 #include "engine/services/Types.h"
 
 
@@ -17,6 +21,18 @@ struct LightningJoint {
     C3Vector m_smoothPos;
     C3Vector m_velocity;
     float m_jumpTimer;
+};
+
+/**
+ * The textures a chain is drawn with, multiplied with one another. They are open for as long as someone shares them:
+ * the chain that waits for its moment and the bolts it draws.
+ */
+struct ChainTextures {
+    /// Null where the row names none.
+    std::array<std::shared_ptr<HTEXTURE__>, SpellChainRow::MOST_TEXTURES> open;
+
+    /// The textures of the row, or nothing when the data lacks the first of them: the chain then does not show.
+    static std::shared_ptr<const ChainTextures> Of(const SpellChainRow& row);
 };
 
 class CLightning {
@@ -33,7 +49,8 @@ class CLightning {
         FLAG_ENDPOINT_MASK = 0x30,
     };
 
-    static uint32_t DecodeChainEffectsID(uint32_t id);
+    /// The chain and those that show with it, itself first. Nothing when the table lacks it.
+    static std::vector<const SpellChainRow*> ChainsOf(uint32_t chainId);
 
     private:
     friend class CLightningManager; // (inferred)
@@ -41,7 +58,9 @@ class CLightning {
     C3Vector mSrcPos;
     C3Vector mDstPos;
     CImVector mColor;
-    const SpellChainEffectsRec* mRec;
+    const SpellChainRow* mRec;
+    /// The curve of its width, none when the row names none that can be followed.
+    Curves::Points mWidthCurve;
     TSFixedArray<LightningJoint> mJoints;
     TSFixedArray<C3Vector> mPoints;
     TSFixedArray<C3Vector> mPositions;
@@ -49,8 +68,12 @@ class CLightning {
     TSFixedArray<CImVector> mColors;
     TSFixedArray<uint16_t> mIndices;
     CAaBox mBounds;
-    float mTexOffset;
-    HTEXTURE mTexture;
+    /// How far each texture ran along the chain, in textures.
+    float mTexOffset[SpellChainRow::MOST_TEXTURES];
+    /// The frame of the first texture that shows, and how long it still does, in seconds.
+    uint32_t mFrame;
+    float mFrameTimer;
+    std::shared_ptr<const ChainTextures> mTextures;
     LightningCoordUpdateData mCoordUpdateData;
     uint32_t mFlags;
     float mWaveAngle;
@@ -69,17 +92,20 @@ class CLightning {
     void BuildPoint(C3Vector& point, const C3Vector& base, float t, LightningJoint& joint, float scale);
     void BuildPoints();
     void BuildPointsUsingHierarchy();
-    void Init(const SpellChainEffectsRec* chainEffects);
+    void DrawStrip(int32_t start, int32_t count, float length);
+    void Init(const SpellChainRow* chainEffects);
+    void RunTextures(float elapsed);
     void PrecomputeBeamValues();
     void RandomizeJoint(LightningJoint& joint, float radius);
     void Reset();
     void UpdateJointCount(float length, float radius);
+    float WidthAt(float share) const;
 
     public:
     uint32_t GetFlags() const { return this->mFlags; } // (inferred)
     void SetDstPos(const C3Vector& pos);
     void SetSrcPos(const C3Vector& pos);
-    void SetTexture(HTEXTURE texture);
+    void SetTextures(std::shared_ptr<const ChainTextures> textures);
     void Render(uint32_t boltId, const C3Vector& cameraPos);
     void Update(float elapsed);
 };
@@ -92,7 +118,7 @@ class CLightningManager {
 
     CLightningManager();
     ~CLightningManager();
-    uint32_t Add(void (*coordUpdate)(void*, uint32_t, C3Vector*, C3Vector*), void* param, const SpellChainEffectsRec* chainEffects);
+    uint32_t Add(void (*coordUpdate)(void*, uint32_t, C3Vector*, C3Vector*), void* param, const SpellChainRow* chainEffects);
     CLightning* GetTempPtr(uint32_t index);
     void Move(uint32_t boltId, C3Vector* src, C3Vector* dst);
     void Remove(uint32_t boltId);
