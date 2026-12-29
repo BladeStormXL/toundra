@@ -30,7 +30,7 @@ constexpr size_t MOST_LARGE = 4;
 /// All questions at once with HTTP/1.1, each on a connection of its own, of such a server.
 constexpr size_t MOST_CONNECTIONS = 8;
 /// The same with HTTP/2, on one connection: a server should take 100 there (RFC 9113, 6.5.2), and common ones do.
-constexpr size_t MOST_SHARED = 64;
+constexpr size_t MOST_SHARED = 32;
 /// One of so many stays free for what a thread waits for, and one at least.
 constexpr size_t FREE_SHARE = 8;
 /// A piece that is refused while others come is asked for so many times, each after a longer pause, up to this one.
