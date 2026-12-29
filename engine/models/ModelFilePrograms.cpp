@@ -238,7 +238,7 @@ bool IsWindow(const CM2Scene& scene) {
 }
 
 bool Applies(const CM2Scene& scene) {
-    return s_sky || (scene.m_isWindow ? s_source.windows && s_source.windows() : s_source.applies(scene));
+    return s_sky || scene.m_isWindow || s_source.applies(scene);
 }
 
 /// The counts of the windows, from nothing in a new frame.
@@ -2206,7 +2206,7 @@ void ModelFilePrograms::NoteLateInWindow(uint32_t count) {
 }
 
 bool ModelFilePrograms::DrawsWindows() {
-    return s_enabled && s_source.windows && s_source.windows();
+    return s_enabled && s_source.applies;
 }
 
 bool ModelFilePrograms::IsLateInWindow(CM2Model& model, uint64_t targets) {

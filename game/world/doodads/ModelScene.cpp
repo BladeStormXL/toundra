@@ -138,6 +138,5 @@ void ModelScene::Register() {
             // As the renderer of the buildings has it: no maps of the sun without its shadow.
             ways.shadowMaps = ways.shadowMaps && quality.shadows;
         },
-        HasOwnLight, FitLight, ScreenPassDraw::HasModels, [] { return PlayerLamp::FindBearer(); }, FindDecalUse, TakesDecals,
-        [] { return true; }, AddBuildingLamps });
+        HasOwnLight, FitLight, ScreenPassDraw::HasModels, [] { return PlayerLamp::FindBearer(); }, FindDecalUse, TakesDecals, AddBuildingLamps });
 }
