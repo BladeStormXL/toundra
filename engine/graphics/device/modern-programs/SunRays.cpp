@@ -25,6 +25,10 @@ constexpr float STEP_FACTOR = 135.0f;
 /// Clip space is two wide, a picture one.
 constexpr float PICTURE_OF_CLIP = 0.5f;
 
+/// What a spread leaves of an open sky, and what gives the glare of 1 to 4 spreads the strength three of them have.
+constexpr float LEFT_BY_A_SPREAD = 0.6f;
+constexpr std::array<float, MAX_SUN_RAY_SPREADS> STRENGTH_OF_SPREADS = { LEFT_BY_A_SPREAD * LEFT_BY_A_SPREAD, LEFT_BY_A_SPREAD, 1.0f, 1.0f / LEFT_BY_A_SPREAD };
+
 /// The registers.
 constexpr uint32_t BLOCK = 1;
 constexpr uint32_t FACTOR_BLOCK = 2;
@@ -61,7 +65,16 @@ float Smooth(float from, float to, float value) {
 }
 
 uint32_t Spreads(const SunRayValues& values) {
-    return std::clamp(values.spreads, 1u, MAX_SUN_RAY_SPREADS);
+    return SUN_RAY_SPREADS_BOUNDS.Hold(values.spreads, SunRayValues().spreads);
+}
+
+/// @p value, or @p usual for what is no number.
+float Number(float value, float usual) {
+    return std::isfinite(value) ? value : usual;
+}
+
+float Factor(const SunRayValues& values, size_t spread) {
+    return Number(values.factors[spread], SunRayValues().factors[spread]);
 }
 
 bool CanHaveRays(const SunRaySettings& settings, const SunRayHas& has) {
@@ -148,8 +161,8 @@ SunRayChoice ChooseSunRays(const SunRaySettings& settings, const SunRayHas& has,
     }
 
     choice.sun = sun;
-    choice.reach = std::clamp(values.reach * light.length / USUAL.length, 0.0f, 1.0f);
-    choice.alpha = std::max(values.strength * std::min(light.strength, MOST_STRENGTH) / USUAL.strength, 0.0f) * sun.share;
+    choice.reach = std::clamp(Number(Number(values.reach, SunRayValues().reach) * light.length / USUAL.length, 0.0f), 0.0f, 1.0f);
+    choice.alpha = std::max(Number(Number(values.strength, SunRayValues().strength) * std::min(light.strength, MOST_STRENGTH) / USUAL.strength, 0.0f), 0.0f) * sun.share * STRENGTH_OF_SPREADS[Spreads(values) - 1];
     choice.colour = light.colour;
     choice.colourShare = std::clamp(light.colourShare, 0.0f, 1.0f);
     return choice;
@@ -165,7 +178,8 @@ SunRayPictures DescribeSunRayPictures(const SunRaySettings& settings, const SunR
         return {};
     }
 
-    SunRayPictures pictures = { ScaledSize(width, values.scale), ScaledSize(height, values.scale), values.format };
+    const PictureScale scale = std::min(values.scale, PictureScale::Quarter);
+    SunRayPictures pictures = { ScaledSize(width, scale), ScaledSize(height, scale), values.format };
     pictures.bytes = uint64_t{ 2 } * pictures.width * pictures.height * PictureFormatBytes(pictures.format);
     return pictures;
 }
@@ -179,14 +193,18 @@ bool FillSunRayCorners(std::span<std::byte> to) {
 
 bool FillSunRayMask(const SunRayValues& values, std::span<std::byte> to) {
     MaskBlock block;
-    block.threshold.x = values.skyDepth;
+    block.threshold.x = Number(values.skyDepth, SunRayValues().skyDepth);
     block.coordinates = { PICTURE_OF_CLIP, PICTURE_OF_CLIP, PICTURE_OF_CLIP, PICTURE_OF_CLIP };
     return Give(block, to);
 }
 
 bool FillSunRaySpread(const SunRayChoice& choice, const SunRayValues& values, std::span<std::byte> to) {
-    const auto factors = std::span(values.factors).first(Spreads(values));
-    const float longest = std::max(*std::ranges::max_element(factors), 1.0e-6f);
+    float longest = 1.0e-6f;
+
+    for (uint32_t spread = 0; spread < Spreads(values); spread++) {
+        longest = std::max(longest, Factor(values, spread));
+    }
+
     // So that the last sample of the longest spread is at the share of the way to the sun the length says.
     const float step = PICTURE_OF_CLIP / (STEP_FACTOR * SAMPLES * longest);
 
@@ -202,7 +220,7 @@ bool FillSunRayFactors(const SunRayValues& values, std::span<std::byte> to) {
     static_assert(sizeof(rows) == SUN_RAY_FACTORS_BYTES);
 
     for (size_t spread = 0; spread < rows.size(); spread++) {
-        rows[spread].x = values.factors[spread];
+        rows[spread].x = Factor(values, spread);
     }
 
     return Give(rows, to);
