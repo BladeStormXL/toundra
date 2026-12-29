@@ -18,6 +18,7 @@
 #include "engine/blizzard-core/streaming/Streaming.h"
 #include "engine/blizzard-core/debug/ErrorStack.h"
 #include "engine/blizzard-core/files/File.h"
+#include "engine/blizzard-core/files/StorageFiles.h"
 #include "engine/blizzard-core/debug/Log.h"
 #include "engine/blizzard-core/memory/MemoryStorm.h"
 #include "engine/blizzard-core/text/Path.h"
@@ -162,6 +163,8 @@ static bool IsArchiveName(const char* name) {
 uint32_t SFile::s_locale;
 
 char SFile::m_basePath[260];
+/// The error of Storm is one for all the threads.
+static thread_local bool s_wasUnreadable;
 
 char System_SFile2::s_dataPath[260];
 
@@ -257,6 +260,14 @@ int32_t STORMAPI SFile::EnableDirectAccess(uint32_t access) {
 }
 
 bool STORMAPI SFile::FileGetIsLocalAmount(const char* name, int64_t& local, int64_t& total) {
+    Casc::CatalogueEntry stored;
+
+    if (StorageFiles::FindStored(name, stored)) {
+        local += stored.size;
+        total += stored.size;
+        return true;
+    }
+
     return Blizzard::Mopaq::SFileGetIsLocalAmount(name, local, total);
 }
 
@@ -487,7 +498,8 @@ int32_t STORMAPI SFile::SetFilePointer(SFileImpl* file, int32_t distance, int32_
             break;
         }
 
-        case SFILE_MEMORY: {
+        case SFILE_MEMORY:
+        case SFILE_STORAGE: {
             // From the start, from here or from the end, never before the start.
             if (method <= 2) {
                 const int64_t from = method == 0 ? 0 : method == 1 ? file->m_position : file->m_size;
@@ -647,7 +659,8 @@ int32_t STORMAPI SFile::FileExistsInArchives(const char* name) {
         return 1;
     }
 
-    int32_t result = Blizzard::Mopaq::SFileFileExists(nullptr, name, 0, nullptr);
+    StorageFiles::Place place;
+    int32_t result = Blizzard::Mopaq::SFileFileExists(nullptr, name, 0, nullptr) || StorageFiles::Find(name, place);
 
     if (result) {
         SErrSetLastError(STORM_ERROR_FILE_NOT_FOUND);
@@ -657,6 +670,15 @@ int32_t STORMAPI SFile::FileExistsInArchives(const char* name) {
 }
 
 int32_t STORMAPI SFileLoadFileEx(SArchive* archive, const char* name, void** data, uint32_t* size, uint32_t extra, uint32_t flags, SOVERLAPPED* overlapped) {
+    StorageFiles::Place place;
+
+    if (!archive && StorageFiles::Find(name, place)) {
+        const bool raw = SFile::SetRawNames(true);
+        const int32_t read = SFile::ReadFile(nullptr, name, data, size, extra, flags, overlapped);
+        SFile::SetRawNames(raw);
+        return read;
+    }
+
     bool result = Blizzard::Mopaq::SFileLoadFile(reinterpret_cast<System_SFile::ARCHIVEREC*>(archive), name, data, size, extra, flags);
 
     if (!result) {
@@ -817,6 +839,38 @@ int32_t STORMAPI SFileReadFile(SFileImpl* file, void* buffer, uint32_t count, ui
             return read == count;
         }
 
+        case SFILE_STORAGE: {
+            Blizzard::Lock::ScopedMutex lock(file->m_lock->m_mutex);
+            const uint32_t available = file->m_position >= file->m_size ? 0 : file->m_size - file->m_position;
+            const uint32_t read = std::min(available, count);
+
+            const Casc::ReadResult result = read ? file->m_packed->Read(file->m_position, { static_cast<uint8_t*>(buffer), read }) : Casc::ReadResult::Read;
+
+            // Said to the caller, who has another way or shows the file as missing: a storage is damaged one file at a time.
+            if (result != Casc::ReadResult::Read) {
+                fprintf(stderr, "storage: %s cannot be read\n", file->m_name);
+
+                if (bytesRead) {
+                    *bytesRead = 0;
+                }
+
+                SErrSetLastError(result == Casc::ReadResult::NoMemory ? STORM_ERROR_NOT_ENOUGH_MEMORY : STORM_ERROR_FILE_CORRUPTED);
+                return 0;
+            }
+
+            file->m_position += read;
+
+            if (bytesRead) {
+                *bytesRead = read;
+            }
+
+            if (read != count) {
+                SErrSetLastError(STORM_ERROR_HANDLE_EOF);
+            }
+
+            return read == count;
+        }
+
         default: {
             return 0;
         }
@@ -864,7 +918,8 @@ uint32_t STORMAPI SFileGetFileSize(SFileImpl* file, uint32_t* sizeHigh) {
         }
 
         case SFILE_COMPRESSED:
-        case SFILE_MEMORY: {
+        case SFILE_MEMORY:
+        case SFILE_STORAGE: {
             if (sizeHigh) {
                 *sizeHigh = 0;
             }
@@ -946,7 +1001,7 @@ void System_SFile2::BuildFileSystemHash() {
     Blizzard::Log::Flush(0);
 }
 
-bool System_SFile2::FindFile(const char* name, char* path, uint32_t size, uint32_t flags, SFILE_TYPE* type, System_SFile::ARCHIVEREC** archive) {
+bool System_SFile2::FindFile(const char* name, char* path, uint32_t size, uint32_t flags, SFILE_TYPE* type, System_SFile::ARCHIVEREC** archive, StorageFiles::Place* place) {
     if (System_SFile::ArchivesOnly() && !IsArchiveName(name)) {
         return false;
     }
@@ -1027,6 +1082,20 @@ bool System_SFile2::FindFile(const char* name, char* path, uint32_t size, uint32
         return true;
     }
 
+    StorageFiles::Place stored;
+
+    if (StorageFiles::Find(name, stored)) {
+        const bool isLoose = !stored.loosePath.empty();
+        Blizzard::String::Copy(path, isLoose ? stored.loosePath.c_str() : name, size);
+        *type = isLoose ? SFILE_PLAIN : SFILE_STORAGE;
+
+        if (place) {
+            *place = std::move(stored);
+        }
+
+        return true;
+    }
+
     return false;
 }
 
@@ -1037,7 +1106,11 @@ int32_t STORMAPI SFile::FileExistsEx(const char* name, uint32_t flags) {
     char path[260];
     SFILE_TYPE type;
 
-    return AskProvider(asked, name, nullptr) || System_SFile2::FindFile(name, path, sizeof(path), flags, &type, nullptr);
+    return AskProvider(asked, name, nullptr) || System_SFile2::FindFile(name, path, sizeof(path), flags, &type, nullptr, nullptr);
+}
+
+bool SFile::WasUnreadable() {
+    return s_wasUnreadable;
 }
 
 int32_t STORMAPI SFile::OpenEx(SArchive* archive, const char* name, uint32_t flags, SFileImpl** result) {
@@ -1080,13 +1153,15 @@ int32_t STORMAPI SFile::OpenEx(SArchive* archive, const char* name, uint32_t fla
     }
 
     *result = nullptr;
+    s_wasUnreadable = false;
 
     System_SFile::ARCHIVEREC* handle = nullptr;
     SFILE_TYPE type;
     char path[260];
+    StorageFiles::Place place;
 
     if (!archive) {
-        if (!System_SFile2::FindFile(name, path, sizeof(path), flags, &type, &handle)) {
+        if (!System_SFile2::FindFile(name, path, sizeof(path), flags, &type, &handle, &place)) {
             SErrSetLastError(STORM_ERROR_FILE_NOT_FOUND);
             return 0;
         }
@@ -1130,6 +1205,22 @@ int32_t STORMAPI SFile::OpenEx(SArchive* archive, const char* name, uint32_t fla
             break;
         }
 
+        case SFILE_STORAGE: {
+            (*result)->m_packed = StorageFiles::OpenFile(place.entry);
+
+            // Before its size is told: who opens a file takes the memory for it, then reads it.
+            if ((*result)->m_packed->Check() != Casc::ReadResult::Read) {
+                fprintf(stderr, "storage: %s cannot be read\n", name);
+                goto fail;
+            }
+
+            (*result)->m_name = Blizzard::String::Duplicate(name);
+            (*result)->m_size = place.entry.size;
+            (*result)->m_position = 0;
+            opened = 1;
+            break;
+        }
+
         default: {
             return 0;
         }
@@ -1148,6 +1239,7 @@ int32_t STORMAPI SFile::OpenEx(SArchive* archive, const char* name, uint32_t fla
 
     (*result)->m_type = SFILE_MEMORY;
     (*result)->m_position = 0;
+    (*result)->m_packed.reset();
 
     return opened;
 
@@ -1157,6 +1249,11 @@ fail:
     }
 
     *result = nullptr;
+    s_wasUnreadable = type == SFILE_STORAGE || !place.loosePath.empty();
+
+    if (s_wasUnreadable) {
+        SErrSetLastError(STORM_ERROR_FILE_CORRUPTED);
+    }
 
     return 0;
 }
@@ -1168,7 +1265,7 @@ int32_t STORMAPI SFile::FileExists(const char* name) {
     char path[260];
     SFILE_TYPE type;
 
-    return AskProvider(asked, name, nullptr) || System_SFile2::FindFile(name, path, sizeof(path), 0, &type, nullptr);
+    return AskProvider(asked, name, nullptr) || System_SFile2::FindFile(name, path, sizeof(path), 0, &type, nullptr, nullptr);
 }
 
 int32_t STORMAPI SFile::ReadFile(SArchive* archive, const char* name, void** data, uint32_t* size, uint32_t extra, uint32_t flags, SOVERLAPPED* overlapped) {
@@ -1335,6 +1432,12 @@ struct FolderNames {
         static_cast<FolderNames*>(parms.m_cookie)->Add(parms.m_filename, parms.m_isDir);
         return true;
     }
+
+    void AddFolder(const char* path) {
+        if (Blizzard::File::IsDirectory(path)) {
+            Blizzard::File::ProcessDirFast(path, this, FolderNames::AddOfDisk, false);
+        }
+    }
 };
 
 /** The open archives in the order the files are looked for, held while this lives. */
@@ -1381,7 +1484,7 @@ bool SFile::ListFolder(const char* folder, void (*callback)(const char* name, bo
         OpenArchives open;
         SFileFailingReads failing;
 
-        if (open.m_archives.empty()) {
+        if (open.m_archives.empty() && !StorageFiles::IsMounted()) {
             return false;
         }
 
@@ -1407,10 +1510,17 @@ bool SFile::ListFolder(const char* folder, void (*callback)(const char* name, bo
                 System_SFile::ConvertRelativePathName(path.c_str(), absolute);
             }
 
-            if (Blizzard::File::IsDirectory(absolute)) {
-                Blizzard::File::ProcessDirFast(absolute, &names, FolderNames::AddOfDisk, false);
-            }
+            names.AddFolder(absolute);
         }
+
+        for (const std::string& loose : StorageFiles::GetLooseFolders()) {
+            std::string path = loose + names.m_prefix;
+            path.pop_back();
+            names.AddFolder(path.c_str());
+        }
+
+        names.m_view.clear();
+        StorageFiles::ListStored(names.m_prefix, FolderNames::AddListed, &names);
     }
 
     // Only what a read finds: a list may name a file its archive has not, or one that an archive looked at first says is deleted.
@@ -1420,7 +1530,7 @@ bool SFile::ListFolder(const char* folder, void (*callback)(const char* name, bo
         char path[260];
         SFILE_TYPE type;
         std::string name = names.m_prefix + it->second.m_name;
-        bool there = it->second.m_isFolder ? IsArchiveName(name.c_str()) : System_SFile2::FindFile(name.c_str(), path, sizeof(path), 0, &type, nullptr);
+        bool there = it->second.m_isFolder ? IsArchiveName(name.c_str()) : System_SFile2::FindFile(name.c_str(), path, sizeof(path), 0, &type, nullptr, nullptr);
         it = there ? std::next(it) : names.m_entries.erase(it);
     }
 

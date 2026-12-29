@@ -116,6 +116,7 @@ void CMapDoodadDef::UpdateBounds() {
     }
 
     CWorldMath::TransformAABox(this->mat, collisionBox, this->collideExt);
+    CMap::SolidsChanged();
 
     C3Vector center;
     center.x = (collisionBox.t.x + collisionBox.b.x) * 0.5f;
@@ -455,6 +456,7 @@ void CMapDoodadDef::Update(const C44Matrix& newMat) {
     this->sphere.r = this->scale * localSphere.r;
     CWorldMath::TransformAABox(this->mat, box, this->bbox);
     CWorldMath::TransformAABox(this->mat, collisionBox, this->collideExt);
+    CMap::SolidsChanged();
     CM2Model* model = this->model;
     model->SetWorldTransform(this->mat);
     SI2::Set3DPosition(&this->soundKitObject, &this->position);

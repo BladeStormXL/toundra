@@ -28,3 +28,9 @@ target_link_libraries(BlizzardCore
     PRIVATE
         Audio
 )
+
+# The storage the files of the game may come from. It uses the MD5 of this one.
+target_link_libraries(BlizzardCore
+    PRIVATE
+        Casc
+)

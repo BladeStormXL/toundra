@@ -122,6 +122,7 @@ class CLayoutFrame {
     int32_t GetRect(CRect* rect);
     BOOL HasAnyFramepoints();
     void GetVerticalFramePoint(const FRAMEPOINT* points, int32_t count, float& y);
+    bool IsAnchoredTo(const CLayoutFrame* frame) const;
     uint32_t IsProtected();
     BOOL IsResizeDependency(CLayoutFrame* pNewDependentFrame);
     uint32_t IsResizePending();

@@ -10,6 +10,7 @@
 #include <system_error>
 #include <vector>
 #include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/blizzard-core/files/StorageFiles.h"
 #include "engine/blizzard-core/mpq/MPQGlobals.h"
 #include "engine/blizzard-core/mpq/SFile.h"
 #include "engine/blizzard-core/mpq/SFileArchives.h"
@@ -227,6 +228,14 @@ static void ReportArchives(FILE* file) {
         fprintf(file, "  %4d  %s\n", archive->priority, archive->name);
     }
 
+    for (const std::string& folder : StorageFiles::GetLooseFolders()) {
+        fprintf(file, "  over the storage: %s\n", folder.c_str());
+    }
+
+    if (StorageFiles::IsOpen()) {
+        fprintf(file, "  storage: %s\n", StorageFiles::Describe().c_str());
+    }
+
     fprintf(file, "\n");
 }
 
@@ -316,7 +325,7 @@ static void ReportFile(FILE* file, const char* name, const char* stockMd5 = null
     SFILE_TYPE type = SFILE_PLAIN;
     System_SFile::ARCHIVEREC* winner = nullptr;
 
-    if (!System_SFile2::FindFile(lookup.c_str(), path, sizeof(path), 0, &type, &winner)) {
+    if (!System_SFile2::FindFile(lookup.c_str(), path, sizeof(path), 0, &type, &winner, nullptr)) {
         fprintf(file, "    used: NOT FOUND\n");
         return;
     }
@@ -339,7 +348,13 @@ static void ReportFile(FILE* file, const char* name, const char* stockMd5 = null
     if (type == SFILE_PLAIN) {
         fprintf(file, "    used: LOOSE FILE %s  md5 %s%s\n", path, usedMd5.c_str(), state);
     } else {
-        fprintf(file, "    used: %s  md5 %s%s\n", winner ? winner->name : "(archive)", usedMd5.c_str(), state);
+        fprintf(file, "    used: %s  md5 %s%s\n", winner ? winner->name : type == SFILE_STORAGE ? "the storage" : "(archive)", usedMd5.c_str(), state);
+    }
+
+    Casc::CatalogueEntry stored;
+
+    if (StorageFiles::FindStored(lookup.c_str(), stored)) {
+        fprintf(file, "    in %-48s size %10u  file %u, key %s\n", "the storage", stored.size, stored.number, stored.key.Text().c_str());
     }
 
     for (System_SFile::ARCHIVEREC* archive : GetArchives()) {

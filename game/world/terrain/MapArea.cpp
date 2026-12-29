@@ -579,6 +579,7 @@ void CMapArea::PostloadCallback(void* param) {
     const bool readFailed = area->asyncObject->readFailed != 0;
     AsyncFileReadDestroyObject(area->asyncObject);
     area->asyncObject = nullptr;
+    CMap::SolidsChanged();
 
     std::unique_ptr<TerrainTileLoad> load(area->load);
     area->load = nullptr;

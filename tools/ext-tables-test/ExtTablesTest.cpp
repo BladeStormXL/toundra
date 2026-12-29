@@ -3220,6 +3220,7 @@ int wmain(int argc, wchar_t** argv) {
 
     ListsCases();
     ProgressCases();
+    StorageCases();
     ShaderCases();
     XmlCases();
     DrawingCases();

@@ -86,9 +86,6 @@ CAaSphere SphereOf(const CAaBox& box, float radius) {
 } // namespace
 
 
-TSGrowableArray<C3Vector> CM2Model::s_collisionPositions;
-
-TSGrowableArray<uint32_t> CM2Model::s_collisionCodes;
 
 TSGrowableArray<M2ModelCallback> CM2Model::s_callbacks;
 
@@ -2687,19 +2684,22 @@ void CM2Model::GetCollisionFacets(const CAaBox& box, const C44Matrix& transform,
     const ModelData& data = this->m_shared->Model();
     const std::span<const C3Vector> sourcePositions = data.collisionPositions;
     const uint32_t positionCount = static_cast<uint32_t>(sourcePositions.size());
+    // Kept for their memory; several threads ask at the same time.
+    static thread_local std::vector<C3Vector> t_positions;
+    static thread_local std::vector<uint32_t> t_codes;
 
-    if (CM2Model::s_collisionPositions.Count() < positionCount) {
-        CM2Model::s_collisionPositions.SetCount(positionCount);
+    if (t_positions.size() < positionCount) {
+        t_positions.resize(positionCount);
+        t_codes.resize(positionCount);
     }
 
-    if (CM2Model::s_collisionCodes.Count() < positionCount) {
-        CM2Model::s_collisionCodes.SetCount(positionCount);
-    }
+    C3Vector* const positions = t_positions.data();
+    uint32_t* const codes = t_codes.data();
 
     for (uint32_t i = 0; i < positionCount; i++) {
-        C3Vector* position = &CM2Model::s_collisionPositions.m_data[i];
+        C3Vector* position = &positions[i];
         *position = sourcePositions[i] * transform;
-        uint32_t* code = &CM2Model::s_collisionCodes.m_data[i];
+        uint32_t* code = &codes[i];
         *code = 0;
 
         if (box.b.x <= position->x) {
@@ -2755,7 +2755,6 @@ void CM2Model::GetCollisionFacets(const CAaBox& box, const C44Matrix& transform,
         rotation.c2 = rotation.c2 * scale;
     }
 
-    uint32_t* codes = CM2Model::s_collisionCodes.m_data;
     uint32_t count = facets.Count();
 
     for (uint32_t i = 0; i < data.collisionNormals.size(); i++) {
@@ -2767,7 +2766,6 @@ void CM2Model::GetCollisionFacets(const CAaBox& box, const C44Matrix& transform,
     }
 
     facets.Reserve(count, 0);
-    codes = CM2Model::s_collisionCodes.m_data;
 
     for (uint32_t i = 0; i < data.collisionNormals.size(); i++) {
         const uint16_t* const indices = &data.collisionIndices[i * 3];
@@ -2777,9 +2775,9 @@ void CM2Model::GetCollisionFacets(const CAaBox& box, const C44Matrix& transform,
         }
 
         CFacet* facet = facets.New();
-        facet->vertices[0] = CM2Model::s_collisionPositions.m_data[indices[0]];
-        facet->vertices[1] = CM2Model::s_collisionPositions.m_data[indices[1]];
-        facet->vertices[2] = CM2Model::s_collisionPositions.m_data[indices[2]];
+        facet->vertices[0] = positions[indices[0]];
+        facet->vertices[1] = positions[indices[1]];
+        facet->vertices[2] = positions[indices[2]];
 
 #if defined(WOWDECOMP_ASSERTIONS)
         // Assertion builds only (12213 M2Model.cpp:5153-5155).
@@ -2815,7 +2813,6 @@ void CM2Model::GetCollisionFacets(const CAaBox& box, const C44Matrix& transform,
             SErrDisplayAppFatal("GetCollisionFacets: bad plane eq (%f,%f,%f,%f)", facet->plane.n.x, facet->plane.n.y, facet->plane.n.z, facet->plane.d);
         }
 #endif
-        codes = CM2Model::s_collisionCodes.m_data;
     }
 }
 

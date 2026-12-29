@@ -17,6 +17,7 @@
 #include <ankerl/unordered_dense.h>
 #include "engine/base/Processor.h"
 #include "engine/blizzard-core/files/SFile2-Core.h"
+#include "engine/blizzard-core/files/StorageFiles.h"
 #include "engine/blizzard-core/mpq/MPQGlobals.h"
 #include "engine/graphics/device/CGxDevice.h"
 #include "engine/graphics/device/shader-translator/Interface.h"
@@ -119,7 +120,7 @@ static int32_t AddShaderName(const char* fileName, void* param) {
 }
 
 /**
- * The names of all open archives, whatever opened them: an archive adds names, the client's search order chooses the file.
+ * The names of all open archives, whatever opened them, and of the storage: each adds names, the client's search order chooses the file.
  */
 static void ListShaders(ShaderNames& names) {
     std::vector<System_SFile::ARCHIVEREC*> archives;
@@ -134,6 +135,8 @@ static void ListShaders(ShaderNames& names) {
         SArchive archive = { SARCHIVE_MPQ, record };
         SFile::List(&archive, AddShaderName, &names);
     }
+
+    StorageFiles::List("Shaders\\", AddShaderName, &names);
 }
 
 /// The start of a .bls file.

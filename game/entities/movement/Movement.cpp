@@ -265,10 +265,12 @@ uint32_t CMovement_C::GetMoveStartTime(uint32_t elapsed) {
     }
 
     this->m_moveStartDelay += elapsed;
-    uint32_t delay = this->m_moveStartDelay;
+    return CMovement_C::CalcMoveStartTime(this->m_moveStartDelay, this->m_anchorElapsedMs);
+}
 
+uint32_t CMovement_C::CalcMoveStartTime(uint32_t delay, uint32_t anchorElapsed) {
     if (delay <= 500) {
-        return this->m_anchorElapsedMs;
+        return anchorElapsed;
     }
 
     int32_t lag = delay - 1500;
@@ -283,7 +285,7 @@ uint32_t CMovement_C::GetMoveStartTime(uint32_t elapsed) {
         ramp = 1000;
     }
 
-    int32_t time = this->m_anchorElapsedMs - lag;
+    int32_t time = anchorElapsed - lag;
 
     if (time < 0) {
         time = 0;
@@ -296,6 +298,26 @@ uint32_t CMovement_C::GetMoveStartTime(uint32_t elapsed) {
     }
 
     return result;
+}
+
+/** Bends the way to where the next event has the mover. False, and nothing is done, when that is too far to go in the time. */
+bool CMovement_C::InterpolatePosition(const CPlayerMoveEvent& next, float t, uint32_t elapsed, C3Vector& position) const {
+    float inverse = 1.0f - t;
+    C3Vector interpolated;
+    interpolated.x = (next.position.x - this->m_interpolationPos.x * t) * inverse + position.x * t;
+    interpolated.y = (next.position.y - this->m_interpolationPos.y * t) * inverse + position.y * t;
+    interpolated.z = (next.position.z - this->m_interpolationPos.z * t) * inverse + position.z * t;
+
+    float dx = interpolated.x - this->m_position.x;
+    float dy = interpolated.y - this->m_position.y;
+    float maxDistance = elapsed * 0.001f * 60.0f;
+
+    if (dx * dx + dy * dy + 0.00000095367432f <= maxDistance * maxDistance) {
+        position = interpolated;
+        return true;
+    }
+
+    return false;
 }
 
 int32_t CMovement_C::Interpolate(uint32_t now, uint32_t elapsed, C3Vector* position, float* facing, float* pitch) {
@@ -312,21 +334,8 @@ int32_t CMovement_C::Interpolate(uint32_t now, uint32_t elapsed, C3Vector* posit
     float t = (float)delta / (float)this->m_interpolation;
     float inverse = 1.0f - t;
 
-    if (this->m_moveFlags2 & MOVEFLAG2_INTERPOLATED_MOVEMENT) {
-        C3Vector interpolated;
-        interpolated.x = (next->position.x - this->m_interpolationPos.x * t) * inverse + position->x * t;
-        interpolated.y = (next->position.y - this->m_interpolationPos.y * t) * inverse + position->y * t;
-        interpolated.z = (next->position.z - this->m_interpolationPos.z * t) * inverse + position->z * t;
-
-        float dx = interpolated.x - this->m_position.x;
-        float dy = interpolated.y - this->m_position.y;
-        float maxDistance = elapsed * 0.001f * 60.0f;
-
-        if (dx * dx + dy * dy + 0.00000095367432f <= maxDistance * maxDistance) {
-            *position = interpolated;
-        } else {
-            this->m_moveFlags2 &= ~MOVEFLAG2_INTERPOLATED_MOVEMENT;
-        }
+    if ((this->m_moveFlags2 & MOVEFLAG2_INTERPOLATED_MOVEMENT) && !this->InterpolatePosition(*next, t, elapsed, *position)) {
+        this->m_moveFlags2 &= ~MOVEFLAG2_INTERPOLATED_MOVEMENT;
     }
 
     if (this->m_moveFlags2 & MOVEFLAG2_INTERPOLATED_TURNING) {
@@ -2532,6 +2541,60 @@ done:
     this->m_unit->m_modelFlags &= ~OBJECT_MODEL_FLAGS::OBJECT_MODEL_FLAG_COLLIDE_MOVEMENT;
 }
 
+bool CMovement_C::IsOnItsWay(uint32_t time, uint32_t elapsed) const {
+    constexpr uint32_t other = MOVEMENTFLAG_SPLINE_ENABLED | MOVEMENTFLAG_ONTRANSPORT | MOVEMENTFLAG_SWIMMING_OR_FLYING_MASK
+        | MOVEMENTFLAG_HOVER | MOVEMENTFLAG_ROOT | MOVEMENTFLAG_WATERWALKING | MOVEMENTFLAG_TURN_MASK | MOVEMENTFLAG_PITCH_MASK | MOVEMENTFLAG_ASCEND_DESCEND_MASK;
+
+    // Longer than that, the way is cut.
+    if (!elapsed || elapsed > 250 || !(this->m_flags & MOVEMENTFLAG_MOVING_MASK) || (this->m_flags & other) || this->m_transportGUID) {
+        return false;
+    }
+
+    const CPlayerMoveEvent* event = this->m_moveQueue.Head();
+
+    if (event && static_cast<int32_t>(event->eventTime - time) < 0) {
+        return false;
+    }
+
+    // The way of the own character is cut by the messages it sends.
+    return this->m_unit->m_obj->m_guid != Units::s_activeMover && !this->CanCollideWhileFlying() && World::IsValidPosition(this->m_position.x, this->m_position.y, this->m_position.z, 2.0f);
+}
+
+bool CMovement_C::FindNextTarget(uint32_t time, uint32_t elapsed, C3Vector& target) const {
+    C3Vector move;
+
+    if (this->IsSplineMover()) {
+        C3Vector point;
+
+        if (!this->FindPointOfPlainSpline(time, point)) {
+            return false;
+        }
+
+        move = C3Vector(point.x - this->m_anchorPos.x, point.y - this->m_anchorPos.y, point.z - this->m_anchorPos.z);
+    } else {
+        const uint32_t start = CMovement_C::CalcMoveStartTime(this->m_moveStartDelay + elapsed, this->m_anchorElapsedMs + elapsed);
+
+        // It waits a while at the start of its way.
+        if (start) {
+            this->PlotUnitMovement(start, &move, nullptr, nullptr);
+        }
+
+        const CPlayerMoveEvent* next = this->m_moveQueue.Head();
+
+        if (next && (this->m_moveFlags2 & MOVEFLAG2_INTERPOLATED_MOVEMENT)) {
+            const int32_t delta = next->eventTime - (time - elapsed);
+            C3Vector bent(this->m_anchorPos.x + move.x, this->m_anchorPos.y + move.y, this->m_anchorPos.z + move.z);
+
+            if (this->InterpolatePosition(*next, (float)delta / (float)this->m_interpolation, elapsed, bent)) {
+                move = C3Vector(bent.x - this->m_anchorPos.x, bent.y - this->m_anchorPos.y, bent.z - this->m_anchorPos.z);
+            }
+        }
+    }
+
+    target = C3Vector(move.x + this->m_anchorPos.x, this->m_anchorPos.y + move.y, this->m_anchorPos.z + move.z);
+    return true;
+}
+
 void CMovement_C::MoveUnits(uint32_t time, uint32_t lastUpdateTime) {
     CMovementGlobals* globals = MovementGetGlobals();
 
@@ -2539,6 +2602,7 @@ void CMovement_C::MoveUnits(uint32_t time, uint32_t lastUpdateTime) {
         return;
     }
 
+    CMovement_C::AskAhead(time, lastUpdateTime);
     CMovement_C* mover = globals->movers.Head();
 
     while (mover) {
@@ -2547,11 +2611,14 @@ void CMovement_C::MoveUnits(uint32_t time, uint32_t lastUpdateTime) {
         if (mover->m_flags & MOVEMENTFLAG_SPLINE_ENABLED) {
             mover->SkipTime(time - lastUpdateTime);
         } else {
+            mover->TakeLinkAhead();
             mover->ExecuteMovement(time, lastUpdateTime);
         }
 
         mover = next;
     }
+
+    CMovement_C::ForgetAhead();
 }
 
 int32_t CMovement_C::PlotUnitSplineMovement(uint32_t time, uint32_t elapsed, C3Vector* position) {

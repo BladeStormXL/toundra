@@ -11,7 +11,7 @@
 #include "engine/blizzard-core/files/IOChecksumUnit.h"
 #include "engine/blizzard-core/files/IOFileUnit.h"
 #include "engine/blizzard-core/files/IOUnitContainer.h"
-#include "engine/blizzard-core/mpq/DirectPathIndex.h"
+#include "engine/blizzard-core/files/DirectPathIndex.h"
 #include "engine/blizzard-core/mpq/IOMopaqUnit.h"
 #include "engine/blizzard-core/mpq/MPQEncrypt.h"
 #include "engine/blizzard-core/mpq/MPQGlobals.h"

@@ -476,6 +476,17 @@ typedef struct ext_net_api {
 
 /* ---- "files", version 2: the files of the client, read as they are, and the names it asks for. */
 
+/*
+ * The client may take its files from a CASC storage in place of the archives (`storageFolder` of Config.wtf). "The archives"
+ * are then that storage, and "a folder the client opened as an archive" is one of the loose folders over it
+ * (`storageLooseFolders`): all that is said below holds, with these differences.
+ * - A name answers for the language of the client (`language` of ext_host_api.h) or for all languages. A file that is there
+ *   for another language only is not found, by its name or by its number.
+ * - "fdid\<number>.<extension>" is the file of that number, whether it has a name too or not. The extension is not looked at.
+ * - A damaged file answers EXT_FILE_NOT_READ, and the client goes on.
+ * - `list` knows the names of the storage's own list. A file known by its number alone has none and is not told.
+ */
+
 #define EXT_FILE_OK 0
 #define EXT_FILE_NOT_FOUND 1 /* no such file, or the archives are not open yet */
 #define EXT_FILE_TOO_LARGE 2 /* larger than `max_size`; nothing written */
@@ -1256,10 +1267,10 @@ typedef struct ext_progress_api {
 
 /*
  * The client draws with Vulkan. The Direct3D 9 programs of the game (.bls files) are translated once and kept in a pack,
- * Cache\Vulkan\Shaders.pack: the first start makes it from the .bls files of the open archives, behind a window, between
- * EXT_HOST_STAGE_ENGINE and the graphics device. A program the pack does not hold is translated by its first draw, which
- * waits for it. That is the case of the programs of a patch added after the pack was made, and of a file whose name is in
- * no "(listfile)" of the archives: one in a patch folder without that file, or one that only a provider of "files" knows.
+ * Cache\Vulkan\Shaders.pack: the first start makes it from the .bls files of the open archives, or of the storage the
+ * client takes its files from, behind a window, between EXT_HOST_STAGE_ENGINE and the graphics device. A program the pack
+ * does not hold is translated by its first draw, which waits for it. That is the case of the programs of a patch added after the pack was made, and of a file whose name is in
+ * no "(listfile)" of the archives or of the storage: one in a patch folder without that file, or one that only a provider of "files" knows.
  *
  * Every function may be called from any thread, from ext_host_start on.
  */
