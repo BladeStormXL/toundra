@@ -806,12 +806,16 @@ uint32_t AddEffectSurface(WorldRenderer& world, uint32_t ofBatch, Modern::ModelE
 std::optional<EffectPlan> PlanEffects(WorldRenderer& world, ModelRenderer& renderer, const SurfaceEffects& effects, const ModelFileBatch& batch, const Skinning& skinning, bool isTwoSided, ModelCover cover, PassOf pass, float drawnShare) {
     Modern::ModelEffectPlan plan = Modern::PlanModelEffects(Modern::MakeModelKind(batch.material, skinning.vertices, {}, {}), effects.values);
 
-    // The depth of a cut knows nothing of the noise a batch comes and goes by: it is whole for that time.
-    if (plan.depth && drawnShare < 1.0f) {
-        const auto last = std::remove(plan.added.begin(), plan.added.begin() + plan.addedCount, Modern::ModelEffectPart::Band);
-        plan.addedCount = static_cast<uint32_t>(last - plan.added.begin());
-        plan.depth.reset();
-        plan.addedNeedsEqualDepth = batch.material.blend == Modern::ModelBlend::CutOut;
+    if (drawnShare < 1.0f) {
+        // The depth of a cut knows nothing of the noise a batch comes and goes by: it is whole for that time.
+        if (plan.depth) {
+            const auto last = std::remove(plan.added.begin(), plan.added.begin() + plan.addedCount, Modern::ModelEffectPart::Band);
+            plan.addedCount = static_cast<uint32_t>(last - plan.added.begin());
+            plan.depth.reset();
+        }
+
+        // Nor does what is added know it: it shows where the batch wrote its depth.
+        plan.addedNeedsEqualDepth = batch.material.writesDepth && batch.material.blend <= Modern::ModelBlend::CutOut;
     }
 
     const std::span<const Modern::ModelEffectPart> added(plan.added.data(), plan.addedCount);
