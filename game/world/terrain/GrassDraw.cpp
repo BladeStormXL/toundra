@@ -37,6 +37,7 @@
 #include "game/world/map/CMap.h"
 #include "game/world/terrain/CMapChunk.h"
 #include "game/world/terrain/GrassRoom.h"
+#include "game/world/terrain/GrassTurn.h"
 #include "game/world/terrain/GroundPlants.h"
 #include "game/world/time/FrameTime.h"
 #include "game/world/visibility/SortTable.h"
@@ -59,25 +60,38 @@ constexpr int32_t MOST_LAMP_SIZE = 1024;
 /// The distance the picture of the lamps has the texels of modernGrassLampSize for: nearer grass has as many for each yard.
 constexpr float LAMP_SIZE_DISTANCE = 320.0f;
 constexpr uint32_t LAMP_SIZE_STEP = 64;
-/// The most groundEffectDist is: grass that fades over all of it.
-constexpr float MOST_FADE = 320.0f;
-/// Once this many plants were set in a frame, the chunks where grass has started to fade wait for the next one. The nearer ones never do.
-constexpr uint32_t MOST_SET = 4096;
-/// The chunks that are kept, before those out of view for the longest time go; GrassRoom has how many plants.
-constexpr uint32_t MOST_KEPT_CHUNKS = 2048;
+/// The densities a chunk is planted up to, one of which is enough past GROUND_PLANTS_NEAR. Steps of GRASS_DENSITY_STEP.
+constexpr uint32_t PLANTED_DENSITIES[] = { 16, 32, 48, 64, 96, 128, 192, GRASS_FULL_DENSITY };
 /// How far from its middle the size of a plant goes.
 constexpr float SIZE_SPREAD = 0.33f;
 
 /** A model with its picture, which only a map of the newer rows asks for. */
 struct NewerPlant {
+    /// How often a file that is there, but cannot be opened, is asked for: for about a minute. Then the grass of its chunks comes without it.
+    static constexpr uint32_t MOST_TRIES = 60000 / CDetailDoodadData::ASKED_AGAIN_AFTER;
+
     CM2Model* model = nullptr;
     HTEXTURE texture = nullptr;
     uint32_t flags = 0;
     float sway = 1.0f;
     float push = 0.0f;
+    /// The file of the model, 0 for one that is not there, and when it is asked for again as long as there is no model.
+    uint32_t file = 0;
+    uint32_t tries = 0;
+    uint32_t askedAgain = 0;
+
+    void AskModel() {
+        this->model = World::s_m2Scene->CreateModel(FileKey(this->file), 0);
+        this->tries++;
+        this->askedAgain = FrameTime::s_curTimeMs + CDetailDoodadData::ASKED_AGAIN_AFTER;
+
+        if (!this->model && this->tries >= MOST_TRIES) {
+            this->file = 0;
+        }
+    }
 
     /// Whether nothing more is to come.
-    bool IsDone() const { return !this->model || this->texture || this->model->m_shared->GetLoadState() == ModelLoadState::Refused; }
+    bool IsDone() const { return this->model ? this->texture || this->model->m_shared->GetLoadState() == ModelLoadState::Refused : !this->file; }
 };
 
 /** A row of GroundEffectDoodad, of the newer or of the older table. */
@@ -97,8 +111,13 @@ struct Kept {
     /// The number the renderer gave, GrassRenderer::NONE where nothing grows.
     uint32_t chunk = GrassRenderer::NONE;
     uint32_t plants = 0;
+    /// Its plants are those that come under this density.
+    uint32_t density = 0;
     /// The last view it was in.
     uint32_t seen = 0;
+    /// It has none only because a file could not be opened, and is asked for again at this time.
+    bool isForNow = false;
+    uint32_t askedAgain = 0;
 };
 
 enum class Planting : uint8_t {
@@ -117,6 +136,9 @@ uint32_t s_keptPlants = 0;
 /// Those of the view.
 uint32_t s_viewPlants = 0;
 uint32_t s_view = 0;
+/// GrassDraw::Distance, and the setting it was made of.
+float s_distance = 0.0f;
+float s_asked = 0.0f;
 GrassDraw::Counts s_counts;
 /// GrassRenderer::Memory the ones above are for.
 uint64_t s_memory = 0;
@@ -150,17 +172,59 @@ bool IsWanted() {
 }
 
 /// The list of a chunk holds the plants of the density the player asked for: the card draws all of it, but for what the distance takes away.
-GrassSettings ReadSettings() {
+GrassSettings ReadSettings(float distance) {
     GrassSettings settings;
-    settings.groundEffectDist = CWorld::detailDoodadDist;
+    settings.groundEffectDist = distance;
     settings.groundEffectFade = GroundPlantsFade(s_fade->m_floatValue, settings.groundEffectDist);
     settings.farDensity = static_cast<uint32_t>(s_farDensity->m_intValue);
     settings.thinFrom = s_thinFrom->m_floatValue;
     settings.sunShadows = s_shadows->m_intValue != 0;
     settings.lamps = s_lamps->m_intValue != 0;
-    const float texels = s_lampSize->m_floatValue * settings.groundEffectDist / LAMP_SIZE_DISTANCE;
+    // The lamps light no plant that is farther.
+    const float texels = s_lampSize->m_floatValue * std::min(settings.groundEffectDist, GROUND_PLANTS_NEAR) / LAMP_SIZE_DISTANCE;
     settings.lampPictureSize = std::clamp(static_cast<uint32_t>(std::ceil(texels / LAMP_SIZE_STEP)) * LAMP_SIZE_STEP, SMALLEST_GRASS_LAMP_PICTURE, LARGEST_GRASS_LAMP_PICTURE);
     return settings;
+}
+
+bool IsFar() {
+    return s_distance > GROUND_PLANTS_NEAR;
+}
+
+/// The settings of a distance they count for.
+GrassSettings HoldNear(GrassSettings settings) {
+    settings.groundEffectDist = std::min(settings.groundEffectDist, GROUND_PLANTS_NEAR);
+    return settings;
+}
+
+/// The density of a chunk that near. Past GROUND_PLANTS_NEAR at least that of its nearest plants: the card finds that of each.
+uint32_t FindDensity(const GrassSettings& settings, const GrassThinning& thinning, float distance) {
+    if (distance < GROUND_PLANTS_NEAR || !(distance < settings.groundEffectDist)) {
+        return GrassDensityAt(HoldNear(settings), distance);
+    }
+
+    const uint32_t steps = static_cast<uint32_t>(std::ceil(std::min(thinning.LimitAt(distance), thinning.density) * static_cast<float>(GRASS_DENSITY_STEPS)));
+    return steps * GRASS_DENSITY_STEP;
+}
+
+GrassThinning FindThinning(const GrassSettings& settings) {
+    if (!(settings.groundEffectDist > GROUND_PLANTS_NEAR)) {
+        return {};
+    }
+
+    return { GROUND_PLANTS_NEAR, static_cast<float>(GrassDensityAt(HoldNear(settings), std::nextafter(GROUND_PLANTS_NEAR, 0.0f))) / static_cast<float>(GRASS_FULL_DENSITY) };
+}
+
+/// The density a chunk is to be planted up to, whatever the settings thin out: what is needed one chunk nearer.
+uint32_t FindPlanted(float distance) {
+    distance -= GRASS_CHUNK_SIDE;
+
+    if (!IsFar() || distance <= GROUND_PLANTS_NEAR) {
+        return GRASS_FULL_DENSITY;
+    }
+
+    const float needed = GrassThinning{ GROUND_PLANTS_NEAR }.LimitAt(distance) * static_cast<float>(GRASS_FULL_DENSITY);
+    const auto* const found = std::ranges::find_if(PLANTED_DENSITIES, [needed](uint32_t density) { return static_cast<float>(density) >= needed; });
+    return found != std::end(PLANTED_DENSITIES) ? *found : GRASS_FULL_DENSITY;
 }
 
 uint32_t KeyOf(const CMapChunk& chunk) {
@@ -188,6 +252,37 @@ void ReleaseNewerPlants() {
     s_newerPlants.clear();
 }
 
+/// Lets go of what the card has of a chunk. @return whether there were plants
+bool Drop(GrassRenderer& renderer, uint32_t key) {
+    const auto kept = s_kept.find(key);
+
+    if (kept == s_kept.end()) {
+        return false;
+    }
+
+    const bool isAnyGone = kept->second.chunk != GrassRenderer::NONE;
+
+    if (isAnyGone) {
+        renderer.RemoveChunk(kept->second.chunk);
+    }
+
+    s_keptPlants -= kept->second.plants;
+    s_kept.erase(kept);
+    return isAnyGone;
+}
+
+/// Has the plants of a chunk of the view in place of what there was of it.
+void Replace(GrassRenderer& renderer, uint32_t key, const Kept& kept) {
+    if (const auto former = s_kept.find(key); former != s_kept.end()) {
+        s_viewPlants -= former->second.plants;
+        Drop(renderer, key);
+    }
+
+    s_kept[key] = kept;
+    s_keptPlants += kept.plants;
+    s_viewPlants += kept.plants;
+}
+
 /// Lets go of chunks out of view, those seen last at the end, until no more plants and chunks than these are kept. @return whether one went
 bool DropUnseen(GrassRenderer& renderer, uint32_t plants, size_t chunks) {
     s_unseen.clear();
@@ -206,15 +301,7 @@ bool DropUnseen(GrassRenderer& renderer, uint32_t plants, size_t chunks) {
             break;
         }
 
-        const auto kept = s_kept.find(key);
-
-        if (kept->second.chunk != GrassRenderer::NONE) {
-            renderer.RemoveChunk(kept->second.chunk);
-            isAnyGone = true;
-        }
-
-        s_keptPlants -= kept->second.plants;
-        s_kept.erase(kept);
+        isAnyGone |= Drop(renderer, key);
     }
 
     return isAnyGone;
@@ -242,7 +329,12 @@ const NewerPlant* FindNewerPlant(uint32_t row) {
     plant.flags = values->flags;
     plant.sway = values->animScale;
     plant.push = values->pushScale;
-    plant.model = values->model && CMap::ModelIsThere(values->model) ? World::s_m2Scene->CreateModel(FileKey(values->model), 0) : nullptr;
+    plant.file = values->model && CMap::ModelIsThere(values->model) ? values->model : 0;
+
+    if (plant.file) {
+        plant.AskModel();
+    }
+
     return &plant;
 }
 
@@ -257,6 +349,14 @@ bool LoadNewerPlant(uint32_t row) {
 
     NewerPlant& plant = found->second;
 
+    if (!plant.model && static_cast<int32_t>(FrameTime::s_curTimeMs - plant.askedAgain) >= 0) {
+        plant.AskModel();
+    }
+
+    if (!plant.model) {
+        return plant.IsDone();
+    }
+
     if (!plant.model->IsLoaded(0, 0) || !plant.model->EnsureInitialized()) {
         return plant.IsDone();
     }
@@ -268,6 +368,7 @@ bool LoadNewerPlant(uint32_t row) {
         // It has nothing to be drawn with.
         plant.model->Release();
         plant.model = nullptr;
+        plant.file = 0;
     }
 
     return true;
@@ -280,6 +381,14 @@ const GroundEffectTextureRow* FindEffect(const TerrainLayer& layer) {
 /// Whether only the older rows know what grows on a layer.
 bool HasOlderPlants(const CMapChunk& chunk) {
     return std::ranges::any_of(chunk.tile->Layers(*chunk.data), [](const TerrainLayer& layer) { return layer.effect && !FindEffect(layer) && g_table<GroundEffectTextureRow>.FindStock(static_cast<int32_t>(layer.effect)); });
+}
+
+/// Whether this is so of the model of any older row of a chunk. The game sets no plant on it before all of them are there.
+bool IsAnyGameModel(const CMapChunk& chunk, bool (*is)(uint32_t row)) {
+    return std::ranges::any_of(chunk.tile->Layers(*chunk.data), [is](const TerrainLayer& layer) {
+        const GroundEffectTextureRow* const effect = layer.effect ? g_table<GroundEffectTextureRow>.FindStock(static_cast<int32_t>(layer.effect)) : nullptr;
+        return effect && std::ranges::any_of(effect->doodadId, [is](uint32_t row) { return row && is(row); });
+    });
 }
 
 /// Whether both newer tables are there: without one of them the older rows say all.
@@ -394,8 +503,10 @@ const TerrainLayer* LayerAt(const CMapChunk& chunk, uint32_t row, uint32_t colum
 /**
  * Adds the plants the game set in a chunk, a list for each texture. How far each comes in its own list is when it goes as grass gets thinner,
  * so the lists are gone through side by side.
+ *
+ * @param upTo  only the plants that come under this density
  */
-void ListGamePlants(const CDetailDoodadInst& inst, Doodads& doodads, std::vector<GrassPlant>& list) {
+void ListGamePlants(const CDetailDoodadInst& inst, uint32_t upTo, Doodads& doodads, std::vector<GrassPlant>& list) {
     for (const CDetailDoodadInstBatch& batch : inst.batches) {
         const uint32_t count = batch.m_adds.Count();
         const std::span<const CDetailDoodadInstAdd> adds(batch.m_adds.m_data, count);
@@ -406,6 +517,11 @@ void ListGamePlants(const CDetailDoodadInst& inst, Doodads& doodads, std::vector
         for (uint32_t i = 0; i < count; i++) {
             const CDetailDoodadInstAdd& add = adds[i];
             const uint32_t place = add.m_triIndex / 4u;
+            const uint32_t density = i * GRASS_FULL_DENSITY / count;
+
+            if (density >= upTo) {
+                break;
+            }
 
             // The newer rows say what grows there.
             if (const TerrainLayer* const layer = s_takesRows ? LayerAt(*inst.chunk, place / GRASS_CELLS, place % GRASS_CELLS) : nullptr; layer && FindEffect(*layer)) {
@@ -428,7 +544,7 @@ void ListGamePlants(const CDetailDoodadInst& inst, Doodads& doodads, std::vector
             plant.row = static_cast<uint8_t>(place / GRASS_CELLS);
             plant.column = static_cast<uint8_t>(place % GRASS_CELLS);
             plant.doodad = static_cast<uint8_t>(doodad - doodads.begin());
-            plant.density = static_cast<uint8_t>(i * GRASS_FULL_DENSITY / count);
+            plant.density = static_cast<uint8_t>(density);
             plant.down = std::clamp(-add.m_position.x - static_cast<float>(plant.row) * GRASS_CELL_SIDE, 0.0f, GRASS_CELL_SIDE);
             plant.across = std::clamp(-add.m_position.y - static_cast<float>(plant.column) * GRASS_CELL_SIDE, 0.0f, GRASS_CELL_SIDE);
             plant.turn = add.m_rotation;
@@ -450,8 +566,8 @@ void ListGamePlants(const CDetailDoodadInst& inst, Doodads& doodads, std::vector
     }
 }
 
-/// The plants the newer rows name for a chunk. Row i of layer n is number n * GroundCover::DOODADS + i.
-void ListNewerPlants(const CMapChunk& chunk, const GrassChunk& ground, Doodads& doodads, std::vector<GrassPlant>& list) {
+/// The plants the newer rows name for a chunk, those that come under a density. Row i of layer n is number n * GroundCover::DOODADS + i.
+void ListNewerPlants(const CMapChunk& chunk, const GrassChunk& ground, uint32_t upTo, Doodads& doodads, std::vector<GrassPlant>& list) {
     GroundCover cover;
     std::array<GroundCover::Effect, GroundCover::LAYERS> effects;
     const std::span<const TerrainLayer> layers = chunk.tile->Layers(*chunk.data);
@@ -488,19 +604,47 @@ void ListNewerPlants(const CMapChunk& chunk, const GrassChunk& ground, Doodads& 
 
     // A lower density is the start of the list of the full one.
     const uint32_t density = static_cast<uint32_t>(std::clamp(CDetailDoodad::s_density, 1, static_cast<int32_t>(GRASS_FULL_DENSITY)));
-    SetGroundPlants(ground, cover, GRASS_FULL_DENSITY, list, density);
+    SetGroundPlants(ground, cover, GRASS_FULL_DENSITY, list, (density * upTo + GRASS_FULL_DENSITY - 1) / GRASS_FULL_DENSITY);
 
     for (GrassPlant& plant : list) {
         plant.density = static_cast<uint8_t>(plant.density * GRASS_FULL_DENSITY / density);
     }
 }
 
-/// Gives the card the plants of a chunk, which it does not have.
-Planting Plant(GrassRenderer& renderer, const CDetailDoodadInst& inst) {
-    const CMapChunk& chunk = *inst.chunk;
+/// Gives the card the plants of a chunk up to a density. What it had of the chunk goes once they are there.
+Planting Plant(GrassRenderer& renderer, CDetailDoodadInst& inst, uint32_t upTo) {
+    CMapChunk& chunk = *inst.chunk;
 
     if (s_takesRows && !HasNewerPlants(chunk)) {
         return Planting::Later;
+    }
+
+    // A far chunk of the game's plants: they are set for this alone, and their memory is given back.
+    const bool isBare = inst.isBare && chunk.layers.size() && (!s_takesRows || HasOlderPlants(chunk));
+
+    if (isBare) {
+        chunk.CreateDetailDoodads();
+
+        if (inst.isBare) {
+            // Without one of its models the chunk has no plant near the eye either.
+            const bool isRefused = IsAnyGameModel(chunk, CDetailDoodad::IsRefused);
+
+            if (!isRefused && !IsAnyGameModel(chunk, CDetailDoodad::IsAbsent)) {
+                return Planting::Later;
+            }
+
+            Kept none;
+            none.seen = s_view;
+            none.density = GRASS_FULL_DENSITY;
+            none.isForNow = !isRefused;
+            none.askedAgain = FrameTime::s_curTimeMs + CDetailDoodadData::ASKED_AGAIN_AFTER;
+            Replace(renderer, KeyOf(chunk), none);
+            return isRefused ? Planting::Done : Planting::Later;
+        }
+
+        for (const CDetailDoodadInstBatch& batch : inst.batches) {
+            s_counts.set += batch.m_adds.Count();
+        }
     }
 
     GrassChunk ground;
@@ -522,18 +666,24 @@ Planting Plant(GrassRenderer& renderer, const CDetailDoodadInst& inst) {
     Doodads rows;
     Kept kept;
     kept.seen = s_view;
+    kept.density = upTo;
     s_list.clear();
 
     if (s_takesRows) {
-        ListNewerPlants(chunk, ground, rows, s_list);
+        ListNewerPlants(chunk, ground, upTo, rows, s_list);
     }
 
-    ListGamePlants(inst, rows, s_list);
+    ListGamePlants(inst, upTo, rows, s_list);
     std::ranges::stable_sort(s_list, {}, &GrassPlant::density);
-    s_counts.set += static_cast<uint32_t>(s_list.size());
+
+    if (isBare) {
+        inst.Strip();
+    } else {
+        s_counts.set += static_cast<uint32_t>(s_list.size());
+    }
 
     if (s_list.empty()) {
-        s_kept[KeyOf(chunk)] = kept;
+        Replace(renderer, KeyOf(chunk), kept);
         return Planting::Done;
     }
 
@@ -572,53 +722,85 @@ Planting Plant(GrassRenderer& renderer, const CDetailDoodadInst& inst) {
     GrassPlanted planted;
 
     if (!PlantGrass(ground, s_list, {}, s_plants, runs, planted) || !planted.plants) {
-        s_kept[KeyOf(chunk)] = kept;
+        Replace(renderer, KeyOf(chunk), kept);
         return Planting::Done;
     }
 
-    const std::span<const GrassInstance> plants = std::span(s_plants).first(planted.plants);
-    const std::span<const int8_t> normals(chunk.normals, chunk.normals ? 3 * GRASS_CHUNK_VERTICES : 0);
-    kept.chunk = renderer.AddChunk({ ground.corner, plants, std::span(runs).first(planted.runs), GRASS_FULL_DENSITY, ground.heights, normals });
+    const std::span<GrassInstance> plants = std::span(s_plants).first(planted.plants);
+    RankGroundPlants(std::span(runs).first(planted.runs), plants);
+    // No lamp lights what is far.
+    const bool hasGround = chunk.normals && upTo == GRASS_FULL_DENSITY;
+    const std::span<const float> heights = hasGround ? ground.heights : std::span<const float>();
+    const std::span<const int8_t> normals(chunk.normals, hasGround ? 3 * GRASS_CHUNK_VERTICES : 0);
+    kept.chunk = renderer.AddChunk({ ground.corner, plants, std::span(runs).first(planted.runs), GRASS_FULL_DENSITY, heights, normals });
 
     if (kept.chunk == GrassRenderer::NONE) {
         return renderer.IsFull() ? Planting::NoRoom : Planting::Later;
     }
 
     kept.plants = planted.plants;
-    s_kept[KeyOf(chunk)] = kept;
-    s_keptPlants += kept.plants;
-    s_viewPlants += kept.plants;
+
+    Replace(renderer, KeyOf(chunk), kept);
     return Planting::Done;
 }
 
+/// How far the farthest chunk of the view is that has plants.
+float FindFarthest() {
+    auto& list = CWorldScene::sortTable.visDetailDoodadList;
+    float farthest = 0.0f;
+
+    for (CDetailDoodadInst* inst = list.Head(); inst; inst = list.Next(inst)) {
+        if (const auto kept = s_kept.find(KeyOf(*inst->chunk)); kept != s_kept.end() && kept->second.plants) {
+            farthest = std::max(farthest, inst->chunk->distToCamera);
+        }
+    }
+
+    return farthest;
+}
+
 /**
- * Gives the card the plants of the chunks of a view it does not have, the nearest first.
+ * Gives the card the plants of the chunks of a view it does not have, or not up to the density it needs now, the nearest first.
  *
  * @return false without room for all of them
  */
-bool PlantMissing(GrassRenderer& renderer, const GrassSettings& settings) {
+bool PlantMissing(GrassRenderer& renderer) {
     std::ranges::stable_sort(s_missing, {}, [](const CDetailDoodadInst* inst) { return inst->chunk->distToCamera; });
     const uint32_t now = FrameTime::s_curTimeMs;
-    const bool isHeld = s_room.IsHeld(now);
+    const bool isHeld = s_room.IsHeld(now) || s_room.IsMakingRoom();
+    const float fade = GroundPlantsFade(s_fade->m_floatValue, std::min(s_distance, GROUND_PLANTS_NEAR));
     bool hasRoom = !isHeld;
+    GrassTurn turn;
 
-    for (const CDetailDoodadInst* const inst : s_missing) {
-        const bool isFaded = inst->chunk->distToCamera > settings.groundEffectFade;
+    for (CDetailDoodadInst* const inst : s_missing) {
+        const float distance = inst->chunk->distToCamera;
+        const bool isFaded = distance > fade;
         Planting planting = Planting::Later;
 
-        if (hasRoom && !(isFaded && s_counts.set >= MOST_SET)) {
-            planting = Plant(renderer, *inst);
+        // Those that started to fade, and all past GROUND_PLANTS_NEAR, wait for their turn.
+        if (hasRoom && !(isFaded && turn.IsOver(s_counts.set))) {
+            planting = Plant(renderer, *inst, FindPlanted(distance));
             hasRoom = planting != Planting::NoRoom;
+
+            if (distance >= GROUND_PLANTS_NEAR) {
+                turn.CountFar(planting == Planting::Later);
+            }
         }
 
-        if (planting != Planting::Done) {
+        // What it has of a chunk is drawn until there is more.
+        if (planting != Planting::Done && !s_kept.contains(KeyOf(*inst->chunk))) {
             (isFaded ? s_counts.fadedWaiting : s_counts.waiting)++;
         }
     }
 
     if (!hasRoom && !isHeld) {
         const uint32_t kept = s_keptPlants;
-        s_room.RefusePlants(now, kept, DropUnseen(renderer, 0, 0));
+        const bool isAnyGone = DropUnseen(renderer, 0, 0);
+
+        if (IsFar() && !isAnyGone) {
+            s_room.RefuseFar(now, kept, FindFarthest());
+        } else {
+            s_room.RefusePlants(now, kept, isAnyGone);
+        }
     }
 
     return hasRoom;
@@ -677,7 +859,7 @@ uint64_t StampLamps(std::span<const Lamp> lamps, float distance) {
 } // namespace
 
 void GrassDraw::Register() {
-    s_fade = Add("groundEffectFade", "With the newer grass: how far away the grass starts to fade, never farther than 0.85 of groundEffectDist", "280", CVarLimits::Between(0.0f, MOST_FADE));
+    s_fade = Add("groundEffectFade", "With the newer grass: how far away the grass starts to fade, never farther than 0.85 of groundEffectDist. For a distance of 320: where the grass goes farther, the fade does as well", "280", CVarLimits::Between(0.0f, GROUND_PLANTS_NEAR));
     s_farDensity = Add("modernGrassFarDensity", "With the newer grass: how much of the grass is left at groundEffectDist (0-256), from modernGrassThinFrom of the way on. 256 for all of it", "256", CVarLimits::Whole(0, static_cast<int32_t>(GRASS_FULL_DENSITY)));
     s_thinFrom = Add("modernGrassThinFrom", "With modernGrassFarDensity under 256: from which part of groundEffectDist on there is less and less grass (0-1). At once", "0.5", CVarLimits::Between(GRASS_THIN_FROM_BOUNDS.least, GRASS_THIN_FROM_BOUNDS.most));
     s_shadows = Add("modernGrassShadows", "With the newer grass: the grass is in the shadow of what stands in the sun (0-1)", "1", CVarLimits::Switch());
@@ -720,6 +902,18 @@ void GrassDraw::Clear() {
 void GrassDraw::StartView() {
     s_view++;
     s_counts = {};
+
+    // Who chooses another distance has the card asked again.
+    if (s_asked != CWorld::detailDoodadDist) {
+        s_asked = CWorld::detailDoodadDist;
+        s_room = {};
+    }
+
+    s_distance = s_room.ReachAt(FrameTime::s_curTimeMs, GroundPlantsReach(s_asked, World::farClip));
+}
+
+float GrassDraw::Distance() {
+    return s_distance;
 }
 
 bool GrassDraw::IsTaken() {
@@ -731,7 +925,7 @@ bool GrassDraw::IsTaken() {
 
         // The grass waits for the programs, but stays while another choice of these is on its way.
         if (isTaken) {
-            const bool isReady = Renderer()->HasPrograms(ReadSettings());
+            const bool isReady = Renderer()->HasPrograms(ReadSettings(s_distance));
             isTaken = isReady || (s_isTaken && !Renderer()->IsRefused());
         }
 
@@ -742,17 +936,25 @@ bool GrassDraw::IsTaken() {
 }
 
 bool GrassDraw::Keep(CMapChunk& chunk) {
-    if (!TakesRows()) {
+    const bool takesRows = TakesRows();
+    // The game draws none of these: its plants are set in one when its turn comes (Plant).
+    const bool isFar = IsFar() && chunk.distToCamera >= GROUND_PLANTS_NEAR;
+
+    if (!takesRows && !isFar) {
         return false;
     }
 
-    if (!chunk.detailDoodadInst) {
-        if (HasOlderPlants(chunk)) {
+    if (!chunk.detailDoodadInst || (chunk.detailDoodadInst->isBare && !isFar)) {
+        if (!isFar && HasOlderPlants(chunk)) {
             return false;
         }
 
-        chunk.detailDoodadInst = CDetailDoodad::AllocInst();
-        chunk.detailDoodadInst->chunk = &chunk;
+        if (!chunk.detailDoodadInst) {
+            chunk.detailDoodadInst = CDetailDoodad::AllocInst();
+            chunk.detailDoodadInst->chunk = &chunk;
+        }
+
+        chunk.detailDoodadInst->isBare = isFar;
     }
 
     CWorldScene::AddChunkToSortList(chunk.detailDoodadInst);
@@ -782,35 +984,50 @@ bool GrassDraw::Draw() {
 
     s_missing.clear();
     s_viewPlants = 0;
+    GrassView view;
+    view.settings = ReadSettings(s_distance);
+    view.thinning = FindThinning(view.settings);
+    const uint32_t now = FrameTime::s_curTimeMs;
 
     for (CDetailDoodadInst* inst = list.Head(); inst; inst = list.Next(inst)) {
+        // The settings leave nothing of the grass out there.
+        if (inst->chunk->distToCamera >= GROUND_PLANTS_NEAR && !FindDensity(view.settings, view.thinning, inst->chunk->distToCamera)) {
+            Drop(*renderer, KeyOf(*inst->chunk));
+            continue;
+        }
+
         if (const auto kept = s_kept.find(KeyOf(*inst->chunk)); kept != s_kept.end()) {
             kept->second.seen = s_view;
             s_viewPlants += kept->second.plants;
+
+            // Once the game has set its plants, near the eye, they are there.
+            const bool isOver = kept->second.isForNow && (!inst->isBare || static_cast<int32_t>(now - kept->second.askedAgain) >= 0);
+
+            if (isOver || kept->second.density < FindPlanted(inst->chunk->distToCamera)) {
+                s_missing.push_back(inst);
+            }
         } else {
             s_missing.push_back(inst);
         }
     }
 
-    const uint32_t now = FrameTime::s_curTimeMs;
+    // Without room the view of an older map is the game's as a whole, and stays so. What the newer rows name is not in the game: the card
+    // draws what it has, and what lacks is not to wait. So it is with far grass, whose end only has to come nearer, and once it came all the
+    // way: the card has the view then, and only takes a moment to be done with what went. A chunk that comes into view waits no longer than that.
+    const auto isOnCard = [] { return s_takesRows || IsFar() || (s_room.IsCut() && s_viewPlants); };
 
-    if (s_room.IsHeld(now)) {
+    if (s_room.IsHeld(now) || s_room.IsMakingRoom()) {
         // What goes out of view leaves its room to what is asked for next.
         const bool isAnyGone = DropUnseen(*renderer, 0, 0);
 
-        // Without room the view of an older map is the game's as a whole, and stays so. What the newer rows name is not in the game: the card
-        // draws what it has, and what lacks is not to wait.
-        if (isAnyGone && s_takesRows) {
+        if (isAnyGone && (s_takesRows || IsFar())) {
             s_room.Shorten(now);
         }
 
-        if (!s_takesRows || s_room.IsViewHeld()) {
+        if (!isOnCard() || s_room.IsViewHeld()) {
             return false;
         }
     }
-
-    GrassView view;
-    view.settings = ReadSettings();
 
     if (!renderer->HasPrograms(view.settings)) {
         return false;
@@ -823,41 +1040,63 @@ bool GrassDraw::Draw() {
         return false;
     }
 
-    if (!s_missing.empty() && !PlantMissing(*renderer, view.settings) && !s_takesRows) {
+    const bool hasRoom = s_missing.empty() || PlantMissing(*renderer);
+
+    if (!hasRoom && !isOnCard()) {
         return false;
     }
 
-    if (const uint32_t most = s_room.MostPlants(s_viewPlants); s_keptPlants > most || s_kept.size() > MOST_KEPT_CHUNKS) {
-        DropUnseen(*renderer, most / 8 * 7, MOST_KEPT_CHUNKS / 8 * 7);
+    const uint32_t most = s_room.MostPlants(s_viewPlants, s_distance);
+    const uint32_t mostChunks = GrassRoom::MostChunksUpTo(s_distance);
+
+    if (s_keptPlants > most || s_kept.size() > mostChunks) {
+        DropUnseen(*renderer, most / 8 * 7, mostChunks / 8 * 7);
     }
-
-    s_shown.clear();
-
-    for (CDetailDoodadInst* inst = list.Head(); inst; inst = list.Next(inst)) {
-        const uint32_t density = GrassDensityAt(view.settings, inst->chunk->distToCamera);
-
-        if (const auto kept = s_kept.find(KeyOf(*inst->chunk)); density && kept != s_kept.end() && kept->second.chunk != GrassRenderer::NONE) {
-            s_shown.push_back({ kept->second.chunk, density });
-        }
-    }
-
-    FillView(view);
 
     if (view.settings.lamps) {
-        view.lampStamp = StampLamps(ViewFrame::OfView(matrix).Lamps(), view.settings.groundEffectDist);
+        view.lampStamp = StampLamps(ViewFrame::OfView(matrix).Lamps(), std::min(s_distance, GROUND_PLANTS_NEAR));
         view.hasLamps = view.lampStamp != 0;
     }
 
-    if (!renderer->Prepare(view)) {
-        if (renderer->IsFull()) {
-            DropUnseen(*renderer, 0, 0);
-            s_room.RefuseView(now);
+    while (true) {
+        view.thinning = FindThinning(view.settings);
+        view.values.lampSpan = IsFar() ? 2.0f * GROUND_PLANTS_NEAR : 0.0f;
+        s_shown.clear();
+
+        for (CDetailDoodadInst* inst = list.Head(); inst; inst = list.Next(inst)) {
+            const uint32_t density = FindDensity(view.settings, view.thinning, inst->chunk->distToCamera);
+
+            if (const auto kept = s_kept.find(KeyOf(*inst->chunk)); density && kept != s_kept.end() && kept->second.chunk != GrassRenderer::NONE) {
+                s_shown.push_back({ kept->second.chunk, density });
+            }
         }
 
-        return false;
+        FillView(view);
+
+        if (renderer->Prepare(view)) {
+            break;
+        }
+
+        if (!renderer->IsFull()) {
+            return false;
+        }
+
+        DropUnseen(*renderer, 0, 0);
+
+        if (!IsFar()) {
+            s_room.RefuseView(now);
+            return false;
+        }
+
+        // Rather a shorter view than none.
+        constexpr float SHORTER = 0.8f;
+        const float refused = std::exchange(s_distance, std::max(s_distance * SHORTER, GROUND_PLANTS_NEAR));
+        s_room.CutFar(now, refused, s_distance);
+        view.settings = ReadSettings(s_distance);
     }
 
-    s_room.Accept(now, !s_counts.waiting && !s_counts.fadedWaiting);
+    // A chunk that is drawn with the plants it has, but has no room for those it needs, is counted in neither.
+    s_room.Accept(now, hasRoom && !s_counts.waiting && !s_counts.fadedWaiting);
 
     // The buffers the game has drawn it with, if it did, are of no more use.
     for (CDetailDoodadInst* inst = list.Head(); inst; inst = list.Next(inst)) {
@@ -880,7 +1119,7 @@ void GrassDraw::DrawMirrored(std::span<CMapChunk* const> chunks) {
     }
 
     GrassView view;
-    view.settings = ReadSettings();
+    view.settings = ReadSettings(std::min(s_distance, GROUND_PLANTS_NEAR));
     view.isMirrored = true;
     s_shown.clear();
 

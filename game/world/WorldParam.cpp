@@ -355,8 +355,9 @@ bool CWorldParam::HWPCFCallback(CVar* var, const char* oldValue, const char* val
 static constexpr float LEAST_FAR_CLIP = 550.0f / 3.0f;
 static constexpr float MOST_FAR_CLIP = 1583.0f;
 
-/// What the grass of the newer client is made for. The grass of the game stops nearer: CDetailDoodad::MOST_DIST.
-static constexpr float MOST_GROUND_EFFECT_DIST = 320.0f;
+/// Half of the way the world is seen. Less is drawn while it is seen less far (GroundPlantsReach), and the grass of the game stops nearer:
+/// CDetailDoodad::MOST_DIST.
+static constexpr float MOST_GROUND_EFFECT_DIST = MOST_FAR_CLIP / 2.0f;
 
 void CWorldParam::Initialize() {
     GraphicsQuality::Register();

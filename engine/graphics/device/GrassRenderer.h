@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <span>
@@ -16,11 +17,34 @@ struct GrassModel {
     bool isOneSided = false;
 };
 
+/**
+ * How much of the grass is left far away. The rank of a plant is the share of the density it comes at, from 0 for the last to go to 1. Up to
+ * `from` all are drawn that GrassChunkDrawn::density names. Past it a plant is drawn as long as its rank is under the limit of its own distance
+ * from the eye, and is the smaller the nearer it is to that limit: none comes or goes at once. The limit falls with the square of the distance,
+ * so that a ring of the ground has no more plants the wider it is.
+ */
+struct GrassThinning {
+    /// The part of the limit over which a plant grows from nothing to its size.
+    static constexpr float BAND = 0.2f;
+
+    /// 0: all are drawn, however far.
+    float from = 0.0f;
+    /// The share of the full density that is drawn at `from`.
+    float density = 1.0f;
+
+    /// No plant past `from` with a higher rank is drawn at this distance. GrassCull.hlsl has the same.
+    float LimitAt(float distance) const {
+        const float nearness = this->from / std::max(distance, this->from);
+        return this->density / (1.0f - BAND) * nearness * nearness;
+    }
+};
+
 /** The plants of a chunk of ground. What it points to is read during the call alone. */
 struct GrassChunkPlants {
     /// GrassChunk::corner.
     ModernPrograms::Vector3 corner;
-    /// Of PlantGrass. The models of the runs are numbers of AddModel.
+    /// Of PlantGrass, with their ranks (GrassThinning) in 65536 parts in GrassInstance::unused, the lower byte first: the programs that draw do
+    /// not see them. The models of the runs are numbers of AddModel.
     std::span<const ModernPrograms::GrassInstance> plants;
     std::span<const ModernPrograms::GrassRun> runs;
     /// GrassPlanting::density.
@@ -43,9 +67,9 @@ struct GrassChunkDrawn {
 struct GrassView {
     /// Of the view, with its fogs. The eye is at the origin.
     ModernPrograms::SceneFrame frame;
-    /// With the picture of the lamps as large as the distance asks for: it covers all the plants.
     ModernPrograms::GrassSettings settings;
-    /// GrassValues::plantScale alone is read: the picture of the lamps is the renderer's.
+    GrassThinning thinning;
+    /// GrassValues::plantScale and lampSpan alone are read. No lamp lights the plants past a span that does not cover all of them.
     ModernPrograms::GrassValues values;
     /// The pusher in the space of the frame.
     ModernPrograms::GrassMoment moment;

@@ -1231,7 +1231,6 @@ void World::SetDetailDoodadDensity(int32_t density) {
 void World::SetDetailDoodadDist(float dist) {
     if (dist != CWorld::detailDoodadDist) {
         CWorld::detailDoodadDist = dist;
-        CDetailDoodad::s_bPoolsDirty = 1;
         World::groundEffectDistValueSqr = dist * dist;
     }
 }

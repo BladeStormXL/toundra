@@ -21,7 +21,7 @@
 namespace GxVk {
 #endif
 
-/// ModernPrograms::GrassInstance: the place is in the first three words, half the size in the lowest byte of the last.
+/// ModernPrograms::GrassInstance: the place is in the first three words, half the size in the lowest byte of the last, the rank in its upper half.
 struct GrassPlantGpu {
     uint words[7];
 };
@@ -84,6 +84,11 @@ struct GrassSightGpu {
     float3 eye;
     /// Past it no plant is seen.
     float farthest;
+    /// GrassThinning: from where on (0: nowhere), its limit there, and the band.
+    float thinFrom;
+    float thinLimit;
+    float thinBand;
+    uint spare;
 };
 
 /// The push constants of all four programs.
@@ -111,7 +116,7 @@ static_assert(sizeof(GrassBlockGpu) == 32);
 static_assert(sizeof(GrassChunkGpu) == 16);
 static_assert(sizeof(GrassModelGpu) == 32);
 static_assert(sizeof(GrassDrawGpu) == 20);
-static_assert(sizeof(GrassSightGpu) == 96);
+static_assert(sizeof(GrassSightGpu) == 112);
 static_assert(offsetof(GrassCullPush, first) == 72);
 static_assert(sizeof(GrassCullPush) == 128);
 

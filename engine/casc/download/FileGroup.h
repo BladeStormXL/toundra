@@ -20,10 +20,16 @@ class DownloadInbox;
 class FileGroup;
 class PieceQueue;
 
-/** Which files come first. */
+/** Which files come first. What is around the player comes in the order one needs it: the ground, the buildings on it, then the models. */
 enum class Priority : uint8_t {
-    Now, ///< wanted at once; of these, what a thread waits for goes first and finds a free connection
-    Soon,
+    Now, ///< wanted at once, as the interface; of these, what a thread waits for goes first and finds a free connection
+    NearGround,
+    NearBuildings,
+    NearModels,
+    Soon, ///< what has no place in the world, or was just asked for
+    GroundSoon,
+    BuildingsSoon,
+    ModelsSoon,
     Ahead, ///< likely to be wanted, but not yet
     Rest,
 };

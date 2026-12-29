@@ -56,13 +56,27 @@ bool s_isMapMissing;
 
 using Ranks = std::unordered_map<CAsyncObject*, Casc::Priority>;
 
+/// The turns of one kind of file, near the player and a little farther.
+struct Turns {
+    Casc::Priority nearby;
+    Casc::Priority soon;
+
+    Casc::Priority At(float squaredDistance) const {
+        return squaredDistance < NEAR_REACH * NEAR_REACH ? this->nearby : squaredDistance < SOON_REACH * SOON_REACH ? this->soon : Casc::Priority::Ahead;
+    }
+};
+
+constexpr Turns GROUND = { Casc::Priority::NearGround, Casc::Priority::GroundSoon };
+constexpr Turns BUILDINGS = { Casc::Priority::NearBuildings, Casc::Priority::BuildingsSoon };
+constexpr Turns MODELS = { Casc::Priority::NearModels, Casc::Priority::ModelsSoon };
+
 /// The same file may be wanted at several places: the nearest counts.
-void Note(Ranks& ranks, CAsyncObject* object, float squaredDistance) {
+void Note(Ranks& ranks, CAsyncObject* object, const Turns& turns, float squaredDistance) {
     if (!object) {
         return;
     }
 
-    const Casc::Priority priority = squaredDistance < NEAR_REACH * NEAR_REACH ? Casc::Priority::Now : squaredDistance < SOON_REACH * SOON_REACH ? Casc::Priority::Soon : Casc::Priority::Ahead;
+    const Casc::Priority priority = turns.At(squaredDistance);
     const auto [found, isNew] = ranks.try_emplace(object, priority);
     found->second = std::min(found->second, priority);
 }
@@ -276,25 +290,25 @@ void ForEachBuildingPicture(CMapObjDef& def, const CAaBox& box, const Take& take
     }
 }
 
-/// Calls `take` with each picture of what one sees around a place, null ones too.
+/// Calls `take` with each picture of what one sees around a place, null ones too, and with the turns of what it is on: those of models,
+/// then those of buildings, then those of the ground.
 template <class Take>
 void ForEachPicture(const C3Vector& place, const Take& take) {
     const CAaBox box = BoxAround(place, NEAR_REACH);
+    const auto takeModels = [&](auto& models) { ForEachModelPicture(models, place, [&](HTEXTURE picture) { take(picture, MODELS); }); };
+
+    // Of a map that is one building.
+    takeModels(CMap::doodadDefLinkList);
 
     for (CMapBaseObjLink* link = CMap::areaLinkList.Head(); link; link = CMap::areaLinkList.Next(link)) {
-        CMapArea& area = *static_cast<CMapArea*>(link->owner);
-        ForEachGroundPicture(area, box, take);
-
-        for (CMapChunk* const chunk : area.chunkTable) {
+        for (CMapChunk* const chunk : static_cast<CMapArea*>(link->owner)->chunkTable) {
             if (chunk && box.Intersects(chunk->bbox)) {
-                ForEachModelPicture(chunk->doodadDefLinkList, place, take);
+                takeModels(chunk->doodadDefLinkList);
             }
         }
     }
 
     for (CMapObjDef* def = CMap::mapObjDefHash.m_fulllist.Head(); def; def = CMap::mapObjDefHash.m_fulllist.Next(def)) {
-        ForEachBuildingPicture(*def, box, take);
-
         if (!box.Intersects(def->bbox)) {
             continue;
         }
@@ -303,13 +317,18 @@ void ForEachPicture(const C3Vector& place, const Take& take) {
             CMapObjDefGroup* const group = static_cast<CMapObjDefGroup*>(link->owner);
 
             if (box.Intersects(group->aaBox)) {
-                ForEachModelPicture(group->doodadDefLinkList, place, take);
+                takeModels(group->doodadDefLinkList);
             }
         }
     }
 
-    // Of a map that is one building.
-    ForEachModelPicture(CMap::doodadDefLinkList, place, take);
+    for (CMapObjDef* def = CMap::mapObjDefHash.m_fulllist.Head(); def; def = CMap::mapObjDefHash.m_fulllist.Next(def)) {
+        ForEachBuildingPicture(*def, box, [&](HTEXTURE picture) { take(picture, BUILDINGS); });
+    }
+
+    for (CMapBaseObjLink* link = CMap::areaLinkList.Head(); link; link = CMap::areaLinkList.Next(link)) {
+        ForEachGroundPicture(*static_cast<CMapArea*>(link->owner), box, [&](HTEXTURE picture) { take(picture, GROUND); });
+    }
 }
 
 } // namespace
@@ -330,24 +349,24 @@ void GroundArrival::Rank(const C3Vector& eye) {
 
         if (area->asyncObject) {
             const float distance = NTempest::DistanceSquared(area->bounds, C2Vector(eye.x, eye.y));
-            area->Rank(distance < NEAR_REACH * NEAR_REACH ? Casc::Priority::Now : distance < SOON_REACH * SOON_REACH ? Casc::Priority::Soon : Casc::Priority::Ahead);
+            area->Rank(GROUND.At(distance));
         }
     }
 
     for (CMapObjDef* def = CMap::mapObjDefHash.m_fulllist.Head(); def; def = CMap::mapObjDefHash.m_fulllist.Next(def)) {
         if (!def->mapObj->isGroupLoaded) {
-            Note(s_ranks, def->mapObj->asyncObject, NTempest::DistanceSquared(def->bbox, eye));
+            Note(s_ranks, def->mapObj->asyncObject, BUILDINGS, NTempest::DistanceSquared(def->bbox, eye));
             continue;
         }
 
         ForEachComingGroup(*def, [&](const CMapObjDefGroup& group) {
-            Note(s_ranks, def->mapObj->GetGroup(group.groupNum, 1)->asyncObject, NTempest::DistanceSquared(group.aaBox, eye));
+            Note(s_ranks, def->mapObj->GetGroup(group.groupNum, 1)->asyncObject, BUILDINGS, NTempest::DistanceSquared(group.aaBox, eye));
         });
     }
 
     for (CMapDoodadDef* def = CMap::doodadDefList.Head(); def; def = CMap::doodadDefList.Next(def)) {
         if (def->model) {
-            Note(s_ranks, def->model->m_shared->m_asyncObject, (def->position - eye).SquaredMag());
+            Note(s_ranks, def->model->m_shared->m_asyncObject, MODELS, (def->position - eye).SquaredMag());
         }
     }
 
@@ -356,7 +375,8 @@ void GroundArrival::Rank(const C3Vector& eye) {
     }
 
     s_ranks.clear();
-    ForEachPicture(eye, [](HTEXTURE picture) { TextureRank(picture, Casc::Priority::Now); });
+    // Models first: a picture that is on the ground too then has the turn of the ground.
+    ForEachPicture(eye, [](HTEXTURE picture, const Turns& turns) { TextureRank(picture, turns.nearby); });
 }
 
 bool GroundArrival::IsAllHere(const C3Vector& place) {
@@ -365,7 +385,7 @@ bool GroundArrival::IsAllHere(const C3Vector& place) {
     }
 
     bool areAllHere = true;
-    ForEachPicture(place, [&](HTEXTURE picture) { areAllHere &= !picture || TextureIsLoaded(picture); });
+    ForEachPicture(place, [&](HTEXTURE picture, const Turns&) { areAllHere &= !picture || TextureIsLoaded(picture); });
     return areAllHere;
 }
 

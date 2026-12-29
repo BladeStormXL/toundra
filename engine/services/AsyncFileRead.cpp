@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <string_view>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -95,9 +96,17 @@ static uint64_t s_bytesCame;
 static thread_local std::vector<Casc::CatalogueEntry>* t_absent;
 static thread_local const CAsyncObject* t_parsed;
 
+/// The player has just opened what shows it. Other files get the turn of their place later, from who knows where they are.
+static Casc::Priority FirstTurn(const CAsyncObject& object) {
+    static constexpr std::string_view INTERFACE = "interface";
+    const char* const name = object.file ? object.file->m_name : nullptr;
+    const bool isInterface = name && !SStrCmpI(name, INTERFACE.data(), INTERFACE.size()) && (name[INTERFACE.size()] == '\\' || name[INTERFACE.size()] == '/');
+    return isInterface ? Casc::Priority::Now : Casc::Priority::Soon;
+}
+
 /// With g_queueLock. False when all of the files are here.
 static bool Await(CAsyncObject* object, std::span<const Casc::CatalogueEntry> files, void (*here)(CAsyncObject* object)) {
-    StorageFiles::Arrival arrival = StorageFiles::Bring(files, Casc::Priority::Soon, [](const Casc::FileGroup&) {
+    StorageFiles::Arrival arrival = StorageFiles::Bring(files, FirstTurn(*object), [](const Casc::FileGroup&) {
         s_hasArrived = true;
         s_fileRead.Raise();
     });

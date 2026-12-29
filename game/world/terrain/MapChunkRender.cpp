@@ -1071,9 +1071,13 @@ void CMapChunk::CreateDetailDoodads() {
     seed.SetSeed(0);
     seed.SetSeed(this->cOffset.x | (this->cOffset.y << 16));
 
-    this->detailDoodadInst = CDetailDoodad::AllocInst();
-    this->detailDoodadInst->chunk = this;
+    if (!this->detailDoodadInst) {
+        this->detailDoodadInst = CDetailDoodad::AllocInst();
+        this->detailDoodadInst->chunk = this;
+    }
+
     CDetailDoodadInst* inst = this->detailDoodadInst;
+    inst->isBare = false;
 
     if (CWorld::detailDoodadTest) {
         return;
@@ -1381,7 +1385,7 @@ void CMapChunk::PrepareBatch() {
 
 void CMapChunk::PrepareDetailDoodads() {
     if ((CWorld::enables & Enables::Enable_DetailDoodads) && CDetailDoodad::s_dist > this->distToCamera && !GrassDraw::Keep(*this)) {
-        if (!this->detailDoodadInst) {
+        if (!this->detailDoodadInst || this->detailDoodadInst->isBare) {
             this->CreateDetailDoodads();
         }
 
