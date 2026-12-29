@@ -101,6 +101,8 @@ class CGCommentator {
     float m_distance;
     float m_fov;
     float m_targetFov;
+    /// Whether the camera of the game has m_fov and not the angle of the player. Init leaves it alone: the camera may outlive a game.
+    bool m_holdsFov = false;
     float m_moveSpeed;
     int32_t m_cameraCollision;
     float m_targetHeightOffset;
@@ -127,6 +129,8 @@ class CGCommentator {
     void SetMoveSpeed(float speed);
     void SetPosYawPitch(const C3Vector& position, float facing, float pitch);
     void SetFov(float fov);
+    /// Gives the camera of the game back the angle of the player, once after the last frame of a commentator.
+    void GiveBackFov();
     CGCommentator::MapInfo* GetMapInfoByIndex(uint32_t index);
     bool GetCommentatorInfo(CGCommentator::MapInfo** map, CGCommentator::InstanceInfo** instance);
     void SetPlayersInQueue(CDataStore* msg);

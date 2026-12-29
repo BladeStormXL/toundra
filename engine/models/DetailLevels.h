@@ -55,8 +55,16 @@ const Values& Defaults();
 /// Makes the settings of the client: once.
 void Register();
 
-/// The values of the settings now, on the main thread; the defaults before Register.
+/// The values of the settings now, on the main thread; the defaults before Register. The distances of the levels are for what is seen now:
+/// see SetEnlargement.
 const Values& Read();
+
+/**
+ * How many times as large as at the usual angle of the camera everything is on the screen, 1 before the first call. The levels change that
+ * many times as far away, so that what has the same size on the screen has the same detail. What is left out for its size (ShareSeen) is told
+ * its size already.
+ */
+void SetEnlargement(float times);
 
 enum class Kind : uint8_t {
     /// Creatures, players, what they carry, effects, the objects of the game.
