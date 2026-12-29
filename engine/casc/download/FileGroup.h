@@ -23,6 +23,7 @@ class FileGroup;
 enum class Priority : uint8_t {
     Now, ///< a thread waits for it; it always finds a free connection
     Soon,
+    Ahead, ///< likely to be wanted, but not yet
     Rest,
 };
 

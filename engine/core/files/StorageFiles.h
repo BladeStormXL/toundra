@@ -3,13 +3,22 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 #include "engine/core/files/FileKey.h"
 #include "engine/casc/Catalogue.h"
 #include "engine/casc/PackedFile.h"
 #include "engine/casc/Storage.h"
+#include "engine/casc/download/FileGroup.h"
+
+namespace Casc {
+
+class ServerSource;
+
+}
 
 /**
  * The files of the game out of a storage in Blizzard's network format (engine/casc) and of the loose folders over it, in place
@@ -19,6 +28,32 @@
  * storage stays open until the process ends.
  */
 namespace StorageFiles {
+
+/** Files on their way to this computer. They are wanted for as long as somebody holds it: what nobody wants any more is not brought. */
+class Arrival {
+    public:
+    Arrival() = default;
+    Arrival(std::shared_ptr<Casc::FileGroup> group, Casc::Priority priority) : m_group(std::move(group)), m_priority(priority) {}
+    ~Arrival() { this->GiveUp(); }
+    Arrival(Arrival&& other) noexcept : m_group(std::exchange(other.m_group, nullptr)), m_priority(other.m_priority) {}
+    Arrival& operator=(Arrival&& other) noexcept;
+
+    /// False when nothing has to come.
+    explicit operator bool() const { return this->m_group != nullptr; }
+    bool HasEnded() const { return !this->m_group || this->m_group->HasEnded(); }
+    /// It has ended without all of its files: the server does not have them, or not whole.
+    bool HasFailed() const { return this->m_group && this->m_group->GetState() == Casc::GroupState::Failed; }
+    uint64_t GetBytes() const { return this->m_group ? this->m_group->GetBytes() : 0; }
+    uint64_t GetBytesDone() const { return this->m_group ? this->m_group->GetBytesDone() : 0; }
+    /// Costs nothing when it is the one it has.
+    void SetPriority(Casc::Priority priority);
+
+    private:
+    std::shared_ptr<Casc::FileGroup> m_group;
+    Casc::Priority m_priority = Casc::Priority::Rest;
+
+    void GiveUp();
+};
 
 /** Where a file is: in a loose folder, or in the storage. */
 struct Place {
@@ -39,9 +74,11 @@ struct Place {
  * @return false with the reason
  */
 bool Open(const std::string& folder, const std::string& product, const std::string& cataloguePath, std::string& error);
-/// The same with one that is open already.
-void Take(std::unique_ptr<Casc::Storage> storage);
+/// The same with one that is open already, and the server its files come from when there is one: the storage owns it.
+void Take(std::unique_ptr<Casc::Storage> storage, Casc::ServerSource* server = nullptr);
 bool IsOpen();
+/// Whether its files come from a server: only then one may not be here.
+bool HasServer();
 /// Whether its files are found: from Mount on.
 bool IsMounted();
 /// The languages (Casc::Language) the files of the storage are for.
@@ -64,7 +101,22 @@ bool Find(FileKey file, Place& place);
 /// The same in the storage only.
 bool FindStored(FileKey file, Casc::CatalogueEntry& entry);
 /// Never null; its Check says whether it can be read.
-std::unique_ptr<Casc::PackedFile> OpenFile(const Casc::CatalogueEntry& entry);
+std::unique_ptr<Casc::PackedFile> OpenFile(const Casc::CatalogueEntry& entry, Casc::WhenAbsent absent = Casc::WhenAbsent::Wait);
+
+/// Whether the bytes of a file are on this computer, true for all without a server. Asks neither the disk nor the network.
+bool IsHere(const Casc::CatalogueEntry& entry);
+/**
+ * Has files come that are not here. Empty when all of them are, and `end` is not called.
+ *
+ * @param end  see Casc::GroupEnd
+ */
+Arrival Bring(std::span<const Casc::CatalogueEntry> files, Casc::Priority priority, Casc::GroupEnd end = {});
+/**
+ * Has one come that nobody waits for: the next one who asks for it finds it.
+ *
+ * @return whether it is on its way: false when it is here, and when the server does not have it, which it is asked once
+ */
+bool BringForLater(const Casc::CatalogueEntry& file);
 
 /// The name the list of the storage gives to a number, empty for none. The first call reads the whole list, each one a part of it.
 std::string NameOf(uint32_t number);

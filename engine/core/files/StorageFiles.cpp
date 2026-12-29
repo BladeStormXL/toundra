@@ -4,12 +4,14 @@
 #include <cstring>
 #include <filesystem>
 #include <mutex>
+#include <unordered_map>
 #include <unordered_set>
 #include "engine/core/files/DirectPathIndex.h"
 #include "engine/core/files/File.h"
 #include "engine/core/files/SFile2-Core.h"
 #include "engine/casc/NameHash.h"
 #include "engine/casc/Utf8Path.h"
+#include "engine/casc/download/ServerSource.h"
 
 namespace {
 
@@ -29,6 +31,11 @@ struct NamePlace {
 
 struct State {
     std::unique_ptr<Casc::Storage> storage;
+    /// Null when all the files are on this computer.
+    Casc::ServerSource* server = nullptr;
+    /// The numbers of the files BringForLater asked for, until they came; false for one that could not be had.
+    std::unordered_map<uint32_t, bool> later;
+    std::mutex laterLock;
     /// In the order of the numbers; null until one is asked for. The lock is for its making.
     std::unique_ptr<std::vector<NamePlace>> names;
     std::mutex namesLock;
@@ -134,12 +141,38 @@ uint32_t NumberOfLoose(const char* name) {
 
 } // namespace
 
-void StorageFiles::Take(std::unique_ptr<Casc::Storage> storage) {
+StorageFiles::Arrival& StorageFiles::Arrival::operator=(Arrival&& other) noexcept {
+    if (this != &other) {
+        this->GiveUp();
+        this->m_group = std::exchange(other.m_group, nullptr);
+        this->m_priority = other.m_priority;
+    }
+
+    return *this;
+}
+
+void StorageFiles::Arrival::SetPriority(Casc::Priority priority) {
+    if (this->m_group && this->m_priority != priority) {
+        this->m_group->SetPriority(priority);
+        this->m_priority = priority;
+    }
+}
+
+void StorageFiles::Arrival::GiveUp() {
+    if (this->m_group && !this->m_group->HasEnded()) {
+        this->m_group->Cancel();
+    }
+
+    this->m_group = nullptr;
+}
+
+void StorageFiles::Take(std::unique_ptr<Casc::Storage> storage, Casc::ServerSource* server) {
     s_state.mounted = false;
     s_state.names.reset();
     s_state.loose.clear();
     s_state.loosePaths.clear();
     s_state.storage = std::move(storage);
+    s_state.server = server;
 }
 
 bool StorageFiles::Open(const std::string& folder, const std::string& product, const std::string& cataloguePath, std::string& error) {
@@ -156,6 +189,10 @@ bool StorageFiles::Open(const std::string& folder, const std::string& product, c
 
 bool StorageFiles::IsOpen() {
     return s_state.storage != nullptr;
+}
+
+bool StorageFiles::HasServer() {
+    return s_state.server != nullptr;
 }
 
 bool StorageFiles::IsMounted() {
@@ -225,8 +262,57 @@ bool StorageFiles::Find(FileKey file, Place& place) {
     return isStored;
 }
 
-std::unique_ptr<Casc::PackedFile> StorageFiles::OpenFile(const Casc::CatalogueEntry& entry) {
-    return s_state.storage->OpenFile(entry);
+std::unique_ptr<Casc::PackedFile> StorageFiles::OpenFile(const Casc::CatalogueEntry& entry, Casc::WhenAbsent absent) {
+    return s_state.storage->OpenFile(entry, absent);
+}
+
+bool StorageFiles::IsHere(const Casc::CatalogueEntry& entry) {
+    return !s_state.server || s_state.storage->IsHere(entry);
+}
+
+StorageFiles::Arrival StorageFiles::Bring(std::span<const Casc::CatalogueEntry> files, Casc::Priority priority, Casc::GroupEnd end) {
+    if (std::ranges::all_of(files, StorageFiles::IsHere)) {
+        return {};
+    }
+
+    Casc::FileList list(*s_state.storage, s_state.language);
+
+    for (const Casc::CatalogueEntry& file : files) {
+        list.Add(file);
+    }
+
+    std::shared_ptr<Casc::FileGroup> group = s_state.server->Plan(list);
+    s_state.server->Start(group, priority, std::move(end));
+    return Arrival(std::move(group), priority);
+}
+
+bool StorageFiles::BringForLater(const Casc::CatalogueEntry& file) {
+    if (StorageFiles::IsHere(file)) {
+        return false;
+    }
+
+    {
+        const std::scoped_lock lock(s_state.laterLock);
+        const auto [asked, isNew] = s_state.later.emplace(file.number, true);
+
+        if (!isNew) {
+            return asked->second;
+        }
+    }
+
+    Casc::FileList list(*s_state.storage, s_state.language);
+    list.Add(file);
+    fprintf(stderr, "storage: file %u is not here yet\n", file.number);
+    s_state.server->Start(s_state.server->Plan(list), Casc::Priority::Soon, [number = file.number](const Casc::FileGroup& group) {
+        const std::scoped_lock lock(s_state.laterLock);
+
+        if (group.GetState() == Casc::GroupState::Failed) {
+            s_state.later[number] = false;
+        } else {
+            s_state.later.erase(number);
+        }
+    });
+    return true;
 }
 
 const std::vector<std::string>& StorageFiles::GetLooseFolders() {
