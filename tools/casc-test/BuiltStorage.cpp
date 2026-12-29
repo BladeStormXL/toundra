@@ -294,13 +294,13 @@ class MemoryFile : public Casc::SourceFile {
     explicit MemoryFile(const File& bytes) : m_bytes(bytes) {}
     uint64_t GetSize() const override { return this->m_bytes.size(); }
 
-    bool ReadAt(uint64_t at, std::span<uint8_t> out) const override {
+    Casc::ReadResult ReadAt(uint64_t at, std::span<uint8_t> out) const override {
         if (!Casc::Fits(this->m_bytes.size(), at, out.size())) {
-            return false;
+            return Casc::ReadResult::Missing;
         }
 
         std::copy_n(this->m_bytes.begin() + static_cast<ptrdiff_t>(at), out.size(), out.begin());
-        return true;
+        return Casc::ReadResult::Read;
     }
 
     private:

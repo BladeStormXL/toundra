@@ -676,12 +676,6 @@ void MINIMAPTILE::Render(uint32_t index, const CImVector* color) {
 
 void MINIMAPTILE::UpdateQuad(uint32_t index, C2Vector center, float scale, float layoutScale, float width) {
     STORM_ASSERT(index < ARRSIZE(s_quads));
-    this->m_flags &= ~MINIMAPTILE::FLAGS::QUAD_BUILT;
-
-    if (index >= 4) {
-        return;
-    }
-
     CRect bounds;
     bounds.minY = center.y - scale;
     bounds.minX = center.x - scale;
@@ -723,7 +717,12 @@ void MINIMAPTILE::UpdateQuad(uint32_t index, C2Vector center, float scale, float
 }
 
 void CGMinimapFrame::UpdateQuads(const C2Vector& center, float scale) {
-    for (uint32_t i = 0; i < MAX_MINIMAP_TILES; i++) {
+    // The indoor map uses them all, the outdoor one the first four.
+    for (MINIMAPTILE& tile : s_tiles) {
+        tile.m_flags &= ~MINIMAPTILE::FLAGS::QUAD_BUILT;
+    }
+
+    for (uint32_t i = 0; i < ARRSIZE(s_quads); i++) {
         s_tiles[i].UpdateQuad(i, center, scale, this->m_layoutScale, this->GetWidth());
     }
 }

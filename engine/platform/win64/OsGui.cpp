@@ -157,6 +157,36 @@ void OsGuiSetGxWindow(OsGuiHandle window) {
     s_GxDevWindow = static_cast<HWND>(window);
 }
 
+static bool s_isLookingForClose;
+
+bool OsGuiIsLookingForClose() {
+    return s_isLookingForClose;
+}
+
+bool OsGuiIsCloseAsked() {
+    if (!s_GxDevWindow || GetWindowThreadProcessId(s_GxDevWindow, nullptr) != GetCurrentThreadId()) {
+        return false;
+    }
+
+    s_isLookingForClose = true;
+    MSG message;
+    const auto waits = [&message](UINT kind, UINT source, WPARAM what) {
+        return PeekMessageW(&message, s_GxDevWindow, kind, kind, PM_NOREMOVE | source) && message.message == kind && message.wParam == what;
+    };
+    // A window that is asked for no message of any kind for five seconds is taken for one that hangs.
+    PeekMessageW(&message, nullptr, 0, 0, PM_NOREMOVE);
+    bool isAsked = waits(WM_CLOSE, PM_QS_POSTMESSAGE, 0) || waits(WM_SYSCOMMAND, PM_QS_POSTMESSAGE, SC_CLOSE)
+        || (waits(WM_NCLBUTTONDOWN, PM_QS_INPUT, HTCLOSE) && waits(WM_NCLBUTTONUP, PM_QS_INPUT, HTCLOSE));
+
+    // The key of Alt comes first there, so the message of F4 is not found. Whichever was pressed first, the window is closed.
+    if (!isAsked && GetForegroundWindow() == s_GxDevWindow && GetAsyncKeyState(VK_MENU) < 0 && GetAsyncKeyState(VK_F4) < 0) {
+        isAsked = PostMessageW(s_GxDevWindow, WM_CLOSE, 0, 0) != 0;
+    }
+
+    s_isLookingForClose = false;
+    return isAsked;
+}
+
 int32_t OsGuiMessageBox(OsGuiHandle parentWindow, int32_t style, const char* message, const char* title) {
     uint32_t messageLength = SUniConvertUTF8to16Len(message, STORM_MAX_STR, nullptr);
     uint16_t* wideMessage = static_cast<uint16_t*>(_alloca(messageLength * sizeof(uint16_t)));

@@ -185,6 +185,7 @@ if (WIN32)
     add_subdirectory(tools/audio-test)
     add_subdirectory(tools/coarse-ground-test)
     add_subdirectory(tools/casc-test)
+    add_subdirectory(tools/casc-download-test)
 endif ()
 add_subdirectory(tools/xvid-decoder)
 if (WIN32 AND TOUNDRA_RENDER_BENCH)
@@ -199,3 +200,6 @@ add_dependencies(Glue ClientVersion)
 add_dependencies(Ui ClientVersion)
 
 target_sources(Toundra PRIVATE ${CMAKE_SOURCE_DIR}/resources/toundra.rc)
+# Ninja does not see what a resource file takes in: a changed manifest or icon would stay out of the program until a build from nothing.
+set_source_files_properties(${CMAKE_SOURCE_DIR}/resources/toundra.rc TARGET_DIRECTORY Toundra PROPERTIES
+    OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/resources/toundra.manifest;${CMAKE_SOURCE_DIR}/resources/toundra.ico")

@@ -3,9 +3,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
-#include <memory>
 #include "engine/graphics/device/shader-translator/Translator.h"
-#include "engine/platform/ProgressWindow.h"
+#include "engine/platform/StartWindow.h"
 
 namespace GxVk {
 
@@ -18,16 +17,16 @@ namespace GxVk {
 bool ReadsBones(const Translation& translation);
 
 /**
- * Opens the pack of translated shaders; when there is none that can be used, makes it from the .bls files of the open
- * archives, behind a window that shows the progress. To be called once, with the archives open and before the device.
+ * Opens the pack of translated shaders; when there is none that can be used, makes it from the .bls files of the game, with its
+ * progress in the window of the start. To be called once, with the files of the game open and before the device. The window is
+ * left open, to be closed once the game's window is there: without any window the system gives the front to another program,
+ * and the game opens behind it.
  *
  * A player who cancels goes on to the game: the programs left are translated at their first draw.
  *
  * @param locale  the client's, "frFR" for the French texts
- * @return the window when there was one, to be closed once the game's window is there: without any window the system gives
- *         the front to another program, and the game opens behind it
  */
-std::unique_ptr<ProgressWindow> PrepareShaders(const char* locale);
+void PrepareShaders(const char* locale, StartWindow& window);
 
 /**
  * Writes the pack again with the programs translated since it was written.

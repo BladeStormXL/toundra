@@ -1,4 +1,3 @@
-#include <algorithm>
 #include <chrono>
 #include <filesystem>
 #include <mutex>
@@ -6,6 +5,7 @@
 #include <thread>
 #include <windows.h>
 #include "engine/casc/Config.h"
+#include "engine/casc/DiskHandle.h"
 #include "engine/casc/Source.h"
 #include "engine/casc/Utf8Path.h"
 
@@ -19,85 +19,26 @@ constexpr uint64_t MOST_TEXT = 16 << 20;
 constexpr std::chrono::milliseconds HELD_FOR(300);
 constexpr std::chrono::milliseconds HELD_STEP(10);
 
-/// What a read waits on when the system does not answer at once: one for each thread, for all its reads.
-class ReadEvent {
-    public:
-    ReadEvent() : m_event(CreateEventW(nullptr, TRUE, FALSE, nullptr)) {}
-    ~ReadEvent() { CloseHandle(this->m_event); }
-    ReadEvent(const ReadEvent&) = delete;
-    ReadEvent& operator=(const ReadEvent&) = delete;
-    HANDLE Get() const { return this->m_event; }
-
-    private:
-    HANDLE m_event;
-};
-
 class DiskFile : public SourceFile {
     public:
-    explicit DiskFile(HANDLE file, uint64_t size) : m_file(file), m_size(size) {}
-    ~DiskFile() override { CloseHandle(this->m_file); }
-    DiskFile(const DiskFile&) = delete;
-    DiskFile& operator=(const DiskFile&) = delete;
+    DiskFile(DiskHandle file, uint64_t size) : m_file(std::move(file)), m_size(size) {}
 
     static std::unique_ptr<SourceFile> Open(const std::filesystem::path& path) {
-        // Overlapped: the system runs the reads of a file opened without it one after the other, whatever threads ask.
-        const HANDLE file = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OVERLAPPED, nullptr);
-        LARGE_INTEGER size;
-
-        if (file == INVALID_HANDLE_VALUE) {
-            return nullptr;
-        }
-
-        if (!GetFileSizeEx(file, &size)) {
-            CloseHandle(file);
-            return nullptr;
-        }
-
-        return std::make_unique<DiskFile>(file, static_cast<uint64_t>(size.QuadPart));
+        DiskHandle file(path, DiskMode::Read);
+        uint64_t size = 0;
+        return file && file.GetSize(size) ? std::make_unique<DiskFile>(std::move(file), size) : nullptr;
     }
 
     uint64_t GetSize() const override { return this->m_size; }
 
-    bool ReadAt(uint64_t at, std::span<uint8_t> out) const override {
-        thread_local const ReadEvent s_event;
-
-        if (!Fits(this->m_size, at, out.size())) {
-            return false;
-        }
-
-        while (!out.empty()) {
-            OVERLAPPED place = {};
-            place.Offset = static_cast<DWORD>(at);
-            place.OffsetHigh = static_cast<DWORD>(at >> 32);
-            place.hEvent = s_event.Get();
-            const DWORD wanted = static_cast<DWORD>(std::min<size_t>(out.size(), 1u << 30));
-            DWORD read = 0;
-
-            if (!ReadFile(this->m_file, out.data(), wanted, nullptr, &place) && GetLastError() != ERROR_IO_PENDING) {
-                return false;
-            }
-
-            if (!GetOverlappedResult(this->m_file, &place, &read, TRUE) || !read) {
-                return false;
-            }
-
-            at += read;
-            out = out.subspan(read);
-        }
-
-        return true;
+    ReadResult ReadAt(uint64_t at, std::span<uint8_t> out) const override {
+        return Fits(this->m_size, at, out.size()) && this->m_file.ReadAt(at, out) ? ReadResult::Read : ReadResult::Missing;
     }
 
     private:
-    HANDLE m_file;
+    DiskHandle m_file;
     uint64_t m_size;
 };
-
-/// The path of a server becomes a path below the folder: letters, digits, _ - . and / only, and no way up.
-bool IsPlainPath(std::string_view path) {
-    const auto plain = [](char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-' || c == '.' || c == '/'; };
-    return !path.empty() && path.front() != '/' && path.find("..") == std::string_view::npos && std::ranges::all_of(path, plain);
-}
 
 bool ReadText(const std::filesystem::path& path, std::string& text, std::string& error) {
     const std::unique_ptr<SourceFile> file = DiskFile::Open(path);
@@ -115,7 +56,7 @@ bool ReadText(const std::filesystem::path& path, std::string& text, std::string&
 
     bytes.resize(static_cast<size_t>(file->GetSize()));
 
-    if (!file->ReadAt(0, bytes)) {
+    if (file->ReadAt(0, bytes) != ReadResult::Read) {
         error = TextOf(path) + " cannot be read";
         return false;
     }
@@ -238,7 +179,7 @@ bool ReadWhole(const Source& source, SourceKind kind, const Key& key, uint64_t m
 
     bytes.resize(static_cast<size_t>(file->GetSize()));
 
-    if (!file->ReadAt(0, bytes)) {
+    if (file->ReadAt(0, bytes) != ReadResult::Read) {
         error = "the file " + key.Text() + " cannot be read";
         return false;
     }

@@ -627,7 +627,8 @@ void Everybody() {
     CVar* const latched = ClientRegisters("a.latched", "1", CVAR_FLAGS::CVAR_LATCH);
     ScriptRegisters("a.script", "1");
     Enters("one", "a");
-    CHECK(Get("a.account") == "7" && Get("a.known") == "6" && AnyTold().empty());
+    // The file of an account changes no setting of the computer.
+    CHECK(Get("a.account") == "7" && Get("a.known") == "5" && AnyTold().empty());
     std::thread([] { CHECK(s_api.set_any_changed(nullptr) == 0); }).join();
 
     // A script, the console, the client, an extension and another thread. Nobody inside the change.

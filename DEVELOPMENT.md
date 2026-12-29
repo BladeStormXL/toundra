@@ -53,16 +53,54 @@ a result, or to do the work instead. Left out are the drawing of the world and w
 may do; every reader of files is in. The program holds the list the client searches. The build writes the same for people, `Toundra.hooks.txt`,
 and `tools/hook-list` makes a C header of the functions you name. The table "hooks" of `game/extensions/ext_tables.h` says how to use them and what to respect.
 
+For an extension in C++, `cmake --build build/x64 --target HookHeaders` makes the headers of all these functions, `bin/Toundra-hooks-<commit>.zip`.
+They are those of this very build: one header for each source file, `wxl/hooks/<file>.hpp`, with the type, the name and the numbers of each
+function. When several source files have one name, the folders above it that tell them apart come before: `wxl/hooks/win64/Log.hpp`.
+`tools/hook-list/headers-check.sh` checks them.
+
 ## Files from a storage
 
-The files of the game can also come from a CASC storage in a folder, laid out as a TACT web server gives it (`v2/products/...`
-and the data below it). No MPQ archive is opened then. In `WTF/Config.wtf`:
+The files of the game can also come from a CASC storage, laid out as a TACT web server gives it (`v2/products/...` and the data
+below it): from such a server, or from a folder. No MPQ archive is opened then. `storageFolder` goes before `storageAddress`,
+and without both the client reads its archives. All are settings of `WTF/Config.wtf`, except `storageAddress` and `storageProduct`,
+which are kept in `realmlist.wtf` beside the program and nowhere else: without their line they are empty. The client writes a new
+value back there, and one of `realmList` too, and leaves the other lines. In the world the settings that say where the files come
+from are read only; the interface may change them at the login screen.
 
 | Setting | Meaning |
 |---|---|
-| `storageFolder` | The folder that holds `v2`, a full path or one from the folder of the client. Empty: the MPQ archives |
-| `storageProduct` | The product of the storage; empty when it has only one |
+| `storageFolder` | The folder that holds `v2`, a full path or one from the folder of the client |
+| `storageAddress` | The web server, as `files.example.org` (https) or `http://127.0.0.1:8080`. What it gives is kept in `Data/Storage` |
+| `storageProduct` | The product of the storage; empty when a folder has only one, or for `wow_335` of a server |
 | `storageLooseFolders` | Folders with files that go before those of the storage, separated by `;`, the first one first. Each holds the tree of the game (`Interface\...`, `World\...`) |
+| `storageDownload` | What is downloaded of the files the game does not need to start. 0 (default): those it reads. 1: all of them, while it is played. 2: all of them before it starts. With 1 and 2 they come only when the disk has room for all of them |
+| `storageSpeedLimit` | Most KB downloaded each second, from 64 to 1000000; 0 (default): no limit |
+| `storageSizeLimit` | Most GB the downloaded files may take, from 1 to 2000; 0 (default): no limit. Past it only what the game reads is downloaded; nothing is deleted |
+
+The client sets these for a script to read, about once a second; they are not saved:
+
+| Setting | Meaning |
+|---|---|
+| `storageState` | 0: the files come from no server. 1: nothing is to come. 2: files are coming. 3: the server does not answer. 4: the disk has no room for them; they come by themselves once it has |
+| `storageDone`, `storageTotal` | MB that came, and MB in all, of the files that are downloaded while the game is played, or that would be with more room |
+| `storageSpeed` | KB downloaded each second |
+| `storageLanguages` | The languages of the storage, with a space between them. Each is a value for `locale`, which counts at the next start |
+
+`storageDownload`, `storageSpeedLimit` and `storageSizeLimit` count at once; the others at the next start. The files that must
+be there before the login screen are chosen by the table of `game/app/FirstFiles.cpp`.
+
+When the connection is lost in the game, what is on the disk goes on being read. A file that is not there is waited for as long as
+the servers are thought to be only slow, 20 seconds; then, until one answers again, it counts as missing at once: no model, no
+texture or no ground there, until it is loaded again. `storageState` is 3 meanwhile, and nothing else tells the player yet.
+A player who closes the game does not wait for a file: the download is stopped first.
+
+At a first start without a `locale` line the language is the one of the system if the server has the game in it, else enUS if it
+has that, else the first one it has.
+
+`CascDownloadTest --serve <folder> [--port 8080] [--speed <KB/s for each connection>] [--damage <n>]` serves such a folder on
+this computer; with `--damage`, one answer in n is damaged. In a build with `TOUNDRA_DEBUG_FEATURES`, the environment variable
+`WOW_STORAGE_KEEP_FREE` gives the MB the client leaves free on the disk, to see a full one, and `WOW_PLAIN_QUESTION` has the
+question of the first start asked in the plain box of a system without the large buttons.
 
 ## Sound
 

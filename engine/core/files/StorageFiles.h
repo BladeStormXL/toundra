@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -8,6 +9,7 @@
 #include "engine/core/files/FileKey.h"
 #include "engine/casc/Catalogue.h"
 #include "engine/casc/PackedFile.h"
+#include "engine/casc/Storage.h"
 
 /**
  * The files of the game out of a storage in Blizzard's network format (engine/casc) and of the loose folders over it, in place
@@ -37,6 +39,8 @@ struct Place {
  * @return false with the reason
  */
 bool Open(const std::string& folder, const std::string& product, const std::string& cataloguePath, std::string& error);
+/// The same with one that is open already.
+void Take(std::unique_ptr<Casc::Storage> storage);
 bool IsOpen();
 /// Whether its files are found: from Mount on.
 bool IsMounted();
@@ -67,6 +71,8 @@ std::string NameOf(uint32_t number);
 
 /// Whole paths, with their last separator, in the order they are asked in.
 const std::vector<std::string>& GetLooseFolders();
+/// Each name of the storage that a read finds, with its file. An answer of false ends it.
+void EachStored(const std::function<bool(const std::string& name, const Casc::CatalogueEntry& entry)>& tell);
 /// The names of the storage that start with `prefix`, in any case, and that a read finds.
 void ListStored(std::string_view prefix, int32_t (*callback)(const char* name, void* param), void* param);
 /// The same, with those of the loose folders first. Each name is told once, whatever its case. A callback that answers 0 ends it.

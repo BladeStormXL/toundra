@@ -1,0 +1,382 @@
+#include "engine/casc/download/PieceStore.h"
+#include <algorithm>
+#include <bit>
+#include <charconv>
+#include <set>
+#include <windows.h>
+#include <ankerl/unordered_dense.h>
+#include "engine/casc/BlockTable.h"
+#include "engine/casc/LargeVector.h"
+#include "engine/casc/Utf8Path.h"
+
+namespace Casc {
+
+namespace {
+
+/// One more for each change of what is written: the records of another one are not taken.
+constexpr uint64_t STORE_VERSION = 1;
+constexpr uint32_t MOST_FILES_OF_STORE = 65536;
+constexpr uint64_t MOST_PLACE = 1ull << 40;
+/// Of one index: a data file of pieces of 512 bytes. More of it is not read.
+constexpr uint64_t MOST_INDEX_SIZE = 2'000'000 * sizeof(StoreRecord);
+/// What a crash may lose.
+constexpr uint64_t MOST_UNSETTLED = 64 << 20;
+constexpr std::chrono::seconds LONGEST_UNSETTLED(3);
+
+uint64_t CheckOf(StoreRecord record) {
+    record.check = STORE_VERSION;
+    const auto bytes = std::bit_cast<std::array<uint8_t, sizeof(StoreRecord)>>(record);
+    return ankerl::unordered_dense::detail::hash_bytes(bytes.data(), bytes.size());
+}
+
+StoreRecord DropOf(StoreRecord record) {
+    record.good = 0;
+    record.check = CheckOf(record);
+    return record;
+}
+
+/// The number of a data file or an index by its name; false for any other file.
+bool ParseName(const std::filesystem::path& path, uint32_t& number) {
+    const std::string stem = TextOf(path.stem());
+    const auto [end, failed] = std::from_chars(stem.data(), stem.data() + stem.size(), number);
+    return failed == std::errc() && end == stem.data() + stem.size() && number < MOST_FILES_OF_STORE && path.extension() == L".data";
+}
+
+} // namespace
+
+PieceStore::PieceStore(StoreOptions options) : m_options(std::move(options)) {
+}
+
+PieceStore::~PieceStore() {
+    this->Settle();
+}
+
+std::filesystem::path PieceStore::PathOfFile(uint32_t number, const char* extension) const {
+    std::string name = std::to_string(number);
+    name.insert(0, 4 - std::min<size_t>(name.size(), 4), '0');
+    return this->m_options.folder / (name + extension);
+}
+
+uint64_t PieceStore::GetRoom() const {
+    uint64_t free = 0;
+
+    if (this->m_options.freeSpace) {
+        free = this->m_options.freeSpace();
+    } else {
+        ULARGE_INTEGER bytes;
+        free = GetDiskFreeSpaceExW(this->m_options.folder.c_str(), &bytes, nullptr, nullptr) ? bytes.QuadPart : 0;
+    }
+
+    return free > this->m_options.keepFree ? free - this->m_options.keepFree : 0;
+}
+
+bool PieceStore::Hold(StoreFile& file, DiskHandle data) const {
+    if (file.dataWriter) {
+        return true;
+    }
+
+    if (!data) {
+        data = DiskHandle(this->PathOfFile(file.number, ".data"), DiskMode::WriteAlone);
+    }
+
+    DiskHandle index = data ? DiskHandle(this->PathOfFile(file.number, ".index"), DiskMode::WriteAlone) : DiskHandle();
+    uint64_t size = 0;
+
+    if (!index || !index.GetSize(size)) {
+        return false;
+    }
+
+    data.AllowHoles();
+    file.dataWriter = std::move(data);
+    file.indexWriter = std::move(index);
+    // A record that was cut is written over.
+    file.indexEnd = size - size % sizeof(StoreRecord);
+    return true;
+}
+
+bool PieceStore::Open(std::string& error) {
+    std::error_code failed;
+    std::filesystem::create_directories(this->m_options.folder, failed);
+
+    for (std::filesystem::directory_iterator it(this->m_options.folder, failed), end; !failed && it != end; it.increment(failed)) {
+        uint32_t number = 0;
+
+        if (ParseName(it->path(), number) && it->path() == this->PathOfFile(number, ".data")) {
+            this->m_files.push_back(std::make_unique<StoreFile>());
+            this->m_files.back()->number = number;
+        }
+    }
+
+    if (failed) {
+        error = "the folder " + TextOf(this->m_options.folder) + " cannot be made or read";
+        return false;
+    }
+
+    std::ranges::sort(this->m_files, {}, [](const auto& file) { return file->number; });
+    LargeVector<StoreRecord> records;
+
+    for (const auto& file : this->m_files) {
+        file->data = DiskHandle(this->PathOfFile(file->number, ".data"), DiskMode::ReadShared);
+        uint64_t size = 0;
+
+        if (!file->data || !file->data.GetSize(size)) {
+            continue;
+        }
+
+        // Before its index is read: from then on nobody else changes it.
+        const bool isMine = !this->m_current && size < this->m_options.fileSize && this->Hold(*file);
+        if (!this->ReadIndex(*file, records)) {
+            // Nothing can be said of its bytes: they are left as they are.
+            file->dataWriter = DiskHandle();
+            file->indexWriter = DiskHandle();
+            continue;
+        }
+
+        if (isMine && file->end < this->m_options.fileSize) {
+            this->m_current = file.get();
+        }
+
+        this->m_hasDrops = this->m_hasDrops || !file->unnamed.empty();
+
+        // The bytes of a download that was cut before they were named.
+        if (isMine && size > file->end) {
+            file->dataWriter.SetSize(file->end);
+        }
+    }
+
+    // A piece that was damaged and came again is there twice: first of all, which place is not to be used.
+    std::set<std::pair<uint32_t, uint64_t>> dropped;
+
+    for (const StoreRecord& record : records) {
+        if (!record.good) {
+            dropped.emplace(record.file, record.at);
+        }
+    }
+
+    for (const StoreRecord& record : records) {
+        if (record.good && !dropped.contains({ record.file, record.at })) {
+            this->TakeRecord(**std::ranges::find(this->m_files, record.file, [](const auto& file) { return file->number; }), record);
+        }
+    }
+
+    return true;
+}
+
+bool PieceStore::ReadIndex(StoreFile& file, LargeVector<StoreRecord>& records) const {
+    const DiskHandle index(this->PathOfFile(file.number, ".index"), DiskMode::ReadShared);
+    uint64_t size = 0;
+    uint64_t dataSize = 0;
+
+    if (!index || !index.GetSize(size) || !file.data.GetSize(dataSize)) {
+        return false;
+    }
+
+    size = std::min(size - size % sizeof(StoreRecord), MOST_INDEX_SIZE);
+    LargeVector<uint8_t> bytes(static_cast<size_t>(size));
+
+    if (!index.ReadAt(0, bytes)) {
+        return false;
+    }
+
+    const Records<StoreRecord> found{ Bytes(bytes) };
+
+    for (size_t i = 0; i < found.size(); i++) {
+        const StoreRecord record = found[i];
+
+        // Each stands for itself: a damaged one loses its piece and no other.
+        if (record.check != CheckOf(record) || record.kind > static_cast<uint32_t>(SourceKind::Index)) {
+            continue;
+        }
+
+        if (!record.good) {
+            records.push_back(record);
+        } else if (record.file == file.number && record.good <= record.size && record.size <= MOST_STORED && record.at <= MOST_PLACE) {
+            // No place is used twice, not even one whose bytes the disk lost.
+            file.end = std::max(file.end, record.at + record.size);
+
+            if (Fits(dataSize, record.at, record.good)) {
+                records.push_back(record);
+            } else if (file.dataWriter) {
+                // The file will grow over it again, with other bytes.
+                file.unnamed.push_back(DropOf(record));
+            }
+        }
+    }
+
+    return true;
+}
+
+void PieceStore::TakeRecord(const StoreFile& file, const StoreRecord& record) {
+    const PieceId id = { static_cast<SourceKind>(record.kind), record.key };
+    const Piece* const known = this->m_table.Find(id);
+
+    if (known && known->good >= record.good) {
+        return;
+    }
+
+    // Records of one large piece follow each other as it grew: the last one tells the most.
+    if (known && known->file == &file && known->at == record.at && !this->m_pieces.empty() && known == &this->m_pieces.back()) {
+        this->m_pieces.back().good = record.good;
+        return;
+    }
+
+    this->m_table.Put(this->m_pieces.emplace_back(id, record.size, record.at, &file, record.good));
+}
+
+bool PieceStore::Read(const Piece& piece, uint64_t at, std::span<uint8_t> out) {
+    return Fits(piece.good.load(std::memory_order_acquire), at, out.size()) && piece.file->data.ReadAt(piece.at + at, out);
+}
+
+StoreFile* PieceStore::MakeFile() {
+    auto file = std::make_unique<StoreFile>();
+    // Held from the moment it is made: another process never finds it free.
+    DiskHandle made;
+
+    for (file->number = this->m_files.empty() ? 0 : this->m_files.back()->number + 1; !made; file->number += !made) {
+        if (file->number >= MOST_FILES_OF_STORE) {
+            return nullptr;
+        }
+
+        made = DiskHandle(this->PathOfFile(file->number, ".data"), DiskMode::WriteNew);
+
+        // Another process made it since the start.
+        if (!made && GetLastError() != ERROR_FILE_EXISTS && GetLastError() != ERROR_SHARING_VIOLATION) {
+            return nullptr;
+        }
+    }
+
+    file->data = DiskHandle(this->PathOfFile(file->number, ".data"), DiskMode::ReadShared);
+
+    if (!file->data || !this->Hold(*file, std::move(made))) {
+        return nullptr;
+    }
+
+    // An index whose data file is gone says nothing of this one.
+    if (file->indexEnd && !file->indexWriter.SetSize(0)) {
+        return nullptr;
+    }
+
+    file->indexEnd = 0;
+    this->m_files.push_back(std::move(file));
+    return this->m_files.back().get();
+}
+
+StoreFile* PieceStore::FileFor(uint32_t size) {
+    // A piece larger than what is left goes in a file that is empty: no file is much larger than it should be.
+    if (!this->m_current || (this->m_current->end && this->m_current->end + size > this->m_options.fileSize)) {
+        this->m_current = this->MakeFile();
+    }
+
+    return this->m_current;
+}
+
+Piece* PieceStore::Reserve(const PieceId& id, uint32_t size) {
+    if (!size || size > MOST_STORED || this->GetRoom() < size) {
+        return nullptr;
+    }
+
+    StoreFile* const file = this->FileFor(size);
+
+    if (!file) {
+        return nullptr;
+    }
+
+    Piece& piece = this->m_pieces.emplace_back(id, size, file->end, file);
+    file->end += size;
+    return &piece;
+}
+
+Piece* PieceStore::GoOn(const PieceId& id) {
+    const Piece* const piece = this->m_table.Find(id);
+
+    if (!piece) {
+        return nullptr;
+    }
+
+    const auto file = std::ranges::find_if(this->m_files, [&](const auto& one) { return one.get() == piece->file; });
+    const auto owned = std::ranges::find_if(this->m_pieces, [&](const Piece& one) { return &one == piece; });
+    return this->Hold(**file) ? &*owned : nullptr;
+}
+
+bool PieceStore::Add(Piece& piece, Bytes bytes) {
+    const uint32_t good = piece.good.load(std::memory_order_relaxed);
+    const auto file = std::ranges::find_if(this->m_files, [&](const auto& one) { return one.get() == piece.file; });
+
+    if (!Fits(piece.size, good, bytes.size()) || this->GetRoom() < bytes.size() || !(*file)->dataWriter.WriteAt(piece.at + good, bytes)) {
+        return false;
+    }
+
+    if (this->IsSettled()) {
+        this->m_settleTime = std::chrono::steady_clock::now() + LONGEST_UNSETTLED;
+    }
+
+    this->m_unsettledBytes += bytes.size();
+
+    if (this->m_unsettledBytes >= MOST_UNSETTLED) {
+        this->m_settleTime = std::chrono::steady_clock::time_point::min();
+    }
+
+    piece.good.store(good + static_cast<uint32_t>(bytes.size()), std::memory_order_release);
+    this->Name(**file, piece, piece.good);
+
+    if (!good) {
+        this->m_table.Put(piece);
+    }
+
+    return true;
+}
+
+void PieceStore::Name(StoreFile& file, const Piece& piece, uint32_t good) {
+    StoreRecord record = { piece.id.key, piece.at, piece.size, good, piece.file->number, static_cast<uint32_t>(piece.id.kind), 0 };
+    record.check = CheckOf(record);
+
+    // The one before of a piece that goes on growing says less.
+    if (!file.unnamed.empty() && good && file.unnamed.back().at == record.at && file.unnamed.back().good && file.unnamed.back().file == record.file) {
+        file.unnamed.back() = record;
+    } else {
+        file.unnamed.push_back(record);
+    }
+}
+
+void PieceStore::Drop(const Piece& piece) {
+    // It may be in a file of another process: the word goes in one that is ours.
+    if (StoreFile* const file = this->FileFor(0)) {
+        if (this->IsSettled()) {
+            this->m_settleTime = std::chrono::steady_clock::now() + LONGEST_UNSETTLED;
+        }
+
+        this->Name(*file, piece, 0);
+        this->m_hasDrops = true;
+    }
+}
+
+bool PieceStore::Settle() {
+    bool isWhole = true;
+
+    for (const auto& file : this->m_files) {
+        if (file->unnamed.empty()) {
+            continue;
+        }
+
+        std::vector<uint8_t> bytes(file->unnamed.size() * sizeof(StoreRecord));
+        std::memcpy(bytes.data(), file->unnamed.data(), bytes.size());
+
+        if (!file->dataWriter.Flush() || !file->indexWriter.WriteAt(file->indexEnd, bytes) || !file->indexWriter.Flush()) {
+            isWhole = false;
+            continue;
+        }
+
+        file->indexEnd += bytes.size();
+        file->unnamed.clear();
+    }
+
+    if (isWhole) {
+        this->m_unsettledBytes = 0;
+        this->m_hasDrops = false;
+    }
+
+    this->m_settleTime = std::chrono::steady_clock::now() + LONGEST_UNSETTLED;
+    return isWhole;
+}
+
+} // namespace Casc

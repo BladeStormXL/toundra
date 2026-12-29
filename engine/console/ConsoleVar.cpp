@@ -191,6 +191,11 @@ static int32_t SetCommandHandler(const char* command, const char* arguments) {
     CVar* var = CVar::Lookup(name);
 
     if (var) {
+        // The settings of an account or a character come from the server: they hold none of this computer.
+        if (s_fileScope != CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CONFIG && (var->m_flags & CVAR_FLAGS::CVAR_CODE_REGISTERED) && (var->m_flags & CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_MASK) == CVAR_ARCHIVE_SCOPE::CVAR_SCOPE_CONFIG) {
+            return 1;
+        }
+
         if (!(var->m_flags & CVAR_FLAGS::CVAR_CODE_REGISTERED)) {
             var->m_flags = (var->m_flags & ~CVAR_FLAGS::CVAR_FROM_MASK) | CVar::FromScope(s_fileScope);
         }
@@ -317,8 +322,14 @@ int32_t CVar::Delete(const char* fileName) {
 }
 
 int32_t CVar::SaveCvar(const char* name, const char* value, void* arg) {
-    // Of any length: a line that is cut short would take the next one with it when it is read.
-    const std::string line = std::string("SET ") + name + " \"" + value + "\"\n";
+    // Scripts choose names and values. Such a name would be read as a shorter one and its value.
+    if (name[strcspn(name, " ,;\t\"\r\n")]) {
+        return 1;
+    }
+
+    // Of any length: a line that is cut short would take the next one with it when it is read. One setting is one line: the reader ends a
+    // value at the end of its line too.
+    const std::string line = std::string("SET ") + name + " \"" + std::string(value, strcspn(value, "\r\n")) + "\"\n";
 
     uint32_t written = 0;
     OsWriteFile(static_cast<HOSFILE>(arg), line.c_str(), static_cast<uint32_t>(line.size()), &written);
@@ -464,8 +475,23 @@ bool CVarArrayWrapper::RawGetValue(uint32_t index) const {
     return *str && index < 2 * (3 * strlen(str) - 3) && (str[index / 6 + 1] & (1 << (index % 6))) != 0;
 }
 
+bool CVar::IsRefused() const {
+    if (!(this->m_flags & CVAR_FLAGS::CVAR_READ_ONLY)) {
+        return false;
+    }
+
+    ConsolePrintf("%s is read only.", this->m_key.m_str);
+    return true;
+}
+
 bool CVar::Set(const char* value, bool setValue, bool setReset, bool setDefault, bool setNeedsSave) {
     STORM_ASSERT(value);
+
+    // Before the callback: who is told of a new value may keep it elsewhere.
+    if (setValue && this->IsRefused()) {
+        return true;
+    }
+
     std::optional<std::string> corrected;
 
     if (setValue && this->m_limits) {
@@ -517,7 +543,7 @@ void CVar::Reset() {
         value = this->m_defaultValue.m_str;
     }
 
-    if (!value) {
+    if (!value || this->IsRefused()) {
         return;
     }
 
@@ -539,7 +565,7 @@ void CVar::Default() {
         value = this->m_resetValue.m_str;
     }
 
-    if (!value) {
+    if (!value || this->IsRefused()) {
         return;
     }
 
@@ -900,6 +926,11 @@ CVar* CVar::Register(const char* name, const char* help, uint32_t flags, const c
         }
 
         var = DeclaredVars::GiveToClient(var);
+    }
+
+    // One of the client is there already too: what the client hears of its changes stays.
+    if (var && unk && setCommand && (var->m_flags & CVAR_FLAGS::CVAR_CODE_REGISTERED)) {
+        return var;
     }
 
     if (var) {

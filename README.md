@@ -49,8 +49,8 @@ the sources are still those of 2010.
 
 ## On the way
 
-- **A game that downloads while you play**, from a server that each community can host for itself. The client can already read such a storage
-  from a folder.
+- **A game that downloads while you play**, from a server that each community can host for itself. The client already starts from an empty
+  folder this way; what is left is to make the wait invisible in the game.
 - **Every graphics choice in the game's own settings window.**
 - **More old code replaced by new.**
 

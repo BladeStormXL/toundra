@@ -3018,10 +3018,14 @@ typedef struct ext_addons_api {
  *   static Loaded_fn next;
  *   static uint8_t Mine(const char* name) { return next(name); }
  *   hooks->attach("my extension", Loaded_NAME, Loaded_SIGNATURE, 0, (void (*)(void))Mine, (void (**)(void))&next, &number);
+ * For C++ there are headers of all the functions at once, made with a build of the client by its target HookHeaders: Toundra-hooks-<commit>.zip
+ * holds wxl/hooks/<source file>.hpp, a struct for each function with its type, its name and the two numbers, for the Hook of the WarcraftXL SDK.
  *
  * Between two versions of the client a name is no promise: a function may be renamed, changed, split or gone. Then `attach` puts nothing,
  * answers the reason, one of those below, and the log says it. Only a marked point (EXT_HOOK_POINT) keeps its name and its signature. The
- * signature does not see inside a structure: before you read the fields of one, compare `layout` of `describe` with Loaded_LAYOUT.
+ * signature is all that the call carries: the types by their names, the size of each enum, whether a structure passed by value goes by its bytes
+ * or by its address, and all the fields of one that goes by its bytes. It does not see behind a pointer: before you read the fields of a
+ * structure there, compare `layout` of `describe` with Loaded_LAYOUT.
  *
  * What a hook may count on: every call of the function anywhere in the client meets it, the arguments are those the caller gave, and the
  * caller uses the result of the hook. Several extensions may hook one function: see `attach` for their order.
@@ -3032,8 +3036,9 @@ typedef struct ext_addons_api {
  *   - `next` may not come back: a function of the scripts raises script errors, and one jumps over the hook. Hold nothing across `next`
  *     there, no lock, no memory, no C++ object with a destructor, or call it under `protect` and raise the error again after.
  *   - A function that takes a `taint` runs or keeps a script in the name of its owner: pass the one received on unchanged.
- *   - It may run on any thread, and on several at once: files, pictures and models are read on others than the main one. The client does
- *     not say which functions these are; ask GetCurrentThreadId. There, use no table that asks for the main thread, "lua" first of all.
+ *   - It may run on any thread, and on several at once: files, pictures and models are read on others than the main one, and units move on
+ *     several. The C++ headers say "Can run on other threads than the main one" of the functions the program is known to call there; without
+ *     these words it is not known, so ask GetCurrentThreadId. There, use no table that asks for the main thread, "lua" first of all.
  *   - `this` is the first argument. A structure given back by value is written where the caller made room: a C declaration of the function
  *     with `self` first says it right. Strings and objects are the client's.
  */
@@ -3058,8 +3063,8 @@ typedef struct ext_addons_api {
 #define EXT_HOOK_POINT 1u      /* a marked point: its name and its signature are kept from one client to the next */
 
 typedef struct ext_hook_function {
-    uint64_t signature;        /* changes with the result or an argument: types by their names */
-    uint64_t layout;           /* changes with the structures it names, behind pointers too: their size and their fields, one level deep */
+    uint64_t signature;        /* changes with all that the call carries: types by their names, and what goes by value whole */
+    uint64_t layout;           /* changes with the structures it names, behind pointers too: their size and their fields, those of their bases too */
     const char* name;          /* that of the function, also when asked by the name of a point */
     const char* text;          /* the signature as text: "int (CGUnit_C*, float)" */
     const char* file;
