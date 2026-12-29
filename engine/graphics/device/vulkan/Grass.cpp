@@ -121,12 +121,14 @@ Grass::Grass()
     : m_plants(Modern::GRASS_INSTANCE_BYTES, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, "Grass plants"),
       m_ground(Modern::GRASS_CHUNK_VERTICES * sizeof(GroundVertex), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, "Grass ground"),
       m_vertices(Modern::GRASS_VERTEX_BYTES, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, "Grass vertices"),
-      m_indices(sizeof(uint16_t), VK_BUFFER_USAGE_INDEX_BUFFER_BIT, "Grass indices"),
-      m_work(WORK_BYTES, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, "Grass choice"),
-      m_drawn(Modern::GRASS_INSTANCE_BYTES, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, "Grass in sight"),
-      m_draws(sizeof(GrassDrawGpu), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT, "Grass draws"),
-      m_pixelRecords(Modern::RECORD_BYTES, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, "Grass pixel records"),
-      m_vertexRecords(Modern::RECORD_BYTES, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, "Grass vertex records") {}
+      m_indices(sizeof(uint16_t), VK_BUFFER_USAGE_INDEX_BUFFER_BIT, "Grass indices") {}
+
+Grass::Side::Side()
+    : work(WORK_BYTES, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, "Grass choice"),
+      drawn(Modern::GRASS_INSTANCE_BYTES, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, "Grass in sight"),
+      draws(sizeof(GrassDrawGpu), VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT, "Grass draws"),
+      pixelRecords(Modern::RECORD_BYTES, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, "Grass pixel records"),
+      vertexRecords(Modern::RECORD_BYTES, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, "Grass vertex records") {}
 
 void Grass::Create(Context& context, Frames& frames, Bindless& bindless, Pipelines& pipelines, std::shared_ptr<TranslatedPrograms> programs) {
     this->m_context = &context;
@@ -147,8 +149,17 @@ void Grass::Destroy() {
     this->m_maker.Destroy();
     vkDestroyDescriptorPool(this->m_context->m_device, this->m_pool, nullptr);
 
-    for (CardArray* const array : { &this->m_plants, &this->m_ground, &this->m_vertices, &this->m_indices, &this->m_work, &this->m_drawn, &this->m_draws, &this->m_pixelRecords, &this->m_vertexRecords }) {
+    for (CardArray* const array : { &this->m_plants, &this->m_ground, &this->m_vertices, &this->m_indices }) {
         array->Destroy(*this->m_context);
+    }
+
+    for (Side& side : this->m_sides) {
+        for (CardArray* const array : side.Arrays()) {
+            array->Destroy(*this->m_context);
+        }
+
+        side.input.clear();
+        side.isChosen = side.isReady = false;
     }
 
     for (Image& image : this->m_pictures) {
@@ -168,8 +179,7 @@ void Grass::Destroy() {
     this->m_chunkCount = this->m_vertexCount = this->m_indexCount = 0;
     this->m_plantRuns = {};
     this->m_groundRuns = {};
-    this->m_input.clear();
-    this->m_isChosen = this->m_isReady = this->m_isUsed = this->m_isRefused = this->m_isFull = false;
+    this->m_isUsed = this->m_isRefused = this->m_isFull = false;
     this->m_unusedSince.reset();
     this->m_submission = 0;
     this->m_programs.reset();
@@ -178,7 +188,7 @@ void Grass::Destroy() {
 }
 
 bool Grass::HasMemory() const {
-    return !this->m_models.empty() || this->m_plants.Capacity() || this->m_pixelRecords.Capacity() || this->m_pictures[0].handle;
+    return !this->m_models.empty() || this->m_plants.Capacity() || std::ranges::any_of(this->m_sides, [](const Side& side) { return side.pixelRecords.Capacity() != 0; }) || this->m_pictures[0].handle;
 }
 
 void Grass::ReleasePictures() {
@@ -206,16 +216,30 @@ void Grass::ForgetSets() {
     }
 }
 
-void Grass::ReleaseMemory() {
-    for (CardArray* const array : { &this->m_plants, &this->m_ground, &this->m_vertices, &this->m_indices, &this->m_work, &this->m_drawn, &this->m_draws, &this->m_pixelRecords, &this->m_vertexRecords }) {
+void Grass::ReleaseSide(Side& side) {
+    for (CardArray* const array : side.Arrays()) {
         if (array->Capacity()) {
             array->Retire(*this->m_frames);
         }
     }
 
-    this->ReleasePictures();
-
+    side.input = {};
+    side.isChosen = side.isReady = false;
     this->ForgetSets();
+}
+
+void Grass::ReleaseMemory() {
+    for (CardArray* const array : { &this->m_plants, &this->m_ground, &this->m_vertices, &this->m_indices }) {
+        if (array->Capacity()) {
+            array->Retire(*this->m_frames);
+        }
+    }
+
+    for (Side& side : this->m_sides) {
+        this->ReleaseSide(side);
+    }
+
+    this->ReleasePictures();
     this->m_models = {};
     this->m_chunks = {};
     this->m_freeChunks = {};
@@ -225,14 +249,12 @@ void Grass::ReleaseMemory() {
     this->m_blockRecords = {};
     this->m_modelRecords = {};
     this->m_nextInput = {};
-    this->m_input = {};
     this->m_chunkCount = this->m_vertexCount = this->m_indexCount = 0;
     // The numbers start again: nothing of the old memory is written any more.
     this->m_plantRuns = {};
     this->m_groundRuns = {};
     this->m_plantRuns.Create(1, MOST_PLANTS - 1);
     this->m_groundRuns.Create(1, MOST_CHUNKS - 1);
-    this->m_isChosen = this->m_isReady = false;
     this->m_unusedSince.reset();
     this->m_memory++;
 }
@@ -265,6 +287,10 @@ void Grass::Update(std::chrono::steady_clock::time_point now) {
         this->ReleasePictures();
     }
 
+    if (isOver(this->m_usesMirror, this->m_noMirrorSince) && this->m_sides[MIRROR].work.Capacity()) {
+        this->ReleaseSide(this->m_sides[MIRROR]);
+    }
+
     if (isOver(this->m_isUsed, this->m_unusedSince) && this->HasMemory()) {
         this->ReleaseMemory();
     }
@@ -274,7 +300,10 @@ void Grass::WaitOnce() {
     if (this->m_submission != this->m_frames->Current()) {
         this->m_submission = this->m_frames->Current();
         this->m_waited = false;
-        this->m_isReady = false;
+
+        for (Side& side : this->m_sides) {
+            side.isReady = false;
+        }
     }
 
     if (!this->m_waited) {
@@ -591,8 +620,11 @@ void Grass::RemoveChunk(uint32_t number) {
     chunk = {};
     this->m_freeChunks.push_back(number);
     this->m_chunkCount--;
+
     // Its room may be given to other plants, which the same places in the lists would name.
-    this->m_isChosen = false;
+    for (Side& side : this->m_sides) {
+        side.isChosen = false;
+    }
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -641,20 +673,20 @@ bool Grass::Choose(const GrassPass& pass, const std::array<VkPipeline, 4>& culle
     }
 
     // The draws of the models that agree on the culling follow each other.
-    this->m_modelsDrawn.clear();
-    this->m_parts.clear();
+    this->Now().modelsDrawn.clear();
+    this->Now().parts.clear();
 
     for (const bool isOneSided : { false, true }) {
-        const uint32_t first = static_cast<uint32_t>(this->m_modelsDrawn.size());
+        const uint32_t first = static_cast<uint32_t>(this->Now().modelsDrawn.size());
 
         for (uint32_t model = 0; model < this->m_models.size(); model++) {
             if (!this->m_slicesOf[model].empty() && this->m_models[model].isOneSided == isOneSided) {
-                this->m_modelsDrawn.push_back(model);
+                this->Now().modelsDrawn.push_back(model);
             }
         }
 
-        if (this->m_modelsDrawn.size() > first) {
-            this->m_parts.push_back({ first, static_cast<uint32_t>(this->m_modelsDrawn.size()) - first, isOneSided });
+        if (this->Now().modelsDrawn.size() > first) {
+            this->Now().parts.push_back({ first, static_cast<uint32_t>(this->Now().modelsDrawn.size()) - first, isOneSided });
         }
     }
 
@@ -666,9 +698,9 @@ bool Grass::Choose(const GrassPass& pass, const std::array<VkPipeline, 4>& culle
     models.clear();
     uint32_t plants = 0;
 
-    for (uint32_t number = 0; number < this->m_modelsDrawn.size(); number++) {
-        const Model& model = this->m_models[this->m_modelsDrawn[number]];
-        const std::vector<Slice>& ofModel = this->m_slicesOf[this->m_modelsDrawn[number]];
+    for (uint32_t number = 0; number < this->Now().modelsDrawn.size(); number++) {
+        const Model& model = this->m_models[this->Now().modelsDrawn[number]];
+        const std::vector<Slice>& ofModel = this->m_slicesOf[this->Now().modelsDrawn[number]];
         GrassModelGpu& record = models.emplace_back(GrassModelGpu{});
         record.reach = model.reach * (pass.view.values.plantScale > 0.0f ? pass.view.values.plantScale : 1.0f);
         record.firstBlock = static_cast<uint32_t>(blocks.size());
@@ -692,10 +724,10 @@ bool Grass::Choose(const GrassPass& pass, const std::array<VkPipeline, 4>& culle
         record.blockCount = static_cast<uint32_t>(blocks.size()) - record.firstBlock;
     }
 
-    this->m_plantsGiven = plants;
+    this->Now().plantsGiven = plants;
 
     if (slices.empty()) {
-        this->m_isChosen = false;
+        this->Now().isChosen = false;
         return true;
     }
 
@@ -727,29 +759,29 @@ bool Grass::Choose(const GrassPass& pass, const std::array<VkPipeline, 4>& culle
     Append<GrassSightGpu>(input, std::span(&sight, 1));
     places[4] = input.size();
 
-    if (this->m_isChosen && input == this->m_input) {
+    if (this->Now().isChosen && input == this->Now().input) {
         return true;
     }
 
-    this->m_isChosen = false;
+    this->Now().isChosen = false;
     const uint32_t workItems = static_cast<uint32_t>((places[4] + slices.size() * sizeof(GrassMaskGpu) + WORK_BYTES - 1) / WORK_BYTES);
     constexpr uint32_t MOST_WORK = MOST_PLANTS;
 
-    if (!this->m_work.Reserve(*this->m_context, *this->m_frames, workItems, MOST_WORK) || !this->m_drawn.Reserve(*this->m_context, *this->m_frames, plants, MOST_PLANTS)
-        || !this->m_draws.Reserve(*this->m_context, *this->m_frames, static_cast<uint32_t>(models.size()), MOST_MODELS)) {
+    if (!this->Now().work.Reserve(*this->m_context, *this->m_frames, workItems, MOST_WORK) || !this->Now().drawn.Reserve(*this->m_context, *this->m_frames, plants, MOST_PLANTS)
+        || !this->Now().draws.Reserve(*this->m_context, *this->m_frames, static_cast<uint32_t>(models.size()), MOST_MODELS)) {
         return false;
     }
 
-    const std::span<uint8_t> to = this->m_work.Write(*this->m_frames, 0, static_cast<uint32_t>(input.size()));
+    const std::span<uint8_t> to = this->Now().work.Write(*this->m_frames, 0, static_cast<uint32_t>(input.size()));
 
     if (to.empty()) {
         return false;
     }
 
     memcpy(to.data(), input.data(), input.size());
-    std::swap(this->m_input, input);
+    std::swap(this->Now().input, input);
 
-    const VkDeviceAddress work = this->m_work.Memory().address;
+    const VkDeviceAddress work = this->Now().work.Memory().address;
     GrassCullPush push = {};
     push.plants.address = this->m_plants.Memory().address;
     push.slices.address = work;
@@ -758,8 +790,8 @@ bool Grass::Choose(const GrassPass& pass, const std::array<VkPipeline, 4>& culle
     push.models.address = work + places[2];
     push.sight.address = work + places[3];
     push.masks.address = work + places[4];
-    push.drawn.address = this->m_drawn.Memory().address;
-    push.draws.address = this->m_draws.Memory().address;
+    push.drawn.address = this->Now().drawn.Memory().address;
+    push.draws.address = this->Now().draws.Memory().address;
 
     const VkCommandBuffer uploads = this->m_frames->Uploads();
     const uint32_t sliceCount = static_cast<uint32_t>(slices.size());
@@ -782,7 +814,7 @@ bool Grass::Choose(const GrassPass& pass, const std::array<VkPipeline, 4>& culle
         }
     }
 
-    this->m_isChosen = true;
+    this->Now().isChosen = true;
     this->m_counts.cullings++;
     return true;
 }
@@ -801,7 +833,7 @@ bool Grass::MakeCommon() {
 }
 
 VkDescriptorSet Grass::FindSet(const SceneOfPicture& scene) {
-    const Set::Made made = { this->m_pixelRecords.Memory().handle, this->m_vertexRecords.Memory().handle, scene.lamps, scene.lampCells, scene.memory };
+    const Set::Made made = { this->Now().pixelRecords.Memory().handle, this->Now().vertexRecords.Memory().handle, scene.lamps, scene.lampCells, scene.memory };
     Set* free = nullptr;
 
     for (Set& set : this->m_sets) {
@@ -914,14 +946,14 @@ bool Grass::Upload(size_t bytes, std::span<std::byte>& to, VkDeviceAddress& addr
 
 bool Grass::FillRecords(const GrassPass& pass, const Modern::GrassLampPlan& plan, const Modern::GrassSlots& slots) {
     const SceneOfPicture& scene = *pass.scene;
-    const uint32_t models = static_cast<uint32_t>(this->m_modelsDrawn.size());
+    const uint32_t models = static_cast<uint32_t>(this->Now().modelsDrawn.size());
     const uint32_t count = FIRST_PLANT_RECORD + models;
 
-    const uint32_t before[] = { this->m_pixelRecords.Capacity(), this->m_vertexRecords.Capacity() };
-    const bool hasRoom = this->m_pixelRecords.Reserve(*this->m_context, *this->m_frames, count, FIRST_PLANT_RECORD + MOST_MODELS)
-        && this->m_vertexRecords.Reserve(*this->m_context, *this->m_frames, count, FIRST_PLANT_RECORD + MOST_MODELS);
+    const uint32_t before[] = { this->Now().pixelRecords.Capacity(), this->Now().vertexRecords.Capacity() };
+    const bool hasRoom = this->Now().pixelRecords.Reserve(*this->m_context, *this->m_frames, count, FIRST_PLANT_RECORD + MOST_MODELS)
+        && this->Now().vertexRecords.Reserve(*this->m_context, *this->m_frames, count, FIRST_PLANT_RECORD + MOST_MODELS);
 
-    if (before[0] != this->m_pixelRecords.Capacity() || before[1] != this->m_vertexRecords.Capacity()) {
+    if (before[0] != this->Now().pixelRecords.Capacity() || before[1] != this->Now().vertexRecords.Capacity()) {
         this->ForgetSets();
     }
 
@@ -929,8 +961,8 @@ bool Grass::FillRecords(const GrassPass& pass, const Modern::GrassLampPlan& plan
         return false;
     }
 
-    const std::span<std::byte> pixelRecords = std::as_writable_bytes(this->m_pixelRecords.Write(*this->m_frames, 0, count * Modern::RECORD_BYTES));
-    const std::span<std::byte> vertexRecords = std::as_writable_bytes(this->m_vertexRecords.Write(*this->m_frames, 0, count * Modern::RECORD_BYTES));
+    const std::span<std::byte> pixelRecords = std::as_writable_bytes(this->Now().pixelRecords.Write(*this->m_frames, 0, count * Modern::RECORD_BYTES));
+    const std::span<std::byte> vertexRecords = std::as_writable_bytes(this->Now().vertexRecords.Write(*this->m_frames, 0, count * Modern::RECORD_BYTES));
     const auto record = [](std::span<std::byte> records, uint32_t number) { return records.subspan(static_cast<size_t>(number) * Modern::RECORD_BYTES, Modern::RECORD_BYTES); };
 
     if (pixelRecords.empty() || vertexRecords.empty()) {
@@ -975,7 +1007,7 @@ bool Grass::FillRecords(const GrassPass& pass, const Modern::GrassLampPlan& plan
         && Modern::FillGrassSurface(WAYS, surface) && Modern::FillGrassFogChoice(frame, WAYS, fogChoice) && Modern::FillModelScene(frame, sceneBlock);
 
     for (uint32_t i = 0; i < models && isFilled; i++) {
-        isFilled = Modern::FillGrassPixelRecord(frame, slots, plan, pixel, pass.pictures[this->m_modelsDrawn[i]], record(pixelRecords, FIRST_PLANT_RECORD + i))
+        isFilled = Modern::FillGrassPixelRecord(frame, slots, plan, pixel, pass.pictures[this->Now().modelsDrawn[i]], record(pixelRecords, FIRST_PLANT_RECORD + i))
             && Modern::FillGrassVertexRecord(vertex, record(vertexRecords, FIRST_PLANT_RECORD + i));
     }
 
@@ -1034,7 +1066,7 @@ bool Grass::DrawLamps(const GrassPass& pass, const Modern::GrassLampPlan& plan, 
     }
 
     this->m_bindless->Bind(commands);
-    vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, this->m_bindless->RecordsLayout(), GXVK_RECORDS_SET, 1, &this->m_set, 0, nullptr);
+    vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, this->m_bindless->RecordsLayout(), GXVK_RECORDS_SET, 1, &this->Now().set, 0, nullptr);
     vkCmdSetViewport(commands, 0, 1, &viewport);
     vkCmdSetCullMode(commands, VK_CULL_MODE_NONE);
     vkCmdSetPrimitiveTopology(commands, VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST);
@@ -1120,30 +1152,40 @@ bool Grass::Prepare(const GrassPass& pass, const TargetFormats& targets) {
     this->m_counts.draws = this->m_counts.plants = 0;
     this->m_isFull = false;
 
-    if (!this->m_context || !this->m_programs || !pass.scene || (this->m_submission == this->m_frames->Current() && this->m_isReady)) {
+    const uint32_t side = pass.view.isMirrored ? MIRROR : SCREEN;
+
+    if (!this->m_context || !this->m_programs || !pass.scene || (this->m_submission == this->m_frames->Current() && this->m_sides[side].isReady)) {
         return false;
     }
 
+    this->m_side = side;
     this->m_isUsed = true;
-    this->m_isReady = false;
-    this->m_parts.clear();
-    this->m_ways = pass.scene->ways;
-    this->m_ways.shadowMaps &= pass.scene->quality.shadows;
+    this->m_usesMirror |= pass.view.isMirrored;
+    this->Now().isReady = false;
+    this->Now().parts.clear();
+    Modern::SceneWays sceneWays = pass.scene->ways;
+    sceneWays.shadowMaps &= pass.scene->quality.shadows;
+
+    // HasPrograms is asked for the screen.
+    if (!pass.view.isMirrored) {
+        this->m_ways = sceneWays;
+    }
+
     std::array<VkPipeline, 4> cullers;
     bool isRefused = false;
     Modern::GrassWays ways = WAYS;
-    ways.depthTarget = this->m_writesDepth = targets.more[0] != VK_FORMAT_UNDEFINED;
-    this->m_pipeline = this->FindPipeline(Work::Plants, Modern::ChooseGrassPrograms(pass.view.settings, ways, this->m_ways), targets, isRefused);
+    ways.depthTarget = this->Now().writesDepth = targets.more[0] != VK_FORMAT_UNDEFINED;
+    this->Now().pipeline = this->FindPipeline(Work::Plants, Modern::ChooseGrassPrograms(pass.view.settings, ways, sceneWays), targets, isRefused);
 
     // Those with the depth are on their way, or refused: the plants are drawn without it.
-    if (!this->m_pipeline && this->m_writesDepth) {
+    if (!this->Now().pipeline && this->Now().writesDepth) {
         TargetFormats colour = targets;
         colour.more = {};
-        this->m_writesDepth = false;
-        this->m_pipeline = this->FindPipeline(Work::Plants, Modern::ChooseGrassPrograms(pass.view.settings, WAYS, this->m_ways), colour, isRefused);
+        this->Now().writesDepth = false;
+        this->Now().pipeline = this->FindPipeline(Work::Plants, Modern::ChooseGrassPrograms(pass.view.settings, WAYS, sceneWays), colour, isRefused);
     }
 
-    if (!this->m_pipeline || !this->FindCullers(cullers)) {
+    if (!this->Now().pipeline || !this->FindCullers(cullers)) {
         return false;
     }
 
@@ -1160,8 +1202,8 @@ bool Grass::Prepare(const GrassPass& pass, const TargetFormats& targets) {
         return false;
     }
 
-    if (this->m_modelsDrawn.empty()) {
-        this->m_isReady = true;
+    if (this->Now().modelsDrawn.empty()) {
+        this->Now().isReady = true;
         return true;
     }
 
@@ -1203,9 +1245,9 @@ bool Grass::Prepare(const GrassPass& pass, const TargetFormats& targets) {
         return false;
     }
 
-    this->m_set = this->FindSet(*pass.scene);
+    this->Now().set = this->FindSet(*pass.scene);
 
-    if (!this->m_set) {
+    if (!this->Now().set) {
         return false;
     }
 
@@ -1217,27 +1259,27 @@ bool Grass::Prepare(const GrassPass& pass, const TargetFormats& targets) {
     }
 
     this->m_lampsKept = plan.kept;
-    this->m_counts.draws = static_cast<uint32_t>(this->m_modelsDrawn.size());
-    this->m_counts.plants = this->m_plantsGiven;
-    this->m_isReady = true;
+    this->m_counts.draws = static_cast<uint32_t>(this->Now().modelsDrawn.size());
+    this->m_counts.plants = this->Now().plantsGiven;
+    this->Now().isReady = true;
     return true;
 }
 
 void Grass::Draw(VkCommandBuffer commands, uint32_t number) {
-    if (!this->CanDraw() || number >= this->m_parts.size()) {
+    if (!this->CanDraw() || number >= this->Now().parts.size()) {
         return;
     }
 
-    const Part& part = this->m_parts[number];
+    const Part& part = this->Now().parts[number];
     const VkPipelineLayout layout = this->m_bindless->RecordsLayout();
-    const VkBuffer buffers[] = { this->m_vertices.Memory().handle, this->m_drawn.Memory().handle };
+    const VkBuffer buffers[] = { this->m_vertices.Memory().handle, this->Now().drawn.Memory().handle };
     const VkDeviceSize strides[] = { Modern::GRASS_VERTEX_BYTES, Modern::GRASS_INSTANCE_BYTES };
     const VkDeviceSize offset = 0;
     constexpr uint32_t COMMAND_BYTES = sizeof(VkDrawIndexedIndirectCommand);
     const uint32_t most = this->m_context->m_properties.limits.maxDrawIndirectCount;
     STORM_ASSERT(this->m_plantRecords == Modern::CallRecords::Many);
-    vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, this->m_pipeline);
-    vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, GXVK_RECORDS_SET, 1, &this->m_set, 0, nullptr);
+    vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, this->Now().pipeline);
+    vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, GXVK_RECORDS_SET, 1, &this->Now().set, 0, nullptr);
     vkCmdBindVertexBuffers2(commands, 0, 1, &buffers[0], &offset, nullptr, &strides[0]);
     vkCmdBindVertexBuffers2(commands, Bindless::INSTANCE_BINDING, 1, &buffers[1], &offset, nullptr, &strides[1]);
     vkCmdBindIndexBuffer(commands, this->m_indices.Memory().handle, 0, VK_INDEX_TYPE_UINT16);
@@ -1247,19 +1289,25 @@ void Grass::Draw(VkCommandBuffer commands, uint32_t number) {
         // The number of a draw in its call is added to it.
         const uint32_t record = FIRST_PLANT_RECORD + part.first + done;
         vkCmdPushConstants(commands, layout, Bindless::PUSH_STAGES, Modern::RECORD_NUMBER_PUSH_OFFSET, sizeof(record), &record);
-        vkCmdDrawIndexedIndirect(commands, this->m_draws.Memory().handle, static_cast<VkDeviceSize>(part.first + done) * COMMAND_BYTES, count, COMMAND_BYTES);
+        vkCmdDrawIndexedIndirect(commands, this->Now().draws.Memory().handle, static_cast<VkDeviceSize>(part.first + done) * COMMAND_BYTES, count, COMMAND_BYTES);
         done += count;
     }
 }
 
 GrassCounts Grass::Counts() const {
     GrassCounts counts = this->m_counts;
-    counts.writesDepth = this->m_writesDepth;
+    counts.writesDepth = this->Now().writesDepth;
     counts.chunks = this->m_chunkCount;
     counts.models = static_cast<uint32_t>(this->m_models.size());
 
-    for (const CardArray* const array : { &this->m_plants, &this->m_ground, &this->m_vertices, &this->m_indices, &this->m_work, &this->m_drawn, &this->m_draws, &this->m_pixelRecords, &this->m_vertexRecords }) {
+    for (const CardArray* const array : { &this->m_plants, &this->m_ground, &this->m_vertices, &this->m_indices }) {
         counts.bytes += array->Memory().size;
+    }
+
+    for (const Side& side : this->m_sides) {
+        for (const CardArray* const array : { &side.work, &side.drawn, &side.draws, &side.pixelRecords, &side.vertexRecords }) {
+            counts.bytes += array->Memory().size;
+        }
     }
 
     for (const Image& image : this->m_pictures) {
