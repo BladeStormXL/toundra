@@ -239,13 +239,19 @@ void DropAllWithoutLead(Formats::RowTypes<Rows...>) {
     }
 }
 
-/// Of the many curves of the newer files, keeps those the effects of the camera follow.
+/// Of the many curves of the newer files, keeps those the effects of the camera and the chains follow.
 void KeepFollowedCurves() {
     std::unordered_set<uint32_t> followed;
 
     for (const CameraEffectEntryRow& entry : g_table<CameraEffectEntryRow>.Rows()) {
         if (entry.amplitudeCurveId) {
             followed.insert(entry.amplitudeCurveId);
+        }
+    }
+
+    for (const SpellChainRow& chain : g_table<SpellChainRow>.NewerRows()) {
+        if (chain.widthCurveId) {
+            followed.insert(chain.widthCurveId);
         }
     }
 

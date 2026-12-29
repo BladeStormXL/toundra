@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <windows.h>
 #include "engine/storm/stpl.h"
 #include "engine/math/C3Vector.h"
@@ -10,10 +11,12 @@
 #include "game/entities/objects/WGUID.h"
 #include "engine/services/Types.h"
 
+struct ChainTextures;
 struct CVar;
 class CEffect;
+class CLightningManager;
 struct LightningObject;
-class SpellChainEffectsRec;
+struct SpellChainRow;
 class CGObject_C;
 class SpellVisualKitModelAttachRec;
 class CM2Model;
@@ -98,14 +101,14 @@ struct LightningObject : public TSLinkedNode<LightningObject> {
     TSGrowableArray<uint64_t> targets;
     TSGrowableArray<Bolt> bolts;
     uint32_t endTime;
-    HTEXTURE texture;
+    std::shared_ptr<const ChainTextures> textures;
     uint32_t spellID;
     uint32_t sourceAttachment;
     C3Vector sourceOffset;
     C3Vector targetOffset;
     uint32_t flags;
     CEffect* effect;
-    const SpellChainEffectsRec* chainEffects;
+    const SpellChainRow* chainEffects;
     int32_t refCount;
 
     void Release();
@@ -158,6 +161,8 @@ void SpellVisualsBlizzardStop(BlizzardObject** object);
 BlizzardObject* SpellVisualsBlizzardCreate(const C3Vector* position, float radius, int32_t spellId, int32_t density, float rate);
 void SpellVisualsInitialize();
 void SpellVisualsInitializeModelAttachLookup();
+/// The bolts of all the chains, which SpellVisualsRender draws.
+CLightningManager& SpellVisualsLightning();
 void SpellVisualsRender();
 void SpellVisualsTick();
 void SpellVisualsClear();

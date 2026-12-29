@@ -2,6 +2,7 @@
 #include "game/spells/NewerVisuals.h"
 #include <new>
 #include <typeinfo>
+#include <vector>
 #include "engine/memory/CDataAllocator.h"
 #include "engine/console/ConsoleVar.h"
 #include "engine/storm/storm.h"
@@ -43,10 +44,8 @@
 #include "game/data/records/SpellVisualKitAreaModelRec.h"
 #include <cmath>
 #include "game/data/records/SpellRec.h"
-#include "engine/base/Status.h"
-#include "engine/graphics/textures/Texture.h"
 #include "game/data/Tables.h"
-#include "game/data/records/SpellChainEffectsRec.h"
+#include "game/data/db2/ChainRows.h"
 #include "game/data/records/SpellVisualKitModelAttachRec.h"
 #include "game/data/records/SpellVisualKitRec.h"
 #include "game/data/records/SpellVisualRec.h"
@@ -194,7 +193,7 @@ bool LightningObject::Tick(uint32_t currentTime) {
                 STORM_ASSERT(litObj);
                 litObj->SetSrcPos(sourcePos);
                 litObj->SetDstPos(targetPos);
-                litObj->SetTexture(this->texture);
+                litObj->SetTextures(this->textures);
             } else {
                 s_lightningManager->Move(bolt.lightning, &sourcePos, &targetPos);
             }
@@ -237,11 +236,6 @@ LightningObject::~LightningObject() {
 
     this->bolts.Clear();
     this->targets.Clear();
-
-    if (this->texture) {
-        HandleClose(reinterpret_cast<HOBJECT>(this->texture));
-        this->texture = nullptr;
-    }
 
     if (this->effect) {
         this->effect->ReleaseLightningRef();
@@ -333,6 +327,10 @@ int32_t SpellVisualsIsMountTransitionFinished(const MountTransitionObject* trans
     return (transition->m_flags >> 1) & 1;
 }
 
+CLightningManager& SpellVisualsLightning() {
+    return *s_lightningManager;
+}
+
 void SpellVisualsRender() {
     s_lightningManager->Render(CGWorldFrame::GetActiveCamera()->m_position);
 }
@@ -347,7 +345,7 @@ void SpellVisualsFlagMountTransitionFinished(MountTransitionObject* mountTransOb
 }
 
 void LightningObject::InitializeBolts(CGObject_C* caster, const WOWGUID* targets, uint32_t count, bool reverse, int32_t attachment) {
-    uint32_t time = OsGetAsyncTimeMs() + this->chainEffects->m_SegDelay;
+    uint32_t time = OsGetAsyncTimeMs() + this->chainEffects->delay;
     this->endTime = time;
 
     for (uint32_t i = 0; static_cast<int32_t>(i) < static_cast<int32_t>(count); i++) {
@@ -357,7 +355,7 @@ void LightningObject::InitializeBolts(CGObject_C* caster, const WOWGUID* targets
         bolt.lightning = 0xFFFFFFFF;
         this->targets[i + 1] = targets[count - i - 1].m_guid;
         bolt.startTime = time;
-        bolt.endTime = time + this->chainEffects->m_SegDuration;
+        bolt.endTime = time + this->chainEffects->duration;
         bolt.source = reverse ? 0 : i;
         bolt.target = i + 1;
 
@@ -365,7 +363,7 @@ void LightningObject::InitializeBolts(CGObject_C* caster, const WOWGUID* targets
             this->endTime = bolt.endTime;
         }
 
-        time += static_cast<int64_t>(this->chainEffects->m_delayBetweenEffects);
+        time += static_cast<int64_t>(this->chainEffects->delayBetween);
         bolt.attachment = i ? -1 : attachment;
 
         if (!this->targets[i + 1]) {
@@ -469,16 +467,14 @@ void LightningObject::CreateFromSpell(Unit caster, CEffect* effect, uint32_t cha
         return;
     }
 
-    const SpellChainEffectsRec* root = g_table<SpellChainEffectsRec>.Find(chainEffectsId);
+    const std::vector<const SpellChainRow*> chains = CLightning::ChainsOf(chainEffectsId);
 
-    if (!root) {
+    if (chains.empty()) {
         return;
     }
 
-    const SpellChainEffectsRec* chain = root;
     C3Vector sourceOffset(0.0f, 0.0f, 0.0f);
     C3Vector targetOffset(0.0f, 0.0f, 0.0f);
-    CStatus status;
     uint32_t sourceAttachment = 0xFFFFFFFF;
     int32_t raw = 0;
     const SpellRec* spell = g_table<SpellRec>.Find(spellId);
@@ -513,15 +509,14 @@ void LightningObject::CreateFromSpell(Unit caster, CEffect* effect, uint32_t cha
     }
 
     uint32_t created = 0;
-    uint32_t offset = 0;
 
-    do {
+    for (const SpellChainRow* chain : chains) {
         LightningObject* object = s_lightningObjects.NewNode(TSLIST_LINK_BEFORE, 0, 0);
         object->targets.SetCount(count + 1);
         object->bolts.SetCount(count);
         object->targets[0] = caster->m_obj->m_guid.m_guid;
         object->flags = LightningObject::LIGHTNING_FLAGS::FLAG_NONE;
-        object->texture = TextureCreate(chain->m_texture, CGxTexFlags(GxTex_Linear, 1, 0, 0, 0, 0, 1), &status, 0);
+        object->textures = ChainTextures::Of(*chain);
         object->sourceOffset.x = sourceOffset.x;
         object->spellID = spellId;
         object->sourceAttachment = sourceAttachment;
@@ -572,21 +567,7 @@ void LightningObject::CreateFromSpell(Unit caster, CEffect* effect, uint32_t cha
         if (created >= maxLightning) {
             break;
         }
-
-        uint32_t next = CLightning::DecodeChainEffectsID(*reinterpret_cast<const uint32_t*>(root->m_combo + offset));
-
-        if (!next) {
-            break;
-        }
-
-        chain = g_table<SpellChainEffectsRec>.Find(next);
-
-        if (!chain) {
-            break;
-        }
-
-        offset += 4;
-    } while (offset < 0x30);
+    }
 }
 
 void SpellVisualsCreateChainLightning(Unit caster, CEffect* effect, uint32_t chainEffectsId, bool persist, bool reverse, uint32_t spellId, const WOWGUID* targets, uint32_t count, LightningObject** lightning, uint32_t maxLightning, const C3Vector* location, int32_t attachment) {

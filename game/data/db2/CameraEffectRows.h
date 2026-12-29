@@ -124,7 +124,7 @@ struct CameraEffectEntryRow {
     }
 };
 
-/** A curve: its points are the CurvePoint rows that name it. Of those of the file the client keeps the ones a part of an effect follows. */
+/** A curve: its points are the CurvePoint rows that name it. Of those of the file the client keeps the ones a part of an effect or a chain follows. */
 struct CurveRow {
     static constexpr Formats::TableFiles FILES = { .newer = "Curve", .layout = 0xD362535A, .with = "CameraEffectEntry" };
 
