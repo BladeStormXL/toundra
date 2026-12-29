@@ -200,3 +200,6 @@ add_dependencies(Glue ClientVersion)
 add_dependencies(Ui ClientVersion)
 
 target_sources(Toundra PRIVATE ${CMAKE_SOURCE_DIR}/resources/toundra.rc)
+# Ninja does not see what a resource file takes in: a changed manifest or icon would stay out of the program until a build from nothing.
+set_source_files_properties(${CMAKE_SOURCE_DIR}/resources/toundra.rc TARGET_DIRECTORY Toundra PROPERTIES
+    OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/resources/toundra.manifest;${CMAKE_SOURCE_DIR}/resources/toundra.ico")
