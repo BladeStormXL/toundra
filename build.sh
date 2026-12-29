@@ -61,14 +61,13 @@ cmake --build "$build" --target Wow
 if [[ $zip -eq 1 ]]; then
     [[ "$config" == Release ]] || { echo "--zip packs the players' build: --config Release" >&2; exit 2; }
     git -C "$root" diff --quiet HEAD || echo "warning: uncommitted changes, the zip does not match its commit" >&2
+    files=(Wow.exe Wow.map XvidDecoder.dll)
     archive="$root/bin/WarcraftXL-$(git -C "$root" rev-parse --short=7 HEAD).zip"
     stage="$(mktemp -d)"
     trap 'rm -rf "$stage"' EXIT
-    cp "$root/bin/Win/Wow.exe" "$root/bin/Win/Wow.map" "$stage/"
-    cp "$root/bin/Win/XvidDecoder.dll" "$stage/XvidDecoder.dll"
+    (cd "$root/bin/Win" && cp "${files[@]}" "$stage/")
     rm -f "$archive"
     # Windows' own tar writes zip archives; Git's does not.
-    "$(cygpath -u "$SYSTEMROOT")/System32/tar.exe" -a -c -f "$(cygpath -w "$archive")" -C "$(cygpath -w "$stage")" \
-        Wow.exe Wow.map XvidDecoder.dll
+    "$(cygpath -u "$SYSTEMROOT")/System32/tar.exe" -a -c -f "$(cygpath -w "$archive")" -C "$(cygpath -w "$stage")" "${files[@]}"
     echo "Created $archive"
 fi

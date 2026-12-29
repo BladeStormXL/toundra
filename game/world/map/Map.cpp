@@ -4,11 +4,14 @@
 #include "game/world/lighting/WorldLightingConstants.h"
 #include "game/world/shadows/ShadowMaps.h"
 #include "game/world/map/MapDefs.h"
+#include "game/world/queries/QueryAhead.h"
 #include "engine/graphics/shader-effects/ShadowCache.h"
+#include <algorithm>
 #include <cfloat>
 #include <malloc.h>
 #include <cstring>
 #include <cmath>
+#include "engine/base/HookPoint.h"
 #include "engine/base/Handle.h"
 #include "engine/base/ObjectAlloc.h"
 #include "engine/base/RCString.h"
@@ -270,6 +273,10 @@ TSHashTable<CMapDoodadDef, HASHKEY_DWORD> CMap::doodadDefHash;
 
 TSExplicitList<CDestructibleProxy, &CDestructibleProxy::m_link> CMap::destructibleProxies;
 
+uint32_t CMap::s_solidsRevision;
+
+const LinkAhead* CMap::s_linkAhead;
+
 int32_t CMap::mapGetFacetsCount;
 
 int32_t CMap::bspRecurseCount;
@@ -288,6 +295,7 @@ CMapArea* CMap::GetLoadedArea(int32_t areaX, int32_t areaY) {
     return area;
 }
 
+HOOK_KEPT // draws the world
 CGxShader* CMapRenderChunk::GetVertexShader(int32_t pointLights, int32_t layers, int32_t specular, int32_t vertexColor, int32_t chunkSpecular, int32_t shadow) {
     constexpr uint32_t TERRAIN_VS_POINT_LIGHTS = 2;
     constexpr uint32_t TERRAIN_VS_NUM_LAYERS = 4;
@@ -345,6 +353,8 @@ void CMap::ClearAllRenderChunks() {
 }
 
 void CDestructibleProxy::FindOrCreate(CDestructibleProxy* proxy) {
+    CMap::SolidsChanged();
+
     if (!proxy->m_uniqueId) {
         CMap::destructibleProxies.LinkToHead(proxy);
         return;
@@ -364,6 +374,7 @@ void CDestructibleProxy::FindOrCreate(CDestructibleProxy* proxy) {
 }
 
 void CDestructibleProxy::FreeMatching(CDestructibleProxy* proxy) {
+    CMap::SolidsChanged();
     CDestructibleProxy* next;
 
     for (CDestructibleProxy* node = CMap::destructibleProxies.Head(); node; node = next) {
@@ -703,6 +714,11 @@ int32_t CMap::SafeOpen(const char* fileName, SFileImpl** file) {
 
     while (!SFileOpenFile(fileName, file)) {
         DebugLog("CMap::SafeOpen() failed %s\n", fileName);
+
+        // Port: one that is there is a damaged file, which the world goes without. The storage has waited for it.
+        if (SFile::WasUnreadable()) {
+            return 0;
+        }
 
         if (!--tries) {
             SErrDisplayAppFatal("CMap::SafeOpen() failed %s", fileName);
@@ -1176,7 +1192,38 @@ bool CMap::LinkIntersectMapObjDef(CMapObjDef* mapObjDef, C3Vector& start, C3Vect
     return true;
 }
 
+void CMap::AskLinkAhead(const C3Vector& visCenter, LinkAhead& ahead) {
+    ahead.start = C3Vector(visCenter.x, visCenter.y, visCenter.z + 0.1f);
+    ahead.end = C3Vector(visCenter.x, visCenter.y, visCenter.z - 1000.0f);
+    ahead.revision = CMap::s_solidsRevision;
+    ahead.isFound = CMap::LinkIntersectMapObjDefs(ahead.start, ahead.end, ahead.start, ahead.interiorHit, ahead.groundHit, nullptr);
+}
+
 bool CMap::LinkIntersectMapObjDefs(C3Vector& start, C3Vector& end, C3Vector& mid, MapObjIntersectData* interiorHit, MapObjIntersectData* groundHit, CMapChunk* chunk) {
+    const LinkAhead* ahead = QueryAhead::IsRunning() || chunk ? nullptr : CMap::s_linkAhead;
+
+    if (ahead && ahead->isAnswered && ahead->revision == CMap::s_solidsRevision && !memcmp(&start, &ahead->start, sizeof(C3Vector))
+        && !memcmp(&mid, &ahead->start, sizeof(C3Vector)) && !memcmp(&end, &ahead->end, sizeof(C3Vector))) {
+#if defined(WOWDECOMP_ASSERTIONS)
+        CMap::s_linkAhead = nullptr;
+        const bool isFound = CMap::LinkIntersectMapObjDefs(start, end, mid, interiorHit, groundHit, chunk);
+        CMap::s_linkAhead = ahead;
+        STORM_ASSERT(isFound == ahead->isFound);
+
+        const auto isSame = [](const MapObjIntersectData& a, const MapObjIntersectData& b) {
+            return a.mapObjDef == b.mapObjDef && (!a.mapObjDef || (a.group == b.group && a.t == b.t && a.faceIndex == b.faceIndex && a.interior == b.interior));
+        };
+
+        for (uint32_t i = 0; i < 2; i++) {
+            STORM_ASSERT(isSame(interiorHit[i], ahead->interiorHit[i]));
+            STORM_ASSERT(isSame(groundHit[i], ahead->groundHit[i]));
+        }
+#endif
+        std::copy_n(ahead->interiorHit, 2, interiorHit);
+        std::copy_n(ahead->groundHit, 2, groundHit);
+        return ahead->isFound;
+    }
+
     groundHit[0].t = 1.05f;
     groundHit[0].mapObjDef = nullptr;
     groundHit[1].t = 1.05f;
@@ -1329,6 +1376,7 @@ void CMap::RemoveAreaFromTable(const CMapArea* area) {
     int32_t index = CMap::GetAreaIndex(area->index.x, area->index.y);
     STORM_ASSERT(CMap::m_areaTable[index] == area);
     CMap::m_areaTable[index] = nullptr;
+    CMap::SolidsChanged();
 }
 
 const LiquidTypeRow* GetLiquidTypeRecForArea(uint32_t areaId, uint16_t liquidType) {
@@ -1383,6 +1431,7 @@ int32_t CMap::QueryFlightBounds(const C3Vector& pos, float* height) {
     return CMap::GetFlightBounds(pos, height, 0);
 }
 
+HOOK_KEPT // draws the world
 void CMap::RenderFootprints() {
     if (!(CWorld::enables & Enables::Enable_Footprints)) {
         return;

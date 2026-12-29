@@ -9,10 +9,13 @@ add_library(Model2 STATIC
     M2Light.cpp
     M2LightRecords.cpp
     M2Model.cpp
+    M2ModelAnimate.cpp
+    M2ModelDraw.cpp
     M2ModelLight.cpp
     M2Model_Debug.cpp
     M2ParticleBatches.cpp
     M2Scene.cpp
+    M2SceneModels.cpp
     M2Shared.cpp
     ModelBatchSurfaces.cpp
     ModelBoneSets.cpp

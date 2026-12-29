@@ -3,6 +3,7 @@
 #include <cstring>
 #include <malloc.h>
 #include <vector>
+#include "engine/base/HookPoint.h"
 #include "engine/storm/storm.h"
 
 inline uint32_t ExtractLowPart(uint64_t& value) {
@@ -562,6 +563,7 @@ void Blizzard::SSignatureVerifyStream_ProvideData(SSignatureData* token, const u
     }
 }
 
+HOOK_KEPT // whether a signature is good
 bool Blizzard::SSignatureVerifyStream_Finish(SSignatureData* token, const uint8_t* modulus, const uint8_t* pubExponent) {
     bool result = false;
 

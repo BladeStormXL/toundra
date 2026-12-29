@@ -129,6 +129,7 @@ void CMap::Unload() {
     }
 
     CMap::destructibleProxies.Clear();
+    CMap::SolidsChanged();
 
     STORM_ASSERT(mapChunkUpdateList.Head() == nullptr);
     STORM_ASSERT(mapRenderChunkUpdateList.Head() == nullptr);

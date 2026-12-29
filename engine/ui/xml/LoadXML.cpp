@@ -6,6 +6,7 @@
 #include <typeinfo>
 #include "engine/ui/xml/LoadXML.h"
 #include "engine/base/Coordinate.h"
+#include "engine/base/HookPoint.h"
 #include "engine/blizzard-core/files/SFile2-Core.h"
 #include "engine/base/Status.h"
 #include "engine/ui/animations/CSimpleAnimGroup.h"
@@ -963,6 +964,7 @@ int32_t ProcessFileForMakeSign(MD5_CTX* md5, const char* filename, const char* b
     return 1;
 }
 
+HOOK_KEPT // a signed interface is secure
 static void CalculateSignatureMD5(const char* tocFile, const char* extraFile, uint8_t* digest) {
     MD5_CTX context;
     MD5Init(&context);
@@ -979,6 +981,7 @@ static void CalculateSignatureMD5(const char* tocFile, const char* extraFile, ui
     MD5Final(digest, &context);
 }
 
+HOOK_KEPT // a signed interface is secure
 static int32_t VerifySignature(const uint8_t* data, uint32_t size, const uint8_t* modulus, const char* name) {
     if (!modulus) {
         return 0;
@@ -995,6 +998,7 @@ static int32_t VerifySignature(const uint8_t* data, uint32_t size, const uint8_t
     return SSignatureVerifyStream_Finish(token, modulus, s_signaturePublicExponent);
 }
 
+HOOK_KEPT // a signed interface is secure
 int32_t FrameXML_CheckSignature(const char* tocFile, const char* extraFile, const uint8_t* modulus, uint8_t* digest) {
     char sigFile[260];
     SStrPrintf(sigFile, sizeof(sigFile), "%s.sig", tocFile);

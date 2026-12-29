@@ -11,11 +11,11 @@ extern "C" {
 /*
  * The tables the client gives to its extension host DLL behind get(name, version) of ext_host_api.h: "lua",
  * "interface", "net", "files", "widgets", "objects", "xml", "progress", "shaders", "looks", "rows", "drawing",
- * "characters", "variables", "spells", "amounts", "items", "sound", "stages" and "addons", each with the version its section
+ * "characters", "variables", "spells", "amounts", "items", "sound", "stages", "addons" and "hooks", each with the version its section
  * names. This header stands alone.
  *
  * Every function of "lua", "interface", "net", "files", "widgets", "objects", "xml", "looks", "drawing", "characters",
- * "variables", "spells", "amounts", "items", "sound", "stages" and "addons" is called on the main thread, the one that calls
+ * "variables", "spells", "amounts", "items", "sound", "stages", "addons" and "hooks" is called on the main thread, the one that calls
  * ext_host_start; from another thread it does nothing and answers 0, null or -1. The few exceptions say so.
  * The functions of "progress", "shaders" and "rows" may be called from any thread.
  *
@@ -51,6 +51,7 @@ extern "C" {
 #define EXT_SOUND_VERSION 1u
 #define EXT_STAGES_VERSION 1u
 #define EXT_ADDONS_VERSION 1u
+#define EXT_HOOKS_VERSION 1u
 
 /* ---- "lua", version 1: the Lua of the client as it is, and the things a DLL cannot do by itself. */
 
@@ -354,7 +355,11 @@ typedef struct ext_interface_api {
      * game. Ask EXT_TABLE_NEEDS(ext_interface_api, load_files) first, as for the two members below.
      *
      * `addon` null: the scripts get no value. Else each script file, those an XML names included, gets
-     * ... = (`addon`, a table), one new table for the whole call. The names and `addon` are copied.
+     * ... = (`addon`, a table), one table for the whole call. The names and `addon` are copied. A later call with the
+     * same `addon`, the case of A to Z ignored, gives the same table with what the scripts have put in it, until the
+     * context ends: a reload, a logout, the login screens left. A DLL that is unloaded and comes back in the same context
+     * finds it again. It is a new one for each call in a client without `shares_addon_tables`. An addon the client
+     * itself loads has a table of its own, whatever its name.
      *
      * The files, and all they include, come from the archives and from the folders the client opened as archives, never
      * from a loose file, whatever the name. What a script asks for while it runs, a texture for instance, or an addon it
@@ -418,6 +423,10 @@ typedef struct ext_interface_api {
      * 1, or 0 when nothing was done.
      */
     int (*set_login_closing)(void (*fn)(void));
+
+    /* 1: load_files gives an addon the same table in every call. Ask EXT_TABLE_NEEDS(ext_interface_api, shares_addon_tables) first. */
+    uint32_t shares_addon_tables;
+    uint32_t reserved; /* 0 */
 } ext_interface_api;
 
 /* ---- "net", version 1: the messages the client does not know. */
@@ -466,6 +475,17 @@ typedef struct ext_net_api {
 } ext_net_api;
 
 /* ---- "files", version 2: the files of the client, read as they are, and the names it asks for. */
+
+/*
+ * The client may take its files from a CASC storage in place of the archives (`storageFolder` of Config.wtf). "The archives"
+ * are then that storage, and "a folder the client opened as an archive" is one of the loose folders over it
+ * (`storageLooseFolders`): all that is said below holds, with these differences.
+ * - A name answers for the language of the client (`language` of ext_host_api.h) or for all languages. A file that is there
+ *   for another language only is not found, by its name or by its number.
+ * - "fdid\<number>.<extension>" is the file of that number, whether it has a name too or not. The extension is not looked at.
+ * - A damaged file answers EXT_FILE_NOT_READ, and the client goes on.
+ * - `list` knows the names of the storage's own list. A file known by its number alone has none and is not told.
+ */
 
 #define EXT_FILE_OK 0
 #define EXT_FILE_NOT_FOUND 1 /* no such file, or the archives are not open yet */
@@ -1247,10 +1267,10 @@ typedef struct ext_progress_api {
 
 /*
  * The client draws with Vulkan. The Direct3D 9 programs of the game (.bls files) are translated once and kept in a pack,
- * Cache\Vulkan\Shaders.pack: the first start makes it from the .bls files of the open archives, behind a window, between
- * EXT_HOST_STAGE_ENGINE and the graphics device. A program the pack does not hold is translated by its first draw, which
- * waits for it. That is the case of the programs of a patch added after the pack was made, and of a file whose name is in
- * no "(listfile)" of the archives: one in a patch folder without that file, or one that only a provider of "files" knows.
+ * Cache\Vulkan\Shaders.pack: the first start makes it from the .bls files of the open archives, or of the storage the
+ * client takes its files from, behind a window, between EXT_HOST_STAGE_ENGINE and the graphics device. A program the pack
+ * does not hold is translated by its first draw, which waits for it. That is the case of the programs of a patch added after the pack was made, and of a file whose name is in
+ * no "(listfile)" of the archives or of the storage: one in a patch folder without that file, or one that only a provider of "files" knows.
  *
  * Every function may be called from any thread, from ext_host_start on.
  */
@@ -2946,16 +2966,138 @@ typedef struct ext_addons_api {
     int (*set_source)(const ext_addon_source* source);
 } ext_addons_api;
 
+/* ---- "hooks", version 1: any function of the client, by its name. */
+
+/*
+ * A hook puts a function of the extension in the place of one of the client. The client's own code is not changed: it goes on being
+ * called, by the function `next`.
+ *   before    do your work, then return next(...)
+ *   after     call next(...), do your work, return its result or another
+ *   instead   do not call next
+ *
+ * What can be hooked: nearly every function, by its name: the interface and the scripts, the units, spells and items, the network, the
+ * camera, the sound, the console, and all that reads a file. A new kind of model, tile, building or picture is hooked where it is read.
+ * What never can, whatever its name (`attach` says which):
+ *   - what draws the world, for each object of each frame: the ground, the grass, the buildings, the models, the water, the sky and the
+ *     weather, their lights and the choice of what is seen. A place for a hook there would cost time to those who have no hook. So do
+ *     the mathematics, the memory, the mixing of the sound and what talks to the card. The answer is EXT_HOOK_NO_PLACE, or
+ *     EXT_HOOK_KEPT where the same file also reads or builds what it draws. What the units, the spells and the interface put into the
+ *     world or over it, circles, names, lightning, the minimap, can be hooked;
+ *   - what decides what the script of an addon may do: a hook would open it to every addon (EXT_HOOK_KEPT);
+ *   - what is written `inline`: its callers may hold copies a hook would not meet (EXT_HOOK_COPIED, or not in the list at all).
+ *
+ * The header of your functions. The program holds the list of its functions, and a build leaves the same for people beside it, in
+ * <program>.hooks.txt. Search that for a name; then HookList (tools/hook-list), from the program and its .pdb of a build of the same
+ * sources, writes a C header for the functions and structures you name:
+ *   HookList Wow.exe --source <sources> --header my_hooks.h --functions "Loaded=IsAddOnLoaded;Picture=CSimpleTexture::SetTexture(CSimpleTexture*, const char*"
+ * Several functions may share a name: the start of the arguments, as the list has them, tells which. The header gives for each a type
+ * Loaded_fn, its name Loaded_NAME, and two numbers, Loaded_SIGNATURE and Loaded_LAYOUT. Then:
+ *   static Loaded_fn next;
+ *   static uint8_t Mine(const char* name) { return next(name); }
+ *   hooks->attach("my extension", Loaded_NAME, Loaded_SIGNATURE, 0, (void (*)(void))Mine, (void (**)(void))&next, &number);
+ *
+ * Between two versions of the client a name is no promise: a function may be renamed, changed, split or gone. Then `attach` puts nothing,
+ * answers the reason, one of those below, and the log says it. Only a marked point (EXT_HOOK_POINT) keeps its name and its signature. The
+ * signature does not see inside a structure: before you read the fields of one, compare `layout` of `describe` with Loaded_LAYOUT.
+ *
+ * What a hook may count on: every call of the function anywhere in the client meets it, the arguments are those the caller gave, and the
+ * caller uses the result of the hook. Several extensions may hook one function: see `attach` for their order.
+ *
+ * What a hook must see to:
+ *   - Nothing may jump out of it: no C++ exception, no longjmp, and no script error. A function of the table "lua" that may raise one is
+ *     called under its `protect`.
+ *   - `next` may not come back: a function of the scripts raises script errors, and one jumps over the hook. Hold nothing across `next`
+ *     there, no lock, no memory, no C++ object with a destructor, or call it under `protect` and raise the error again after.
+ *   - A function that takes a `taint` runs or keeps a script in the name of its owner: pass the one received on unchanged.
+ *   - It may run on any thread, and on several at once: files, pictures and models are read on others than the main one. The client does
+ *     not say which functions these are; ask GetCurrentThreadId. There, use no table that asks for the main thread, "lua" first of all.
+ *   - `this` is the first argument. A structure given back by value is written where the caller made room: a C declaration of the function
+ *     with `self` first says it right. Strings and objects are the client's.
+ */
+
+/* What find and attach answer. */
+#define EXT_HOOK_CAN 1u        /* it can be hooked; for attach: it is */
+#define EXT_HOOK_NO_NAME 2u    /* no function of this name: gone, renamed, inline, or called by nobody */
+#define EXT_HOOK_CHANGED 3u    /* the function has another signature in this client */
+#define EXT_HOOK_NO_PLACE 4u   /* it is in a part of the client without places for hooks: what draws the world, the memory... */
+#define EXT_HOOK_KEPT 5u       /* it decides what the script of an addon may do, or draws the world: no hook by name */
+#define EXT_HOOK_COPIED 6u     /* it is written inline: some callers may hold a copy of it, which a hook would not meet */
+#define EXT_HOOK_SEVERAL 7u    /* functions of several files have this name: write "File.cpp!name" */
+#define EXT_HOOK_VARIADIC 8u   /* a varying number of arguments, which a hook cannot pass on */
+#define EXT_HOOK_NO_LIST 9u    /* the program holds no list of its functions, or not a whole one */
+#define EXT_HOOK_NOT_NOW 10u   /* another thread than the main one, or the client closes */
+#define EXT_HOOK_ARGUMENT 11u  /* a null name, function or `next`, or more than EXT_HOOKS_MOST hooks */
+#define EXT_HOOK_ALTERED 12u   /* attach only: its code is not as the client was built, or cannot be written; another program may have hooked it */
+
+#define EXT_HOOKS_MOST 4096u
+
+/* `flags` of ext_hook_function. */
+#define EXT_HOOK_POINT 1u      /* a marked point: its name and its signature are kept from one client to the next */
+
+typedef struct ext_hook_function {
+    uint64_t signature;        /* changes with the result or an argument: types by their names */
+    uint64_t layout;           /* changes with the structures it names, behind pointers too: their size and their fields, one level deep */
+    const char* name;          /* that of the function, also when asked by the name of a point */
+    const char* text;          /* the signature as text: "int (CGUnit_C*, float)" */
+    const char* file;
+    uint32_t line;
+    uint32_t flags;
+    uint32_t state;            /* EXT_HOOK_CAN, or why not */
+    uint32_t hooks;            /* how many are on it now */
+    void (*code)(void);        /* the function itself, to call it as the client does, its hooks met; null unless `state` is EXT_HOOK_CAN */
+} ext_hook_function;
+
+typedef struct ext_hooks_api {
+    uint32_t struct_size;
+    uint32_t version;
+
+    /*
+     * Whether a hook can be put on the function of this name and signature: EXT_HOOK_CAN or the reason. Nothing is changed. The list is
+     * read by the first call of a function of this table, and never when there is none.
+     */
+    uint32_t (*find)(const char* name, uint64_t signature);
+
+    /*
+     * The function of this name, the `which`th from 0 when several have it; their texts stay good until the client ends. 1, or 0 when there
+     * is none.
+     */
+    int (*describe)(const char* name, uint32_t which, ext_hook_function* out);
+
+    /*
+     * Puts `mine` on the function. `who` names the extension in the log and in the report of a crash. `next` is a variable of the
+     * extension the client writes before `mine` can be called: the function to call to go on, with the same arguments and result. The
+     * client writes it again when the hooks after this one change, so read it at each call and keep no copy; it must stay where it is
+     * as long as the hook is on.
+     *
+     * Several hooks on one function: the lowest `order` is called first, by the client, the next one is what `next` gives it, and the last
+     * calls the function itself. Of the same order, the one attached last is called first. 0 is usual.
+     *
+     * Any thread may be in the function meanwhile: it ends the call it began and meets the hook at the next one.
+     *
+     * EXT_HOOK_CAN with the number of the hook in `hook`, or the reason, which the log says too.
+     */
+    uint32_t (*attach)(const char* who, const char* name, uint64_t signature, int32_t order, void (*mine)(void), void (**next)(void), uint32_t* hook);
+
+    /*
+     * Takes a hook away; the others stay, in their order. 1, or 0 for a number that is none, or when the code of the function cannot be
+     * written: the hook is still on. A call that began before still runs `mine` to its end, on this thread or on another, and its `next`
+     * stays good. So do not unload the code of `mine` right after: the client itself takes every hook away when the DLL goes, and leaves
+     * its code in memory when another thread is still in it.
+     */
+    int (*detach)(uint32_t hook);
+} ext_hooks_api;
+
 /* ---- Sizes, x64. A packing option of your compiler that changes one of them stops the build here. */
 
 #define EXT_TABLE_SIZE_IS(type, size) typedef char type##_size_is_##size[sizeof(type) == (size) ? 1 : -1]
 #define EXT_TABLE_PLACE_IS(type, member, place) typedef char type##_##member##_is_at_##place[offsetof(type, member) == (place) ? 1 : -1]
 
 EXT_TABLE_SIZE_IS(ext_lua_api, 224);
-EXT_TABLE_SIZE_IS(ext_interface_api, 80);
+EXT_TABLE_SIZE_IS(ext_interface_api, 88);
 EXT_TABLE_PLACE_IS(ext_interface_api, load_files, 56);
 EXT_TABLE_PLACE_IS(ext_interface_api, set_login_tooltip, 64);
 EXT_TABLE_PLACE_IS(ext_interface_api, set_login_closing, 72);
+EXT_TABLE_PLACE_IS(ext_interface_api, shares_addon_tables, 80);
 EXT_TABLE_SIZE_IS(ext_net_api, 48);
 EXT_TABLE_SIZE_IS(ext_files_api, 48);
 EXT_TABLE_PLACE_IS(ext_files_api, list, 40);
@@ -3155,6 +3297,13 @@ EXT_TABLE_PLACE_IS(ext_addon_source, load, 32);
 EXT_TABLE_PLACE_IS(ext_addon_source, metadata, 40);
 EXT_TABLE_SIZE_IS(ext_addons_api, 16);
 EXT_TABLE_PLACE_IS(ext_addons_api, set_source, 8);
+EXT_TABLE_SIZE_IS(ext_hook_function, 64);
+EXT_TABLE_PLACE_IS(ext_hook_function, name, 16);
+EXT_TABLE_PLACE_IS(ext_hook_function, line, 40);
+EXT_TABLE_PLACE_IS(ext_hook_function, code, 56);
+EXT_TABLE_SIZE_IS(ext_hooks_api, 40);
+EXT_TABLE_PLACE_IS(ext_hooks_api, attach, 24);
+EXT_TABLE_PLACE_IS(ext_hooks_api, detach, 32);
 
 /* The size of a table whose last used function is `member`: test it against struct_size. */
 #define EXT_TABLE_NEEDS(type, member) ((uint32_t)(offsetof(type, member) + sizeof(((type*)0)->member)))

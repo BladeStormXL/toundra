@@ -3,6 +3,7 @@
 #include <cstring>
 #include <malloc.h>
 #include "engine/base/Jobs.h"
+#include "engine/base/HookPoint.h"
 #include "engine/base/Profile.h"
 #include "engine/ui/script/FrameScript.h"
 #include "engine/ui/script/FrameScript_Object.h"
@@ -126,6 +127,7 @@ static BOOL IsNotFinite(double value) {
     return !std::isfinite(value);
 }
 
+HOOK_KEPT
 int32_t FrameScript_HookWrapper(lua_State* L) {
     int32_t top = lua_gettop(L);
 
@@ -2143,6 +2145,7 @@ static int32_t Script_strconcat(lua_State* L) {
     return 1;
 }
 
+HOOK_KEPT
 static int32_t Script_issecure(lua_State* L) {
     if (lua_tainted) {
         lua_pushnil(L);
@@ -2153,6 +2156,7 @@ static int32_t Script_issecure(lua_State* L) {
     return 1;
 }
 
+HOOK_KEPT
 static int32_t Script_issecurevariable(lua_State* L) {
     if (lua_type(L, 1) != LUA_TTABLE) {
         lua_pushvalue(L, LUA_GLOBALSINDEX);
@@ -2196,6 +2200,7 @@ static int32_t Script_issecurevariable(lua_State* L) {
     return 2;
 }
 
+HOOK_KEPT
 static int32_t Script_forceinsecure(lua_State* L) {
     if (!lua_tainted && lua_taintexpected && !lua_taintedclosure) {
         lua_tainted = "*** TaintForced ***";
@@ -2204,6 +2209,7 @@ static int32_t Script_forceinsecure(lua_State* L) {
     return 0;
 }
 
+HOOK_KEPT
 static int32_t Script_securecall(lua_State* L) {
     ++lua_taintexpected;
     const char* taint = lua_tainted;
@@ -2245,6 +2251,7 @@ static int32_t Script_securecall(lua_State* L) {
     return top;
 }
 
+HOOK_KEPT
 static int32_t Script_hooksecurefunc(lua_State* L) {
     if (lua_type(L, 1) != LUA_TTABLE) {
         lua_pushvalue(L, LUA_GLOBALSINDEX);

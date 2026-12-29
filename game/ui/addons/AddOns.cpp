@@ -4,6 +4,7 @@
 #include <cstring>
 #include <malloc.h>
 #include "engine/base/CDataStore.h"
+#include "engine/base/HookPoint.h"
 #include "engine/base/Status.h"
 #include "engine/blizzard-core/files/SFile2-Core.h"
 #include "engine/console/ConsoleVar.h"
@@ -573,6 +574,7 @@ static int32_t QSortAddOns(const void* a, const void* b) {
     return SStrCmpI(title1, title2, STORM_MAX_STR);
 }
 
+HOOK_KEPT // the server says which addons are secure
 void SetAddOnInfoRequest(CDataStore* msg) {
     for (UIADDON* addon = s_addons.m_fulllist.Head(); addon; addon = s_addons.m_fulllist.Next(addon)) {
         if (!addon->m_secure) {
@@ -1594,6 +1596,7 @@ void UnloadAddOns() {
     }
 }
 
+HOOK_KEPT // which addon is secure
 UIADDON_SECURITY GetAddOnSecurity(const char* name) {
     UIADDON* addon = s_addons.Ptr(name);
 

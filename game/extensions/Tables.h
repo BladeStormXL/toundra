@@ -25,6 +25,13 @@ namespace ExtensionTables {
      */
     void BeginFrame();
 
+    // ---- "hooks"
+
+    /** Writes the hook of an extension this address of code is in, for the report of a crash; false when it is in none. */
+    bool HookAt(const void* address, char* out, size_t size);
+    /** Writes the hook `which` of all those that are on, from 0, for the same report; false after the last. */
+    bool HookOn(size_t which, char* out, size_t size);
+
     // ---- "interface"
 
     extern bool g_eventNames;

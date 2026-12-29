@@ -270,6 +270,8 @@ namespace Ecs {
     void ExtensionHostLoad();
     /** The same for a DLL at a full path. True when it is loaded and has started. */
     bool ExtensionHostLoadFile(const wchar_t* path);
+    /** The language the client chose, for the DLL to ask: once, before EXT_HOST_STAGE_ARCHIVES is told. */
+    void ExtensionHostSetLanguage(const char* language);
     /** Tells the DLL a stage of the life of the client (EXT_HOST_STAGE_*). A stage is told once, and never after a later one. */
     void ExtensionHostStage(uint32_t stage);
     /** Before Shutdown: lets the DLL stop, closes what it left open and unloads it. */

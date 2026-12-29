@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <deque>
 #include <map>
+#include <memory>
 #include <string>
 #include "engine/blizzard-core/files/Types.h"
 #include "engine/blizzard-core/threads/Lock.h"
@@ -34,11 +35,24 @@ enum SFILE_TYPE : uint32_t {
     SFILE_OLD_SFILE = 3,
     SFILE_ZIP_FILE = 4,
     SFILE_MEMORY = 5,
+    SFILE_STORAGE = 6, // of StorageFiles
 };
 
 namespace System_SFile {
 
 class ARCHIVEREC;
+
+}
+
+namespace Casc {
+
+class PackedFile;
+
+}
+
+namespace StorageFiles {
+
+struct Place;
 
 }
 
@@ -81,6 +95,7 @@ class SFileImpl {
     uint8_t* m_data;
     uint32_t m_position;
     IOMopaqUnit* m_file;
+    std::unique_ptr<Casc::PackedFile> m_packed;
     uint32_t unused_0024;
     uint32_t unused_0028;
     SFileLock* m_lock;
@@ -155,16 +170,21 @@ class SFile {
     /** The calling thread asks for names as they are, of the disk and the archives only (true), until it says false. Answers what it said before. */
     static bool SetRawNames(bool raw);
     /**
-     * The calling thread takes files from the archives and the folders opened as archives only (true), until it says false: never a
-     * loose file, nor one of the provider. Names are ASCII, without ":" or "..", and start with no separator: another is not found. The
+     * The calling thread takes files from the archives, the folders opened as archives and StorageFiles only (true), until it says
+     * false: never a file loose beside the client, nor one of the provider. Names are ASCII, without ":" or "..", and start with no separator: another is not found. The
      * resolver is asked as usual, and what it asks itself is not held to this. Answers what it said before.
      */
     static bool SetArchivesOnly(bool only);
     /**
-     * The names right inside `folder`, "" for the top one, in all the open archives and the folders opened as archives, each once
-     * whatever its case: the files a read finds there, and the folders. An archive tells its names by its own list, so one without
-     * a list tells none. The lists are read at each call. `callback` runs once all is read. False when no archive is open, and for a
-     * folder no name can start with.
+     * Whether the last OpenEx of this thread that failed did so for a file that is there, in the storage or in a loose folder over it, and
+     * whose bytes cannot be had: held by another program, cut or damaged. False for one that nothing has.
+     */
+    static bool WasUnreadable();
+    /**
+     * The names right inside `folder`, "" for the top one, in all the open archives, the folders opened as archives and StorageFiles,
+     * each once whatever its case: the files a read finds there, and the folders. An archive or a storage tells its names by its own
+     * list, so one without a list tells none. The lists are read at each call. `callback` runs once all is read. False when no archive
+     * is open and no storage is mounted, and for a folder no name can start with.
      */
     static bool ListFolder(const char* folder, void (*callback)(const char* name, bool isFolder, void* param), void* param);
 
@@ -226,7 +246,8 @@ bool ShutdownSoundCache();
 uint32_t SoundCacheThread(void* param);
 bool VerifyAndCacheFile(const char* name);
 bool WriteSoundCacheFile(const char* name, const void* data, uint32_t size);
-bool FindFile(const char* name, char* path, uint32_t size, uint32_t flags, SFILE_TYPE* type, System_SFile::ARCHIVEREC** archive);
+/// `place` may be null; it is filled for SFILE_STORAGE. A file of the loose folders over a storage is an SFILE_PLAIN at its path.
+bool FindFile(const char* name, char* path, uint32_t size, uint32_t flags, SFILE_TYPE* type, System_SFile::ARCHIVEREC** archive, StorageFiles::Place* place);
 bool OldFindFile(const char* name, char* path, uint32_t size, uint32_t flags, SFILE_TYPE* type);
 bool QueueAsyncOpen(const char* name);
 bool ScanDirForFileSystemHash(const char* directory);

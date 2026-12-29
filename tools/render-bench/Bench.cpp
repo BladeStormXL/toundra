@@ -103,6 +103,7 @@ static const char USAGE[] =
     "RenderBench64 -data <Data folder> [options]\n"
     "  -size <W>x<H>      window size, larger than the monitor too (default 1600x900)\n"
     "  -run <folder>      where the engine writes its WTF and Logs folders (default: the current folder)\n"
+    "  -storage <folder>  a CASC storage to take the files from in place of the archives of the Data folder (storageFolder of the client)\n"
     "  -out <folder>      where the pictures and results-Vulkan.csv go (default: the run folder)\n"
     "  -scenes <file>     the scenes, one a line; default: the built-in list\n"
     "  -only <name>       draws only this scene of the list; can be repeated\n"
@@ -324,6 +325,7 @@ struct Scene {
 
 struct Options {
     std::string data;
+    std::string storage;
     std::string size = "1600x900";
     std::string restart;
     /// Settings to change while frames are measured, as commands of the console.
@@ -1838,7 +1840,7 @@ static int RunEngine() {
     CVar::Initialize("RenderBench.wtf");
     CVar::ArchiveCodeRegisteredOnly();
 
-    if (!StartupOpenData((s_options.data + "\\").c_str())) {
+    if (!StartupOpenData((s_options.data + "\\").c_str(), s_options.storage, s_options.run + "\\Storage.catalogue")) {
         printf("no game data in %s\\Data\n", s_options.data.c_str());
         return EXIT_START;
     }
@@ -2319,6 +2321,8 @@ static int Run(int argc, char** argv) {
 
         if (option == "-data") {
             s_options.data = value;
+        } else if (option == "-storage") {
+            s_options.storage = FullPath(value);
         } else if (option == "-size") {
             s_options.size = value;
         } else if (option == "-restart") {

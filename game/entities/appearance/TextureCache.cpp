@@ -63,7 +63,8 @@ static void LoadSuccessCallback(void* param) {
 int32_t CACHEENTRY::LoadTexture() {
     SFileImpl* file = nullptr;
 
-    if (!SFile::OpenEx(nullptr, this->m_fileName, 0, &file)) {
+    // One that is there and cannot be read does not become another file.
+    if (!SFile::OpenEx(nullptr, this->m_fileName, 0, &file) && !SFile::WasUnreadable()) {
         char alternate[260];
         TEXFILETYPE type = TextureDiscoverFileType(this->m_fileName);
         TexturePickAlternateFilename(this->m_fileName, type, alternate, sizeof(alternate));

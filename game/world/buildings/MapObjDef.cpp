@@ -17,6 +17,7 @@
 #include "engine/graphics/particles/ParticleSystem2.h"
 #include "game/world/visibility/WorldScene.h"
 #include <new>
+#include "engine/base/HookPoint.h"
 #include "engine/base/Handle.h"
 #include "engine/graphics/util/GxuScene.h"
 #include "engine/graphics/textures/Texture.h"
@@ -144,6 +145,7 @@ bool CMapObjDef::TestAABox(C3Vector& start, C3Vector& end) {
     return CWorldMath::VectorIntersectAABox2(this->bbox, start, end);
 }
 
+HOOK_KEPT // chooses what is drawn
 void CMapObjDef::CullMapObjDefGroupFromExterior(CMapObjDefGroup* mapObjDefGroup, CRect* rect, uint32_t skipOcclusion) {
     CMapObj::SetGroupRenderCallback(CWorldScene::AddMapObjDefGroupToSortTable, this);
     CWorldScene::s_curMapObjDef = this;
@@ -185,6 +187,7 @@ void CMapObjDef::CullMapObjDefGroupFromExterior(CMapObjDefGroup* mapObjDefGroup,
     CWorldScene::FrustumPop();
 }
 
+HOOK_KEPT // chooses what is drawn
 void CMapObjDef::RenderWithCallback(const TSGrowableArray<uint32_t>& inGroups) {
     STORM_ASSERT(inGroups.Count() != 0);
 
@@ -209,6 +212,7 @@ CMapObjDefGroup::CMapObjDefGroup() {
     this->liquidInstance = nullptr;
 }
 
+HOOK_KEPT // the lights of a draw
 void CMapObjDefGroup::SelectLights(CM2Lighting* lighting) {
     lighting->AddLight(&CMap::s_mapLight->light);
 

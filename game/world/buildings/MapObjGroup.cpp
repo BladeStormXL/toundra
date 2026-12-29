@@ -40,8 +40,33 @@ VBBList CMapObjGroup::vertexVBList;
 
 VBBList CMapObjGroup::indexVBList;
 
-std::vector<uint32_t> BspQuery::testFaces;
-std::vector<uint32_t> BspQuery::hitFaces;
+static BspQuery::Faces& FacesOfThread() {
+    static thread_local BspQuery::Faces faces;
+    return faces;
+}
+
+BspQuery::BspQuery() : m_faces(FacesOfThread()) {
+    if (++this->m_faces.query == 0) {
+        this->m_faces.lookedAtBy.clear();
+        this->m_faces.query = 1;
+    }
+}
+
+bool BspQuery::LookAt(uint32_t face) {
+    std::vector<uint32_t>& lookedAtBy = this->m_faces.lookedAtBy;
+
+    if (face >= lookedAtBy.size()) {
+        lookedAtBy.resize(std::max<size_t>(this->m_group->faces.flags.size(), face + 1));
+    }
+
+    if (lookedAtBy[face] == this->m_faces.query) {
+        return false;
+    }
+
+    lookedAtBy[face] = this->m_faces.query;
+    this->m_faces.test.push_back(face);
+    return true;
+}
 
 bool BspQuery::RayHitsFace(const C3Ray& ray, uint32_t face, float* t) const {
     const BuildingFaces& faces = this->m_group->faces;
@@ -87,12 +112,9 @@ void BspQuery_Segment::operator()(uint32_t face) {
 
     uint16_t ignoreMask = (materialId == BuildingFace::NO_MATERIAL || !this->materials[materialId].blendMode) ? BuildingFace::IGNORE_OPAQUE : BuildingFace::IGNORE_BLENDED;
 
-    if (this->faceIgnoreFlags & ignoreMask) {
+    if ((this->faceIgnoreFlags & ignoreMask) || !this->LookAt(face)) {
         return;
     }
-
-    BspQuery::testFaces.push_back(face);
-    this->m_group->faces.flags[face] |= BuildingFace::F_COLLIDE_HIT;
 
     float t = 0.0f;
 
@@ -105,7 +127,7 @@ void BspQuery_Segment::operator()(uint32_t face) {
     }
 
     this->maxT = t;
-    BspQuery::hitFaces.assign(1, face);
+    this->m_faces.hit.assign(1, face);
     *this->hitT = t * this->oosegMag;
 
     if (*this->hitT > this->origHitT) {
@@ -204,12 +226,9 @@ bool BspQuery_Segment::GetFaceIndicesUsingCache(const CAaBsp& aaBsp, const CAaBs
 
         uint16_t ignoreMask = (materialId == BuildingFace::NO_MATERIAL || !this->materials[materialId].blendMode) ? BuildingFace::IGNORE_OPAQUE : BuildingFace::IGNORE_BLENDED;
 
-        if (ignore & ignoreMask) {
+        if ((ignore & ignoreMask) || !this->LookAt(face)) {
             continue;
         }
-
-        BspQuery::testFaces.push_back(face);
-        this->m_group->faces.flags[face] |= BuildingFace::F_COLLIDE_HIT;
 
         const uint16_t* verts = &digest->m_faceVertexIndices[3 * i];
 
@@ -228,7 +247,7 @@ bool BspQuery_Segment::GetFaceIndicesUsingCache(const CAaBsp& aaBsp, const CAaBs
         }
 
         this->maxT = t;
-        BspQuery::hitFaces.assign(1, face);
+        this->m_faces.hit.assign(1, face);
         *this->hitT = t * this->oosegMag;
 
         if (*this->hitT > this->origHitT) {
@@ -240,12 +259,8 @@ bool BspQuery_Segment::GetFaceIndicesUsingCache(const CAaBsp& aaBsp, const CAaBs
 }
 
 BspQuery::~BspQuery() {
-    for (uint32_t face : BspQuery::testFaces) {
-        this->m_group->faces.flags[face] &= ~BuildingFace::F_COLLIDE_HIT;
-    }
-
-    BspQuery::hitFaces.clear();
-    BspQuery::testFaces.clear();
+    this->m_faces.hit.clear();
+    this->m_faces.test.clear();
 }
 
 World::TriData::Batch* __stdcall World::TriData::AllocBatch(uint32_t indexCount, uint32_t faceCount) {
@@ -305,34 +320,41 @@ BspQuery_Segment::BspQuery_Segment(BuildingGroup& group, const C3Segment& seg, f
     this->ray.dir.z = inv * this->ray.dir.z;
 }
 
-void CMapObjGroup::GetTrisFromQuery(World::TriData* triData, BspQuery& q, CMapObjDef* mapObjDef, uint32_t statusFlags) {
-    if (CWorld::enables & Enables::Enable_CollisionDebug) {
-        for (uint32_t i = 0; i < BspQuery::testFaces.size(); i++) {
-            uint32_t base = 3 * BspQuery::testFaces[i];
-            C3Vector c = this->data->positions[this->data->faces.Corner(base + 2)] * mapObjDef->mat;
-            C3Vector b = this->data->positions[this->data->faces.Corner(base + 1)] * mapObjDef->mat;
-            C3Vector a = this->data->positions[this->data->faces.Corner(base)] * mapObjDef->mat;
-            CFacet facet(a, b, c);
-            CImVector color;
-            *reinterpret_cast<uint32_t*>(&color) = 0x7FFF0000;
-            CMap::TestQueryAdd(facet, color, nullptr);
-        }
-
-        for (uint32_t i = 0; i < BspQuery::hitFaces.size(); i++) {
-            uint32_t base = 3 * BspQuery::hitFaces[i];
-            C3Vector c = this->data->positions[this->data->faces.Corner(base + 2)] * mapObjDef->mat;
-            C3Vector b = this->data->positions[this->data->faces.Corner(base + 1)] * mapObjDef->mat;
-            C3Vector a = this->data->positions[this->data->faces.Corner(base)] * mapObjDef->mat;
-            CFacet facet(a, b, c);
-            CImVector color;
-            *reinterpret_cast<uint32_t*>(&color) = 0x7F00FF00;
-            CMap::TestQueryAdd(facet, color, nullptr);
-        }
+/** The faces a query looked at in red and those it kept in green, when the collision is shown. */
+void CMapObjGroup::ShowQuery(const BspQuery& q, const CMapObjDef& mapObjDef) const {
+    if (!(CWorld::enables & Enables::Enable_CollisionDebug)) {
+        return;
     }
 
+    const auto show = [this, &mapObjDef](const std::vector<uint32_t>& faces, CImVector color) {
+        for (uint32_t face : faces) {
+            C3Vector c = this->data->positions[this->data->faces.Corner(3 * face + 2)] * mapObjDef.mat;
+            C3Vector b = this->data->positions[this->data->faces.Corner(3 * face + 1)] * mapObjDef.mat;
+            C3Vector a = this->data->positions[this->data->faces.Corner(3 * face)] * mapObjDef.mat;
+            CMap::TestQueryAdd(CFacet(a, b, c), color, nullptr);
+        }
+    };
+
+    CImVector red;
+    red.a = 0x7F;
+    red.r = 0xFF;
+    red.g = 0x00;
+    red.b = 0x00;
+    CImVector green;
+    green.a = 0x7F;
+    green.r = 0x00;
+    green.g = 0xFF;
+    green.b = 0x00;
+    show(q.m_faces.test, red);
+    show(q.m_faces.hit, green);
+}
+
+void CMapObjGroup::GetTrisFromQuery(World::TriData* triData, BspQuery& q, CMapObjDef* mapObjDef, uint32_t statusFlags) {
+    this->ShowQuery(q, *mapObjDef);
     World::TriData::statusFlags |= statusFlags;
 
-    uint32_t hitCount = static_cast<uint32_t>(BspQuery::hitFaces.size());
+    const std::vector<uint32_t>& hitFaces = q.m_faces.hit;
+    uint32_t hitCount = static_cast<uint32_t>(hitFaces.size());
 
     // The triangles are given with corners of 16 bits: a group that needs wider ones gives none, not wrong ones.
     if (!hitCount || !this->data->faces.FitsCorners16()) {
@@ -377,8 +399,8 @@ void CMapObjGroup::GetTrisFromQuery(World::TriData* triData, BspQuery& q, CMapOb
 
     uint16_t* out = indices;
 
-    for (uint32_t i = 0; i < BspQuery::hitFaces.size(); i++) {
-        uint32_t face = BspQuery::hitFaces[i];
+    for (uint32_t i = 0; i < hitCount; i++) {
+        uint32_t face = hitFaces[i];
         tris[i] = face;
 
         for (uint32_t j = 0; j < 3; j++) {
@@ -1969,16 +1991,14 @@ static bool TriangleOutsideAaBox(const CAaBox* box, const C3Vector* v0, const C3
 
 template <>
 void BspQuery_Volume<CAaBox>::operator()(uint32_t face) {
-    if (this->m_faceIgnoreFlags & (this->m_group->faces.flags[face] & 0xFF)) {
+    if ((this->m_faceIgnoreFlags & (this->m_group->faces.flags[face] & 0xFF)) || !this->LookAt(face)) {
         return;
     }
 
-    BspQuery::testFaces.push_back(face);
-    this->m_group->faces.flags[face] |= BuildingFace::F_COLLIDE_HIT;
     const BuildingGroup& group = *this->m_group;
 
     if (!TriangleOutsideAaBox(this->m_volume, &group.positions[group.faces.Corner(3 * face)], &group.positions[group.faces.Corner(3 * face + 1)], &group.positions[group.faces.Corner(3 * face + 2)])) {
-        BspQuery::hitFaces.push_back(face);
+        this->m_faces.hit.push_back(face);
     }
 }
 
@@ -2047,16 +2067,14 @@ bool BspQuery_Volume<CAaBox>::GetFaceIndicesUsingCache(const CAaBsp& aaBsp, cons
             continue;
         }
 
-        if (ignore & (this->m_group->faces.flags[face] & 0xFF)) {
+        if ((ignore & (this->m_group->faces.flags[face] & 0xFF)) || !this->LookAt(face)) {
             continue;
         }
 
-        BspQuery::testFaces.push_back(face);
-        this->m_group->faces.flags[face] |= BuildingFace::F_COLLIDE_HIT;
         const uint16_t* verts = &digest->m_faceVertexIndices[3 * i];
 
         if (!(outcodes[verts[0]] & outcodes[verts[1]] & outcodes[verts[2]] & 0x3F)) {
-            BspQuery::hitFaces.push_back(face);
+            this->m_faces.hit.push_back(face);
         }
     }
 
@@ -2084,6 +2102,36 @@ bool CMapObjGroup::GetTris(const CAaBox& box, uint32_t flags, uint16_t faceIgnor
     return World::TriData::nBatches != batchCount;
 }
 
+void CMapObjGroup::AppendFacets(const CAaBox& box, uint32_t flags, uint16_t faceIgnoreFlags, World::FacetData& facets, CMapObjDef& mapObjDef) {
+    BspQuery_Volume<CAaBox> query;
+    query.m_overflowFlags = nullptr;
+    query.m_group = this->data.get();
+    query.m_volume = &box;
+    query.m_faceIgnoreFlags = faceIgnoreFlags | BuildingFace::F_COLLIDE_HIT;
+    CAaBsp_Query_AaBox<BspQuery_Volume<CAaBox>> bspQuery;
+    bspQuery.m_aaBsp = &this->aaBsp;
+    bspQuery.m_f = &query;
+    bspQuery.GetFaceIndices(0, box, this->aaBsp.aaBox);
+    this->ShowQuery(query, mapObjDef);
+
+    const BuildingFaces& faces = this->data->faces;
+
+    // A group with wider corners gives none, as in GetTrisFromQuery.
+    if (faces.FitsCorners16()) {
+        const std::span<const C3Vector> positions = this->data->positions;
+        // At once: grown by a few at a time, the list would be copied over and over in a large building.
+        facets.facets.Reserve(static_cast<uint32_t>(query.m_faces.hit.size()), 0);
+
+        for (uint32_t face : query.m_faces.hit) {
+            World::AppendFacet(positions[faces.Corner(3 * face)], positions[faces.Corner(3 * face + 1)], positions[faces.Corner(3 * face + 2)], mapObjDef.mat, facets);
+        }
+    }
+
+    if (flags & WORLD_QUERY_LIQUID_MASK) {
+        this->GetLiquidFacets(box, flags, &facets, &mapObjDef);
+    }
+}
+
 bool CMapObjGroup::Intersect(C3Segment& seg, float* dist, uint32_t flags, uint16_t faceIgnoreFlags, int32_t* hitIndex) {
     bool hit = false;
     BspQuery_Segment query(*this->data, seg, dist, faceIgnoreFlags, this->parent->root->materials.data());
@@ -2092,8 +2140,8 @@ bool CMapObjGroup::Intersect(C3Segment& seg, float* dist, uint32_t flags, uint16
     bspQuery.m_f = &query;
     bspQuery.GetFaceIndices(0, seg, this->aaBsp.aaBox);
 
-    if (!BspQuery::hitFaces.empty()) {
-        *hitIndex = BspQuery::hitFaces[0];
+    if (!query.m_faces.hit.empty()) {
+        *hitIndex = query.m_faces.hit[0];
         hit = true;
     }
 
@@ -2255,16 +2303,14 @@ static bool QueryCull(const CWFrustum* frustum, const C3Vector* v0, const C3Vect
 
 template <>
 void BspQuery_Volume<CWFrustum>::operator()(uint32_t face) {
-    if (this->m_faceIgnoreFlags & (this->m_group->faces.flags[face] & 0xFF)) {
+    if ((this->m_faceIgnoreFlags & (this->m_group->faces.flags[face] & 0xFF)) || !this->LookAt(face)) {
         return;
     }
 
-    BspQuery::testFaces.push_back(face);
-    this->m_group->faces.flags[face] |= BuildingFace::F_COLLIDE_HIT;
     const BuildingGroup& group = *this->m_group;
 
     if (!QueryCull(this->m_volume, &group.positions[group.faces.Corner(3 * face)], &group.positions[group.faces.Corner(3 * face + 1)], &group.positions[group.faces.Corner(3 * face + 2)])) {
-        BspQuery::hitFaces.push_back(face);
+        this->m_faces.hit.push_back(face);
     }
 }
 
