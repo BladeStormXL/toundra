@@ -1474,7 +1474,7 @@ uint32_t CM2Scene::DrawDepths() {
 
 static C44Matrix s_identity;
 
-void CM2Scene::DrawEffectsBeside(const C44Matrix& toOther, float farthest, std::span<const CM2Model* const> without) {
+void CM2Scene::DrawEffectsBeside(const C44Matrix& toOther, const std::function<bool(CM2Model&)>& shows) {
     JOBS_ASSERT_SERIAL();
     static std::vector<uint32_t> s_order;
     const C44Matrix ofScene = this->m_view;
@@ -1483,6 +1483,9 @@ void CM2Scene::DrawEffectsBeside(const C44Matrix& toOther, float farthest, std::
     const C44Matrix otherInverse = other.AffineInverse();
     this->m_view = other;
     this->m_otherView = OtherView{ C3Vector(otherInverse.d0, otherInverse.d1, otherInverse.d2), this->m_viewInv * other };
+
+    const CM2Model* asked = nullptr;
+    bool isShown = false;
 
     const auto isLeftOut = [&](const M2Element& element) {
         if (element.m_type != M2_ELEMENT_PARTICLE && element.m_type != M2_ELEMENT_RIBBON) {
@@ -1494,17 +1497,13 @@ void CM2Scene::DrawEffectsBeside(const C44Matrix& toOther, float farthest, std::
             return true;
         }
 
-        if (farthest > 0.0f && element.m_depth > farthest * farthest) {
-            return true;
+        // The emitters of a model follow each other, mostly.
+        if (element.m_model != asked) {
+            asked = element.m_model;
+            isShown = shows(*element.m_model);
         }
 
-        const CM2Model* root = element.m_model;
-
-        while (!without.empty() && root->m_attachParent) {
-            root = root->m_attachParent;
-        }
-
-        return std::ranges::binary_search(without, root);
+        return !isShown;
     };
 
     // In the order of a view from over the liquid.

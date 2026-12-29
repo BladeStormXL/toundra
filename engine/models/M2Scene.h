@@ -227,11 +227,10 @@ class CM2Scene {
      * device. They are where Animate has moved them for the scene, and only those the scene shows are there. What bends the picture behind it stays
      * out. Between Animate and the draws of the scene.
      *
-     * @param toOther   the view to draw, from what is relative to the eye of the scene
-     * @param farthest  what is farther from the eye of the scene than this stays out, 0 for none
-     * @param without   models that stay out with all that is attached to them, in the order of their addresses
+     * @param toOther  the view to draw, from what is relative to the eye of the scene
+     * @param shows    whether the effects of a model are in it, asked once or a few times for each model
      */
-    void DrawEffectsBeside(const C44Matrix& toOther, float farthest, std::span<const CM2Model* const> without);
+    void DrawEffectsBeside(const C44Matrix& toOther, const std::function<bool(CM2Model&)>& shows);
     /// Parts the models of this picture in two, each half in the order of the whole. After Animate, which forgets it.
     void SplitModels(const std::function<bool(const CM2Model&)>& isInBack);
     /**
