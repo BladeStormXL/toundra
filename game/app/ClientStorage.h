@@ -2,18 +2,47 @@
 
 #include <string>
 
+class StartWindow;
+
 /**
- * The settings of the storage the client takes its files from in place of the MPQ archives (StorageFiles): `storageFolder`,
- * `storageProduct` and `storageLooseFolders`.
+ * Where the client takes its files from in place of the MPQ archives (StorageFiles), and its settings.
+ *
+ * `storageFolder` names a storage on this computer. Without it `storageAddress`, of realmlist.wtf, names a web server that has one: its files are
+ * kept in Data\Storage, and what a start needs comes before the login screen. Without either the archives are read.
+ *
+ * All of it is for the main thread.
  */
 namespace ClientStorage {
 
+/// Reads realmlist.wtf and registers the settings.
+void ReadSettings();
+/// Whether the files come from a web server.
+bool HasServer();
+
 /**
- * Registers the settings and opens the storage they name. True when the client can go on: with the storage, or with the archives
- * when none is named. False with a text for the player: a storage that is named and cannot be read is never replaced by archives.
+ * Opens the storage the settings name. True when the client can go on: with the storage, or with the archives when none is named.
+ * False with a text for the player, or without one when the player stopped it: a storage that is named and cannot be read is never
+ * replaced by archives.
  */
 bool Open(std::string& error);
 /// From here on its files are found, for the language of the client, and those of the loose folders before them.
 void Mount(const char* locale);
+
+/**
+ * With a server: asks the player, the first time for an address, and has what the start needs come. It goes on coming afterwards; a file
+ * that is read meanwhile is waited for. False as Open.
+ */
+bool Fetch(std::string& error);
+/// Waits for the programs of the graphics card. False when the player stopped: the client ends.
+bool WaitForPrograms();
+/// Waits for the rest of what the start needs, or for everything if the player chose so. False as WaitForPrograms.
+bool WaitForStart();
+/// The one window of the start, whether files come from a server or not.
+StartWindow& GetWindow();
+
+/// Follows the settings a script changes, and tells how the download goes in those it reads. As often as wanted.
+void Tick();
+/// No file comes any more, and what waits for one goes on without. For the end of the client.
+void Stop();
 
 } // namespace ClientStorage

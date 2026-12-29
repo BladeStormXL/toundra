@@ -1,8 +1,10 @@
 #include "engine/platform/OsBotDetection.h"
+#include <algorithm>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <iterator>
 #include <string>
 #include "game/app/Client.h"
 #include "engine/base/Base.h"
@@ -926,8 +928,14 @@ static void InitializeClient() {
     EventRegister(EVENT_ID_POLL, PollNet);
 }
 
+static int32_t StorageIdle(const void*, void*) {
+    ClientStorage::Tick();
+    return 1;
+}
+
 static int32_t InitializeEngineCallback(const void* data, void* param) {
     STORM_ASSERT(EventIsContextInteractive());
+    EventRegister(EVENT_ID_IDLE, StorageIdle);
 
     BaseInitializeContext();
     HeapUsageInitialize();
@@ -1502,6 +1510,7 @@ void ClientDestroyGame(int32_t charSelect, int32_t resumeGlue, int32_t loginErro
 
 static int32_t DestroyEngineCallback(const void* data, void* param) {
     STORM_ASSERT(EventIsContextInteractive());
+    EventUnregister(EVENT_ID_IDLE, StorageIdle);
 
     // Port: the last moment at which the script system, the graphics device and the archives are all there.
     Ecs::ExtensionHostStage(EXT_HOST_STAGE_CLOSING);
@@ -1547,6 +1556,37 @@ void ForEveryRunOnceWTF::Execute(int32_t (*callback)(const char*)) {
     }
 }
 
+/// @param error  for the player; empty when the player asked for it
+static bool RefuseStart(const std::string& error) {
+    if (!error.empty()) {
+        OsGuiMessageBox(nullptr, OSGUI_MESSAGE_STYLE_OK, error.c_str(), CLIENT_NAME);
+    }
+
+    return false;
+}
+
+/// The language of the system: as it is spoken in its country, or elsewhere, and enUS when the game does not have it.
+static const char* SystemLocaleName() {
+    wchar_t name[LOCALE_NAME_MAX_LENGTH] = {};
+    GetUserDefaultLocaleName(name, LOCALE_NAME_MAX_LENGTH);
+    const auto find = [&name](bool hasCountry) {
+        // "fr-FR" is "frFR".
+        return std::ranges::find_if(g_localeNames, [&](const char* locale) { return name[0] == locale[0] && name[1] == locale[1] && (!hasCountry || (name[3] == locale[2] && name[4] == locale[3])); });
+    };
+
+    if (const auto found = find(true); found != std::end(g_localeNames)) {
+        return *found;
+    }
+
+    // The first English one of the list is not the one most servers have.
+    if (name[0] == L'e' && name[1] == L'n') {
+        return "enUS";
+    }
+
+    const auto found = find(false);
+    return found != std::end(g_localeNames) ? *found : "enUS";
+}
+
 bool InitializeGlobal() {
     SCmdRegisterArgList(s_wowArgList, sizeof(s_wowArgList) / sizeof(s_wowArgList[0]));
     CmdLineProcess();
@@ -1574,18 +1614,18 @@ bool InitializeGlobal() {
 
     DeclaredVars::Start();
 
+    ClientStorage::ReadSettings();
     CVar* locale = CVar::Register("locale", "Set the game locale", CVAR_FLAGS::CVAR_NONE, "****", LocaleCallback, CATEGORY_DEFAULT, false, nullptr, false);
 
     if (!SStrCmp(locale->m_stringValue.m_str, "****", STORM_MAX_STR)) {
-        locale->Set("enUS", true, false, false, true);
+        locale->Set(ClientStorage::HasServer() || !CheckDataFilesExist() ? SystemLocaleName() : "enUS", true, false, false, true);
     }
 
     std::string storageError;
 
     // Port: before any window of the game is made.
     if (!ClientStorage::Open(storageError)) {
-        OsGuiMessageBox(nullptr, OSGUI_MESSAGE_STYLE_OK, storageError.c_str(), CLIENT_NAME);
-        return false;
+        return RefuseStart(storageError);
     }
 
     // The key is alone in an archive of its own, and only the original login server asks for it.
@@ -1612,6 +1652,12 @@ bool InitializeGlobal() {
     // Port: the extension host may still decide what is mounted.
     Ecs::ExtensionHostStage(EXT_HOST_STAGE_ARCHIVES);
     OpenArchives();
+    // Port: a language that is chosen from here on is the one of the next start.
+    locale->m_flags |= CVAR_FLAGS::CVAR_LATCH;
+
+    if (!ClientStorage::Fetch(storageError)) {
+        return RefuseStart(storageError);
+    }
 
     CVar* affinity = CVar::Register("processAffinityMask", "Sets which core(s) WoW may execute on - changes require restart to take effect", CVAR_FLAGS::CVAR_LATCH, "0", ProcessAffinityMaskCallback, CATEGORY_DEBUG, false, nullptr, false);
     CVar* videoOptionsVersion = CVar::Lookup("videoOptionsVersion");
@@ -1736,6 +1782,7 @@ int32_t CommonMain() {
         BeginCloseGame();
     }
 
+    ClientStorage::Stop();
     Ecs::ExtensionHostStop();
     Ecs::Shutdown();
     StormDestroy();
@@ -2613,7 +2660,10 @@ bool TimingMethodCallback(CVar* var, const char* oldValue, const char* value, vo
 }
 
 bool LocaleCallback(CVar* var, const char* oldValue, const char* value, void* arg) {
-    SStrCopy(s_localeCode, value, sizeof(s_localeCode));
+    // Port: once the files of a language are open, another one waits for the next start.
+    if (!(var->m_flags & CVAR_FLAGS::CVAR_LATCH)) {
+        SStrCopy(s_localeCode, value, sizeof(s_localeCode));
+    }
 
     return true;
 }

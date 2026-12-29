@@ -9,7 +9,6 @@
 #include "engine/core/files/File.h"
 #include "engine/core/files/SFile2-Core.h"
 #include "engine/casc/NameHash.h"
-#include "engine/casc/Storage.h"
 #include "engine/casc/Utf8Path.h"
 
 namespace {
@@ -135,19 +134,23 @@ uint32_t NumberOfLoose(const char* name) {
 
 } // namespace
 
-bool StorageFiles::Open(const std::string& folder, const std::string& product, const std::string& cataloguePath, std::string& error) {
+void StorageFiles::Take(std::unique_ptr<Casc::Storage> storage) {
     s_state.mounted = false;
     s_state.names.reset();
     s_state.loose.clear();
     s_state.loosePaths.clear();
-    s_state.storage.reset();
+    s_state.storage = std::move(storage);
+}
+
+bool StorageFiles::Open(const std::string& folder, const std::string& product, const std::string& cataloguePath, std::string& error) {
+    StorageFiles::Take(nullptr);
     auto storage = std::make_unique<Casc::Storage>(std::make_unique<Casc::FolderSource>(Casc::TextOf(FromClient(folder)), product));
 
     if (!storage->Open(cataloguePath.empty() ? cataloguePath : Casc::TextOf(FromClient(cataloguePath)), error)) {
         return false;
     }
 
-    s_state.storage = std::move(storage);
+    StorageFiles::Take(std::move(storage));
     return true;
 }
 
@@ -268,6 +271,13 @@ std::string StorageFiles::NameOf(uint32_t number) {
     const uint8_t* const end = std::find_if(text, text + size, [](uint8_t c) { return c == '\r' || c == '\n'; });
     // One that is longer is no path of the engine.
     return end == text + sizeof(text) ? std::string() : std::string(static_cast<const uint8_t*>(text), end);
+}
+
+void StorageFiles::EachStored(const std::function<void(const std::string& name, const Casc::CatalogueEntry& entry)>& tell) {
+    EachName({}, [&tell](const std::string& name, const Casc::CatalogueEntry& entry, uint32_t) {
+        tell(name, entry);
+        return true;
+    });
 }
 
 void StorageFiles::ListStored(std::string_view prefix, int32_t (*callback)(const char* name, void* param), void* param) {

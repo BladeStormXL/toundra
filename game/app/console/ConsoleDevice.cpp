@@ -20,10 +20,12 @@
 #include "engine/graphics/device/vulkan/ShaderSetup.h"
 #include "engine/platform/Gui.h"
 #include "engine/platform/Input.h"
+#include "engine/platform/StartWindow.h"
 #include "engine/platform/System.h"
 #include "engine/graphics/textures/Texture.h"
 #include "engine/storm/storm.h"
 #include "game/app/Client.h"
+#include "game/app/ClientStorage.h"
 #include "game/app/Hardware.h"
 #include "game/data/Tables.h"
 #include "game/data/records/Startup_StringsRec.h"
@@ -354,7 +356,22 @@ void ConsoleDeviceInitialize(const char* title, bool unused2, bool unused3) {
     s_requestedFormat.window = window;
     s_desktopFormat.window = window;
 
-    std::unique_ptr<ProgressWindow> shaderWindow = GxVk::PrepareShaders(locale);
+    // (port) The programs of the card come first: they are prepared while the other files are still on their way.
+    StartWindow& startWindow = ClientStorage::GetWindow();
+    bool canStart = ClientStorage::WaitForPrograms();
+
+    if (canStart) {
+        GxVk::PrepareShaders(locale, startWindow);
+        canStart = ClientStorage::WaitForStart();
+    }
+
+    if (!canStart) {
+        ClientStorage::Stop();
+        GxLogClose();
+        exit(0);
+    }
+
+    const bool hasStartWindow = !startWindow.CloseUnseen();
 
     bool desktopTried = false;
     CGxFormat format = s_requestedFormat;
@@ -395,7 +412,7 @@ void ConsoleDeviceInitialize(const char* title, bool unused2, bool unused3) {
         ValidateFormatMonitor(format);
     }
 
-    if (shaderWindow) {
+    if (hasStartWindow) {
         const HWND gameWindow = static_cast<HWND>(g_theGxDevicePtr->DeviceWindow());
 
         // While the other one still holds the front for this process: once it is closed the system may refuse.
@@ -403,7 +420,7 @@ void ConsoleDeviceInitialize(const char* title, bool unused2, bool unused3) {
             SetForegroundWindow(gameWindow);
         }
 
-        shaderWindow.reset();
+        startWindow.Close();
     }
 
     s_requestedFormat = format;
