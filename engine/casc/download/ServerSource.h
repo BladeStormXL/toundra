@@ -53,7 +53,7 @@ class ServerSource : public Source {
 
     /// What of a list is not here, with its size. Nothing is asked for yet.
     std::shared_ptr<FileGroup> Plan(const FileList& files) const;
-    /// @param end  told when the group has ended; may be empty
+    /// @param end  told when the group has ended, at once when it was cancelled before; may be empty
     void Start(const std::shared_ptr<FileGroup>& group, Priority priority, GroupEnd end = {}) const;
     /// The bytes the store may still take, with room left for the player.
     uint64_t GetRoom() const { return this->m_store.GetRoom(); }
@@ -87,6 +87,8 @@ class ServerSource : public Source {
     std::shared_ptr<Mailbox> m_mailbox;
     /// There from the first build on.
     std::unique_ptr<Downloader> m_downloader;
+    /// Those of builds that could not be had, stopped: somebody may still speak to them.
+    std::vector<std::unique_ptr<Downloader>> m_former;
 
     std::filesystem::path GetFolder() const;
     bool OpenStore(std::string& error);
@@ -96,7 +98,7 @@ class ServerSource : public Source {
     /// @param isFinal  another try would end the same way
     bool FetchOnce(const std::string& path, bool hasLast, std::string& text, bool& isFinal, std::string& error);
     bool TakeServers(std::string_view cdns, Build& build, std::string& error) const;
-    void StartDownloader(const Build& build);
+    void StartDownloader(const ServerPlace& place);
     void Drop(const Piece& piece) const;
     /// For a thread that waits.
     std::shared_ptr<FileGroup> Ask(const WantedPiece& piece) const;

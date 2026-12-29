@@ -114,6 +114,12 @@ void Arrival::Restart() {
     }
 }
 
+void Arrival::Leave() {
+    this->m_piece = nullptr;
+    this->m_from = 0;
+    this->Forget();
+}
+
 ArrivalState Arrival::Take(Bytes bytes) {
     ArrivalState state = ArrivalState::More;
 
@@ -123,6 +129,11 @@ ArrivalState Arrival::Take(Bytes bytes) {
         } else {
             this->m_bytes.insert(this->m_bytes.end(), bytes.begin(), bytes.end());
             state = this->m_id.kind == SourceKind::Data ? this->TakeBlocks() : ArrivalState::More;
+
+            // All of it is here, and it asks for more: it is shorter than any stored file.
+            if (state == ArrivalState::More && this->m_size && this->GetNext() == this->m_size) {
+                state = ArrivalState::Wrong;
+            }
         }
     } catch (const std::bad_alloc&) {
         state = ArrivalState::NoMemory;
@@ -223,7 +234,7 @@ ArrivalState Arrival::Write() {
     }
 
     if (!this->m_piece || !this->m_store.Add(*this->m_piece, Bytes(this->m_bytes).first(this->m_checked))) {
-        return ArrivalState::NotWritten;
+        return this->m_store.GetRoom() < this->m_size - this->m_from ? ArrivalState::NoRoom : ArrivalState::NotWritten;
     }
 
     this->m_from += this->m_checked;

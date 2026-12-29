@@ -81,7 +81,7 @@ int LanguageCount(uint32_t languages) {
 }
 
 bool IsPossible(const CatalogueEntry& entry, uint32_t archives) {
-    return entry.size <= LargestSize(entry.packedSize) && (entry.archive == CatalogueEntry::ALONE || (entry.archive < archives && Fits(1ull << 32, entry.offset, entry.packedSize)));
+    return entry.packedSize > LEAST_HEADER && entry.size <= LargestSize(entry.packedSize) && (entry.archive == CatalogueEntry::ALONE || (entry.archive < archives && Fits(1ull << 32, entry.offset, entry.packedSize)));
 }
 
 // ---- What it is made of

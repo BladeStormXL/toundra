@@ -70,12 +70,15 @@ uint64_t PieceStore::GetRoom() const {
     return free > this->m_options.keepFree ? free - this->m_options.keepFree : 0;
 }
 
-bool PieceStore::Hold(StoreFile& file) const {
+bool PieceStore::Hold(StoreFile& file, DiskHandle data) const {
     if (file.dataWriter) {
         return true;
     }
 
-    DiskHandle data(this->PathOfFile(file.number, ".data"), DiskMode::WriteAlone);
+    if (!data) {
+        data = DiskHandle(this->PathOfFile(file.number, ".data"), DiskMode::WriteAlone);
+    }
+
     DiskHandle index = data ? DiskHandle(this->PathOfFile(file.number, ".index"), DiskMode::WriteAlone) : DiskHandle();
     uint64_t size = 0;
 
@@ -225,26 +228,26 @@ bool PieceStore::Read(const Piece& piece, uint64_t at, std::span<uint8_t> out) {
 }
 
 StoreFile* PieceStore::MakeFile() {
-    uint32_t number = this->m_files.empty() ? 0 : this->m_files.back()->number + 1;
+    auto file = std::make_unique<StoreFile>();
+    // Held from the moment it is made: another process never finds it free.
+    DiskHandle made;
 
-    for (; number < MOST_FILES_OF_STORE; number++) {
-        const DiskHandle made(this->PathOfFile(number, ".data"), DiskMode::WriteNew);
-
-        if (made) {
-            break;
+    for (file->number = this->m_files.empty() ? 0 : this->m_files.back()->number + 1; !made; file->number += !made) {
+        if (file->number >= MOST_FILES_OF_STORE) {
+            return nullptr;
         }
 
+        made = DiskHandle(this->PathOfFile(file->number, ".data"), DiskMode::WriteNew);
+
         // Another process made it since the start.
-        if (GetLastError() != ERROR_FILE_EXISTS && GetLastError() != ERROR_SHARING_VIOLATION) {
+        if (!made && GetLastError() != ERROR_FILE_EXISTS && GetLastError() != ERROR_SHARING_VIOLATION) {
             return nullptr;
         }
     }
 
-    auto file = std::make_unique<StoreFile>();
-    file->number = number;
-    file->data = DiskHandle(this->PathOfFile(number, ".data"), DiskMode::ReadShared);
+    file->data = DiskHandle(this->PathOfFile(file->number, ".data"), DiskMode::ReadShared);
 
-    if (!file->data || !this->Hold(*file)) {
+    if (!file->data || !this->Hold(*file, std::move(made))) {
         return nullptr;
     }
 
