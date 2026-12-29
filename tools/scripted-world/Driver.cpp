@@ -892,7 +892,7 @@ void DriverStart() {
     }
 
     // The tables of the real functions behind the wrapped names are kept in the program by this.
-    Log("wrapped names: %p %p", g_linkReal[0], g_networkReal[0]);
+    Log("wrapped names: %p %p %p", g_linkReal[0], g_networkReal[0], g_downloadReal[0]);
     EventRegisterEx(EVENT_ID_POLL, Frame, nullptr, 10.0f);
 }
 
