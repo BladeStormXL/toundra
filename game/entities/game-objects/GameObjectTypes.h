@@ -150,6 +150,7 @@ struct GameObjectState : ObjectState {
     CPassenger m_place;
     const GameObjectType* m_type; // the one its field said at its birth: a later change of the field changes nothing
     const GameObjectStats* m_stats = nullptr; // its template, null until the server has sent it
+    bool m_isTemplateComing = false; // the server was asked for it and did not answer yet
     C44Matrix m_matrix;
     CAaBox m_worldBounds;
     uint32_t m_transportTimeOffset = 0;

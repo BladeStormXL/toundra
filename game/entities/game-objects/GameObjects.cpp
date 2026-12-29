@@ -113,6 +113,10 @@ const GameObjectStats* GameObjects::GetTemplate(GameObject object) {
     return object.State().m_stats;
 }
 
+bool GameObjects::IsTemplateComing(GameObject object) {
+    return object.State().m_isTemplateComing;
+}
+
 uint32_t GameObjects::GetProperty(GameObject object, int32_t property) {
     const GameObjectStats* stats = object.State().m_stats;
 
@@ -358,6 +362,10 @@ static void TemplateCallback(int32_t id, const WOWGUID& guid, void* param, bool 
     STORM_ASSERT(object);
     GameObjectStats_C* stats = g_gameObjectDBCache.GetRecord(id, WOWGUID(), nullptr, nullptr, false);
 
+    if (object) {
+        object.State().m_isTemplateComing = false;
+    }
+
     if (object && stats) {
         OnTemplateKnown(object, stats);
     }
@@ -369,6 +377,8 @@ static void AskForTemplate(GameObject object) {
 
     if (GameObjectStats_C* stats = g_gameObjectDBCache.GetRecord(object.Entry(), guid, &TemplateCallback, object.Object(), false)) {
         OnTemplateKnown(object, stats);
+    } else {
+        object.State().m_isTemplateComing = true;
     }
 }
 
