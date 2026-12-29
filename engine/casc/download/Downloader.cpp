@@ -192,6 +192,7 @@ void Downloader::Run(const std::stop_token& stop) {
         // The disk takes its time, the processor has others to serve, or the computer slept.
         this->Excuse(now - due);
         this->WatchQuiet(now);
+        this->LookIfUnreachable(now);
 
         if (this->m_state == DownloadState::DiskFull && now >= this->m_nextStart) {
             this->LookAtRoom(now);
@@ -325,6 +326,10 @@ Clock::time_point Downloader::GetNextTime(Clock::time_point now) const {
 
     if (this->m_nextStart > now && (this->m_state != DownloadState::Online || !this->m_wants.empty() || !this->m_groups.empty())) {
         by(this->m_nextStart);
+
+        if (this->m_failures && this->m_state == DownloadState::Online) {
+            by(this->m_lastProgress + this->m_options.patience);
+        }
     }
 
     for (const auto& [id, want] : this->m_wants) {
@@ -1027,7 +1032,11 @@ void Downloader::Pause(Clock::time_point now) {
         this->m_server = (this->m_server + 1) % this->m_place.servers.size();
     }
 
-    if (this->m_state == DownloadState::Online && now - this->m_lastProgress >= this->m_options.patience) {
+    this->LookIfUnreachable(now);
+}
+
+void Downloader::LookIfUnreachable(Clock::time_point now) {
+    if (this->m_failures && this->m_state == DownloadState::Online && now - this->m_lastProgress >= this->m_options.patience) {
         this->m_state = DownloadState::Unreachable;
         this->FailAwaited();
     }
