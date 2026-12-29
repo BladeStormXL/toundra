@@ -1611,9 +1611,10 @@ void CWorldScene::PrepareLiquidInstances() {
                     typeRec = g_table<LiquidTypeRow>.FindStock(liquidType);
                 }
 
+                const bool isOpen = (group->flags & BuildingGroup::F_EXTERIOR_CLASSIFICATION_MASK) && !(mapObjDefGroup->flags & MAPOBJ_FLAG_INTERIOR);
                 int32_t exterior;
 
-                if (((group->flags & BuildingGroup::F_EXTERIOR_CLASSIFICATION_MASK) && !(mapObjDefGroup->flags & MAPOBJ_FLAG_INTERIOR)) || (typeRec->flags & LIQUID_TYPE_FLAG_FORCE_EXTERIOR_LIGHTING)) {
+                if (isOpen || (typeRec->flags & LIQUID_TYPE_FLAG_FORCE_EXTERIOR_LIGHTING)) {
                     exterior = 1;
                 } else {
                     exterior = 0;
@@ -1656,7 +1657,7 @@ void CWorldScene::PrepareLiquidInstances() {
                 mapObjDefGroup->liquidInstance->m_bounds = mapObjDefGroup->sphere;
 
                 if (exterior) {
-                    mapObjDefGroup->liquidInstance->m_sheet = WaterDraw::MakeSheet(liquidType, *geomFactory, mapObjDef->mat);
+                    mapObjDefGroup->liquidInstance->m_sheet = WaterDraw::MakeSheet(liquidType, *geomFactory, mapObjDef->mat, isOpen);
                 }
             }
 

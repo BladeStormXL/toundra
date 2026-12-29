@@ -41,7 +41,9 @@
 #include "game/world/terrain/CMapArea.h"
 #include "game/world/terrain/CMapChunk.h"
 #include "game/world/terrain/CoarseGroundDraw.h"
+#include "game/world/terrain/GrassDraw.h"
 #include "game/world/terrain/GroundDraw.h"
+#include "game/world/visibility/MirrorHeight.h"
 #include "game/world/visibility/RoundView.h"
 
 namespace {
@@ -52,6 +54,7 @@ CVar* s_mirror;
 CVar* s_downscale;
 CVar* s_units;
 CVar* s_farClip;
+CVar* s_allWater;
 
 /// A guess: a sheet is flat within this many yards.
 constexpr float SAME_HEIGHT = Modern::MirrorHold::SAME_HEIGHT;
@@ -65,6 +68,10 @@ constexpr int32_t MOST_DOWNSCALE = 4;
 /** The view of the picture of this frame. */
 struct MirroredView {
     float height = 0.0f;
+    /// The lowest sheet that takes the picture: what is under it is cut.
+    float lowest = 0.0f;
+    /// MirrorReading::isOfAllWater.
+    bool isOfAllWater = false;
     C44Matrix toView;
     /// As the device has it (CGxDevice::m_projNative), cut at the surface; none where the eye sees nothing over it.
     std::optional<C44Matrix> cut;
@@ -74,6 +81,8 @@ struct MirroredView {
 
 std::optional<MirroredView> s_view;
 Modern::MirrorHold s_hold;
+/// In its place with reflectionAllWater.
+MirrorHeight s_heightOfAll;
 /// The far ground of the newer maps in the mirrored view.
 CoarseGroundDraw::View s_farGround;
 HTEXTURE s_picture;
@@ -99,8 +108,10 @@ C44Matrix Values(const Modern::Matrix& matrix) {
     return values;
 }
 
-/// The part of the picture a flat sheet covers, empty for one out of sight.
-CRect PartOf(const ReflectingSheet& sheet, const C44Matrix& toClip) {
+constexpr CRect NO_PART = { 1.0f, 1.0f, 0.0f, 0.0f };
+
+/// The part of the picture a flat sheet covers, empty for one out of sight. @param height  the one of the sheet it is asked for
+CRect PartOf(const ReflectingSheet& sheet, float height, const C44Matrix& toClip) {
     struct Point {
         float x, y, w;
     };
@@ -108,7 +119,7 @@ CRect PartOf(const ReflectingSheet& sheet, const C44Matrix& toClip) {
     const C3Vector& eye = CWorldScene::s_activeWorldView;
     const float xs[] = { sheet.lowest.x - eye.x, sheet.highest.x - eye.x };
     const float ys[] = { sheet.lowest.y - eye.y, sheet.highest.y - eye.y };
-    const float z = sheet.highest.z - eye.z;
+    const float z = height - eye.z;
     std::array<Point, 4> corners;
 
     for (uint32_t i = 0; i < corners.size(); i++) {
@@ -154,19 +165,39 @@ bool IsEmpty(const CRect& part) {
     return part.maxX <= part.minX || part.maxY <= part.minY;
 }
 
-/// The view that a surface mirrors; none for an eye that is not over it.
-std::optional<MirroredView> ViewOf(float height) {
+/// Both, @p all as it is where the other is empty.
+void Join(CRect& all, const CRect& part) {
+    if (!IsEmpty(part)) {
+        all = { std::min(all.minY, part.minY), std::min(all.minX, part.minX), std::max(all.maxY, part.maxY), std::max(all.maxX, part.maxX) };
+    }
+}
+
+float SizeOf(const CRect& part) {
+    return IsEmpty(part) ? 0.0f : (part.maxX - part.minX) * (part.maxY - part.minY);
+}
+
+/// Of a sheet that may slope.
+CRect WholePartOf(const ReflectingSheet& sheet, const C44Matrix& toClip) {
+    CRect part = NO_PART;
+    Join(part, PartOf(sheet, sheet.lowest.z, toClip));
+    Join(part, PartOf(sheet, sheet.highest.z, toClip));
+    return part;
+}
+
+/// The view that a surface mirrors; none for an eye that is not over it. @param lowest  what is under it is cut
+std::optional<MirroredView> ViewOf(float height, float lowest) {
     C44Matrix toView;
     GxXformView(toView);
     const C44Matrix toGround = toView.AffineInverse();
     Modern::MirrorView mirror;
 
-    if (!Modern::MirrorInWater(Values(toView), { toGround.d0, toGround.d1, toGround.d2 }, height - CWorldScene::s_activeWorldView.z, Modern::MIRROR_MARGIN, Modern::MirrorFaces::Stay, mirror)) {
+    if (!Modern::MirrorInWater(Values(toView), { toGround.d0, toGround.d1, toGround.d2 }, height - CWorldScene::s_activeWorldView.z, height - lowest + Modern::MIRROR_MARGIN, Modern::MirrorFaces::Stay, mirror)) {
         return std::nullopt;
     }
 
     MirroredView view;
     view.height = height;
+    view.lowest = lowest;
     view.toView = Values(mirror.groundToView);
     Modern::Matrix cut;
 
@@ -276,7 +307,7 @@ class PictureScope {
 /// What stands before the eye of the mirrored view, but for what is under the surface as a whole. Where it ends is for RoundView.h to say.
 class MirroredFrustum {
     public:
-    explicit MirroredFrustum(const MirroredView& view) : m_height(view.height), m_farthest(s_farClip->m_floatValue) {
+    explicit MirroredFrustum(const MirroredView& view) : m_height(view.lowest), m_farthest(s_farClip->m_floatValue) {
         C3Vector corners[8];
         GxuXformCalcFrustumCorners(view.toView, g_theGxDevicePtr->m_projection, corners);
         for (C3Vector& corner : corners) {
@@ -540,6 +571,25 @@ void DrawModels(const MirroredView& view, const C44Matrix& toView, const Mirrore
     ModelFilePrograms::DrawBeside(*scene, toView, view.toView, s_models);
 }
 
+/// The particles and the ribbons the view of the screen has.
+void DrawEffects(const MirroredView& view) {
+    static std::vector<const CM2Model*> s_without;
+    s_without.clear();
+
+    if (!World::s_m2Scene) {
+        return;
+    }
+
+    for (CMapEntity* entity = CMap::entityList.Head(); !s_units->m_intValue && entity; entity = CMap::entityList.Next(entity)) {
+        if (entity->model) {
+            s_without.push_back(entity->model);
+        }
+    }
+
+    std::ranges::sort(s_without);
+    World::s_m2Scene->DrawEffectsBeside(view.toView, s_farClip->m_floatValue, s_without);
+}
+
 /// Around the eye alone: the sky is as far from the mirrored one.
 void DrawSky(const MirroredView& view) {
     C44Matrix turn = view.toView;
@@ -565,6 +615,11 @@ void DrawScene(PictureScope& scope, const MirroredView& view, const C44Matrix& t
         GroundDraw::DrawMirrored(s_ground, s_farGround);
         DrawBuildings(frustum);
         DrawModels(view, toView, frustum, chunks);
+
+        if (view.isOfAllWater) {
+            GrassDraw::DrawMirrored(chunks);
+        }
+
         scope.Uncut();
     }
 
@@ -579,6 +634,85 @@ void DrawScene(PictureScope& scope, const MirroredView& view, const C44Matrix& t
     if (view.cut) {
         scope.Cut();
         BuildingDraw::DrawSeenThrough();
+
+        if (view.isOfAllWater) {
+            DrawEffects(view);
+        }
+    }
+}
+
+double Now() {
+    return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+/// Finds the surface of the view among all its waters.
+void FindAmongAll() {
+    static std::vector<OpenWater> s_waters;
+    static std::vector<WaterLevel> s_levels;
+    static std::vector<WaterLevel> s_pieces;
+    const float eye = CWorldScene::s_activeWorldView.z;
+    s_waters.clear();
+    s_levels.clear();
+    WaterDraw::FindAll(*CWorldScene::s_liquidRenderer, s_waters);
+    // One of two heights at once, a fall of water, has no mirror.
+    std::erase_if(s_waters, [eye](const OpenWater& water) { return water.bounds.lowest.z >= eye || water.bounds.highest.z - water.bounds.lowest.z > 2.0f * MirrorHeight::REACH; });
+
+    if (s_waters.empty()) {
+        return;
+    }
+
+    C44Matrix toView;
+    GxXformView(toView);
+    const C44Matrix toClip = toView * g_theGxDevicePtr->m_projNative;
+
+    // The height of one that slopes is where most of it is seen: near the eye.
+    for (const OpenWater& water : s_waters) {
+        s_pieces.clear();
+
+        for (const ReflectingSheet& piece : water.pieces) {
+            s_pieces.push_back({ (piece.lowest.z + piece.highest.z) * 0.5f, SizeOf(WholePartOf(piece, toClip)) });
+        }
+
+        s_levels.push_back(MirrorHeight::Middle(s_pieces));
+    }
+
+    const std::optional<float> found = s_heightOfAll.Choose(s_levels, Now());
+
+    if (!found) {
+        return;
+    }
+
+    /// Yards from the surface to the eye, at least: a river that slopes may be higher than the eye farther on.
+    constexpr float LEAST_OVER = 0.1f;
+    const float height = std::min(*found, eye - LEAST_OVER);
+    float lowest = height;
+    size_t taken = 0;
+
+    for (size_t i = 0; i < s_waters.size(); i++) {
+        if (s_levels[i].covered > 0.0f && MirrorHeight::Reaches(height, s_levels[i].height)) {
+            lowest = std::min(lowest, s_waters[i].bounds.lowest.z);
+            s_waters[taken++] = s_waters[i];
+        }
+    }
+
+    s_waters.resize(taken);
+    std::optional<MirroredView> view = ViewOf(height, lowest);
+
+    if (!view) {
+        return;
+    }
+
+    view->isOfAllWater = true;
+    view->part = NO_PART;
+    const C44Matrix mirroredToClip = view->toView * g_theGxDevicePtr->m_projNative;
+
+    for (const OpenWater& water : s_waters) {
+        Join(view->part, WholePartOf(water.bounds, mirroredToClip));
+    }
+
+    if (!IsEmpty(view->part)) {
+        WaterDraw::SetMirroring(s_waters);
+        s_view = view;
     }
 }
 
@@ -594,6 +728,7 @@ void MirrorDraw::Register() {
     s_downscale = add("reflectionDownscale", "With modernWaterMirror: how many times the size of the picture the water mirrors is halved (0-4)", "0", CVarLimits::Whole(0, MOST_DOWNSCALE));
     s_units = add("reflectionUnits", "With modernWaterMirror: the water mirrors the units, the players and what else comes and goes too, not the scenery alone (0-1). At once", "1", CVarLimits::Switch());
     s_farClip = add("reflectionFarClip", "With modernWaterMirror: how far away the buildings, the models and the units the water mirrors are, in yards (183-1583), 0 for as far as the view goes. The ground is mirrored at any distance. At once", "0", CVarLimits::Between(183.0f, 1583.0f).OrZero());
+    s_allWater = add("reflectionAllWater", "With modernWaterMirror, and waterDetail and reflectionMode at 3: the lakes, the rivers and the canals mirror the scene as the seas do, on every map, with the grass, the particles and the ribbons in it (0-1). For strong cards. At once", "0", CVarLimits::Switch());
 }
 
 void MirrorDraw::Find() {
@@ -607,6 +742,11 @@ void MirrorDraw::Find() {
     }
 
     if (!s_mirror || !s_mirror->m_intValue || !CWorldScene::s_liquidRenderer || !(CWorld::enables & Enables::Enable_Water)) {
+        return;
+    }
+
+    if (s_allWater->m_intValue) {
+        FindAmongAll();
         return;
     }
 
@@ -628,28 +768,27 @@ void MirrorDraw::Find() {
         size_t number = std::ranges::find_if(s_views, [&](const MirroredView& one) { return std::fabs(one.height - sheet.highest.z) <= SAME_HEIGHT; }) - s_views.begin();
 
         if (number == s_views.size()) {
-            const std::optional<MirroredView> view = ViewOf(sheet.highest.z);
+            const std::optional<MirroredView> view = ViewOf(sheet.highest.z, sheet.highest.z);
 
             if (!view) {
                 continue;
             }
 
             s_views.push_back(*view);
-            s_views.back().part = { 1.0f, 1.0f, 0.0f, 0.0f };
+            s_views.back().part = NO_PART;
             s_surfaces.push_back({ view->height });
         }
 
         MirroredView& view = s_views[number];
-        const CRect part = PartOf(sheet, view.toView * g_theGxDevicePtr->m_projNative);
+        const CRect part = PartOf(sheet, sheet.highest.z, view.toView * g_theGxDevicePtr->m_projNative);
 
         if (!IsEmpty(part)) {
-            CRect& all = view.part;
-            all = { std::min(all.minY, part.minY), std::min(all.minX, part.minX), std::max(all.maxY, part.maxY), std::max(all.maxX, part.maxX) };
-            s_surfaces[number].covered += (part.maxX - part.minX) * (part.maxY - part.minY);
+            Join(view.part, part);
+            s_surfaces[number].covered += SizeOf(part);
         }
     }
 
-    const size_t chosen = s_hold.Choose(s_surfaces, std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count());
+    const size_t chosen = s_hold.Choose(s_surfaces, Now());
 
     if (chosen < s_views.size()) {
         s_view = s_views[chosen];
@@ -693,7 +832,7 @@ void MirrorDraw::Draw(const CImVector& clear) {
         return;
     }
 
-    s_reading = { picture, Values(s_view->toView), s_view->height };
+    s_reading = { picture, Values(s_view->toView), s_view->height, s_view->isOfAllWater };
     s_readIn = g_theGxDevicePtr->m_frameCount;
 }
 

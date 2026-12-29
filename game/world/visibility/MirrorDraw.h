@@ -12,6 +12,8 @@ struct MirrorReading {
     ModernPrograms::Matrix groundToView;
     /// Of the surface, in the world.
     float height = 0.0f;
+    /// It is for the sheets of WaterDraw::SetMirroring, not for those of this height that reflect by their look.
+    bool isOfAllWater = false;
 
     /// Whether a sheet between two heights is the surface it was drawn for.
     bool IsOf(float lowest, float highest) const;
@@ -24,6 +26,9 @@ struct MirrorReading {
  * It runs for a view with a flat sheet that reflects (WaterDraw::FindReflecting) under the eye, for one height: the one that covers the
  * most of the screen. Any other view draws nothing more than before, and the picture is given back when none asked for it for a while. The
  * picture is whole before the first draw of the view itself, so the renderers, which know one view at a time, open that one after it.
+ *
+ * With reflectionAllWater every water may be that surface, the lakes, the rivers and that of the open groups of buildings, on the maps of the
+ * older files too: MirrorHeight says at which height. The picture then has the grass, the particles and the ribbons of the view as well.
  *
  * It is turned left to right: the mirrored view is a plain turn so, and no triangle has its other face to the eye. The water finds a point
  * in it by the matrix it was drawn with.

@@ -21,6 +21,7 @@
 #include "game/data/Tables.h"
 #include "game/data/db2/LiquidRows.h"
 #include "game/world/World.h"
+#include "game/world/buildings/MapObjDef.h"
 #include "game/world/lighting/DayNight.h"
 #include "game/world/lighting/DayNight__DNInfo.h"
 #include "game/world/lighting/ViewFrame.h"
@@ -30,6 +31,8 @@
 #include "game/world/map/CMap.h"
 #include "game/world/map/MapDefs.h"
 #include "game/world/visibility/MirrorDraw.h"
+#include "game/world/visibility/SortTable.h"
+#include "game/world/visibility/WorldScene.h"
 
 namespace {
 
@@ -188,7 +191,8 @@ float PlaceOf(float value) {
 class Sheet : public Liquid::ISheet {
     public:
     /// @param place  from the space of the vertices to the world
-    Sheet(const Look& look, const C44Matrix& place) : m_look(look), m_place(place) {}
+    /// @param isOpen  it is under the sky
+    Sheet(const Look& look, const C44Matrix& place, bool isOpen = true) : m_look(look), m_place(place), m_isOpen(isOpen) {}
     virtual ~Sheet() { this->Sheet::Purge(); }
 
     void Release() override { delete this; }
@@ -204,6 +208,12 @@ class Sheet : public Liquid::ISheet {
     float Highest() const { return this->m_bounds.highest.z; }
     /// Where it is in the world, once Build said yes.
     const ReflectingSheet& Bounds() const { return this->m_bounds; }
+    bool IsOpen() const { return this->m_isOpen; }
+    /// OpenWater::pieces.
+    std::span<const ReflectingSheet> Pieces() const { return this->m_pieces; }
+    /// SetMirroring had it in this frame.
+    bool Mirrors() const { return this->m_mirrorsIn == g_theGxDevicePtr->m_frameCount; }
+    void SetMirrors() { this->m_mirrorsIn = g_theGxDevicePtr->m_frameCount; }
     CGxBuf* Vertices() const { return this->m_vertices; }
     CGxBuf* Indices() const { return this->m_indices; }
     uint32_t IndexCount() const { return this->m_indexCount; }
@@ -213,8 +223,12 @@ class Sheet : public Liquid::ISheet {
     virtual void Fill(std::vector<Modern::WaterVertex>& vertices, std::vector<uint16_t>& indices) const = 0;
 
     private:
+    void FindPieces(std::span<const Modern::WaterVertex> vertices, std::span<const uint16_t> indices);
+
     const Look& m_look;
     const C44Matrix m_place;
+    const bool m_isOpen;
+    int32_t m_mirrorsIn = -1;
     CGxPool* m_vertexPool = nullptr;
     CGxPool* m_indexPool = nullptr;
     CGxBuf* m_vertices = nullptr;
@@ -223,6 +237,7 @@ class Sheet : public Liquid::ISheet {
     /// Its liquid has no cell: nothing to make again each frame.
     bool m_isEmpty = false;
     ReflectingSheet m_bounds;
+    std::vector<ReflectingSheet> m_pieces;
 };
 
 /// The matrix that moves alone.
@@ -252,7 +267,7 @@ class GroundWater final : public Sheet {
 /** The liquid of a group of a building. */
 class BuildingWater final : public Sheet {
     public:
-    BuildingWater(const Look& look, const Liquid::CMeshGeomFactory& surface, const C44Matrix& place) : Sheet(look, place), m_surface(surface) {}
+    BuildingWater(const Look& look, const Liquid::CMeshGeomFactory& surface, const C44Matrix& place, bool isOpen) : Sheet(look, place, isOpen), m_surface(surface) {}
 
     protected:
     void Fill(std::vector<Modern::WaterVertex>& vertices, std::vector<uint16_t>& indices) const override;
@@ -284,6 +299,47 @@ void Sheet::Purge() {
     this->m_isEmpty = false;
 }
 
+constexpr float FARTHEST = std::numeric_limits<float>::max();
+const ReflectingSheet NOWHERE = { C3Vector(FARTHEST, FARTHEST, FARTHEST), C3Vector(-FARTHEST, -FARTHEST, -FARTHEST) };
+
+void Add(ReflectingSheet& sheet, const C3Vector& place) {
+    sheet.lowest = C3Vector(std::min(sheet.lowest.x, place.x), std::min(sheet.lowest.y, place.y), std::min(sheet.lowest.z, place.z));
+    sheet.highest = C3Vector(std::max(sheet.highest.x, place.x), std::max(sheet.highest.y, place.y), std::max(sheet.highest.z, place.z));
+}
+
+void Sheet::FindPieces(std::span<const Modern::WaterVertex> vertices, std::span<const uint16_t> indices) {
+    /// Yards between its lowest and its highest from which a sheet has more pieces than one.
+    constexpr float SLOPES = 0.1f;
+    constexpr uint32_t SIDE = 4;
+    const auto& [from, to] = this->m_bounds;
+
+    if (!(to.z - from.z > SLOPES)) {
+        this->m_pieces.assign(1, this->m_bounds);
+        return;
+    }
+
+    this->m_pieces.assign(static_cast<size_t>(SIDE) * SIDE, NOWHERE);
+    const auto number = [](float share) { return std::min(static_cast<uint32_t>(std::max(share, 0.0f) * SIDE), SIDE - 1); };
+
+    // A triangle is of the piece its first corner is in.
+    for (size_t i = 0; i + 2 < indices.size(); i += 3) {
+        ReflectingSheet* piece = nullptr;
+
+        for (const uint16_t index : indices.subspan(i, 3)) {
+            const auto& [x, y, z] = vertices[index].place;
+            const C3Vector place = C3Vector(x, y, z) * this->m_place;
+
+            if (!piece) {
+                piece = &this->m_pieces[number((place.y - from.y) / (to.y - from.y)) * SIDE + number((place.x - from.x) / (to.x - from.x))];
+            }
+
+            Add(*piece, place);
+        }
+    }
+
+    std::erase_if(this->m_pieces, [](const ReflectingSheet& piece) { return piece.lowest.z > piece.highest.z; });
+}
+
 bool Sheet::Build() {
     const auto holds = [](const CGxBuf* buffer) { return buffer && buffer->m_hasData && buffer->m_valid; };
 
@@ -296,19 +352,15 @@ bool Sheet::Build() {
     s_vertices.clear();
     s_indices.clear();
     this->Fill(s_vertices, s_indices);
-    constexpr float NOWHERE = std::numeric_limits<float>::max();
-    this->m_bounds = { C3Vector(NOWHERE, NOWHERE, NOWHERE), C3Vector(-NOWHERE, -NOWHERE, -NOWHERE) };
+    this->m_bounds = NOWHERE;
 
     // The corners no cell touches are not of the surface.
     for (const uint16_t index : s_indices) {
         const auto& [x, y, z] = s_vertices[index].place;
-        const C3Vector place = C3Vector(x, y, z) * this->m_place;
-        C3Vector& lowest = this->m_bounds.lowest;
-        C3Vector& highest = this->m_bounds.highest;
-        lowest = C3Vector(std::min(lowest.x, place.x), std::min(lowest.y, place.y), std::min(lowest.z, place.z));
-        highest = C3Vector(std::max(highest.x, place.x), std::max(highest.y, place.y), std::max(highest.z, place.z));
+        Add(this->m_bounds, C3Vector(x, y, z) * this->m_place);
     }
 
+    this->FindPieces(s_vertices, s_indices);
     this->Purge();
 
     if (s_indices.empty()) {
@@ -494,9 +546,9 @@ Liquid::ISheet* WaterDraw::MakeSheet(std::span<CChunkLiquid* const> liquids) {
     return look.isWater ? new GroundWater(look, liquids) : nullptr;
 }
 
-Liquid::ISheet* WaterDraw::MakeSheet(uint32_t type, const Liquid::CMeshGeomFactory& surface, const C44Matrix& place) {
+Liquid::ISheet* WaterDraw::MakeSheet(uint32_t type, const Liquid::CMeshGeomFactory& surface, const C44Matrix& place, bool isOpen) {
     const Look& look = FindLook(type, 0);
-    return look.isWater ? new BuildingWater(look, surface, place) : nullptr;
+    return look.isWater ? new BuildingWater(look, surface, place, isOpen) : nullptr;
 }
 
 namespace {
@@ -559,7 +611,7 @@ bool MakeReady(Liquid::CRenderer& renderer, bool hasLitFog) {
         part.vertices = seen.sheet->Vertices();
         part.indices = seen.sheet->Indices();
         part.indexCount = seen.sheet->IndexCount();
-        part.mirrors = mirror && look.reflects && mirror->IsOf(seen.sheet->Lowest(), seen.sheet->Highest());
+        part.mirrors = mirror && (mirror->isOfAllWater ? seen.sheet->Mirrors() : look.reflects && mirror->IsOf(seen.sheet->Lowest(), seen.sheet->Highest()));
         part.look = static_cast<uint32_t>(std::ranges::find(s_looksSeen, &look) - s_looksSeen.begin());
         part.place = static_cast<uint32_t>(std::ranges::find(s_worldPlaces, world) - s_worldPlaces.begin());
 
@@ -611,6 +663,43 @@ void WaterDraw::FindReflecting(Liquid::CRenderer& renderer, std::vector<Reflecti
         if (sheet && sheet->Kind().reflects && sheet->Build()) {
             sheets.push_back(sheet->Bounds());
         }
+    }
+}
+
+void WaterDraw::FindAll(Liquid::CRenderer& renderer, std::vector<OpenWater>& waters) {
+    if (!IsWanted() || Modern::WantedMirror(ReadSettings()) != Modern::WaterMirror::Scene) {
+        return;
+    }
+
+    const auto add = [&waters](const Liquid::CInstance& instance) {
+        // Nobody else makes one.
+        Sheet* const sheet = static_cast<Sheet*>(instance.m_sheet);
+
+        if (sheet && sheet->IsOpen() && sheet->Build()) {
+            waters.push_back({ sheet, sheet->Bounds(), sheet->Pieces() });
+        }
+    };
+
+    TSGrowableArray<Liquid::CInstance*>& queued = renderer.Blended();
+
+    for (uint32_t i = 0; i < queued.Count(); i++) {
+        add(*queued[i]);
+    }
+
+    // Those of buildings are queued later, and have a sheet from the first time they were.
+    auto& groups = CWorldScene::sortTable.visMapObjDefGroupLiquidList;
+
+    for (CMapObjDefGroup* group = groups.Head(); CWorld::enables & Enables::Enable_MapObjs && group; group = groups.Next(group)) {
+        if (group->liquidInstance) {
+            add(*group->liquidInstance);
+        }
+    }
+}
+
+void WaterDraw::SetMirroring(std::span<const OpenWater> waters) {
+    for (const OpenWater& water : waters) {
+        // Nobody else makes one.
+        static_cast<Sheet*>(water.sheet)->SetMirrors();
     }
 }
 
