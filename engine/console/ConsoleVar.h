@@ -57,9 +57,15 @@ struct CVarLimits {
     float most;
     /// Only whole numbers: a fraction is cut off.
     bool isWhole;
+    /// Zero as well, which stands for none: what is under least and above zero is still worth least.
+    bool hasZero = false;
 
     static constexpr CVarLimits Whole(int32_t least, int32_t most) { return { static_cast<float>(least), static_cast<float>(most), true }; }
     static constexpr CVarLimits Between(float least, float most) { return { least, most, false }; }
+    static constexpr CVarLimits Switch() { return Whole(0, 1); }
+    constexpr CVarLimits OrZero() const { return { this->least, this->most, this->isWhole, true }; }
+
+    constexpr float Lowest() const { return this->hasZero ? 0.0f : this->least; }
 
     /// The text a setting takes for this one: the same when it is within. Nothing for a text that is no number.
     std::optional<std::string> Corrected(const char* text) const;
@@ -121,6 +127,8 @@ struct CVar : public TSHashObject<CVar, HASHKEY_STRI> {
     bool Set(int32_t value, bool setValue, bool setReset, bool setDefault, bool setNeedsSave);
     /// What it is worth after a Set, also when that waits for a restart.
     const char* GetSetValue() const { return (this->m_flags & CVAR_FLAGS::CVAR_LATCH) && this->m_latchedValue.m_str ? this->m_latchedValue.m_str : this->m_stringValue.m_str; }
+    /// Its limits, or else how far the table of GraphicsQuality.h goes for it: for whoever shows a slider.
+    std::optional<CVarLimits> GetLimits() const;
     void SetReadOnly(bool readOnly);
     bool Update();
 

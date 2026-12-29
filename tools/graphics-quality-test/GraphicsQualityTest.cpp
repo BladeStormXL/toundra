@@ -12,6 +12,7 @@
 #include <string>
 #include <string_view>
 #include <vector>
+#include "engine/console/ConsoleCommand.h"
 #include "engine/console/ConsoleVar.h"
 #include "engine/console/GraphicsQuality.h"
 #include "engine/console/OldClientFile.h"
@@ -246,6 +247,13 @@ void CheckTable() {
 
     Expect(ValueOfQuality(*FindSetting("baseMip"), 0) == 1.0f, "the lowest level has the smaller textures");
     Expect(RangeOf("FARCLIP")->least == 177.0f && RangeOf("farclip")->most == 1583.0f && RangeOf("graphicsssao")->most == 4.0f && RangeOf("graphicsQuality")->most == 9.0f && !RangeOf("gamma"), "how far a slider goes");
+
+    for (const char* const name : { "groundEffectDist", "shadowSoft", "shadowTextureSize", "modernGroundLightScale" }) {
+        const Range range = *RangeOf(name);
+        Expect(range.least == FindAccepted(name)->least && range.most == FindAccepted(name)->most, "a slider goes as far as the code for", name);
+    }
+
+    Expect(Text(134217728.0f) == "134217728" && Text(0.1f) == "0.1" && Text(1e-5f) == "0.00001" && Text(-2.0f) == "-2", "a number is written without an exponent");
 }
 
 void CheckFirstStart() {
@@ -312,13 +320,15 @@ void CheckChoices() {
     Type("graphicsViewDistance", "5");
     Expect(Value("farclip") == "1583", "the same level once more takes back what was changed alone");
 
-    for (const char* const wrong : { "10", "-1", "high", "" }) {
+    for (const char* const wrong : { "high", "" }) {
         Type("graphicsQuality", wrong);
         Expect(Value("graphicsQuality") == "5", "there is no level", wrong);
     }
 
     Type("graphicsSSAO", "5");
-    Expect(Value("graphicsSSAO") == "3" && Value("ssao") == "3", "a choice has its own number of levels");
+    Expect(Value("graphicsSSAO") == "4" && Value("ssao") == "4", "a level past the last of a choice is the last");
+    Type("graphicsQuality", "-1");
+    ExpectQuality(0, "one below the lowest is the lowest");
     Restore();
     ExpectQuality(9, "back to the highest");
     End();
@@ -354,6 +364,47 @@ void CheckOldClient() {
             const std::string own = std::string(setting.name) + "64";
             Expect(after.contains(setting.ofOldClient ? own : setting.name) && (!setting.ofOldClient || old.contains(setting.name) == after.contains(setting.name)), "one line for each client:", setting.name);
         }
+    }
+}
+
+/// A setting of the table that has limits: what a line outside is worth, and which line counts as refused.
+void CheckLinesOfTable() {
+    struct Line {
+        const char* text;
+        const char* value;
+    };
+
+    // The level gives 14.
+    for (const Line& line : { Line{ "0", "5" }, { "99", "50" }, { "8.0", "8.0" }, { "08", "08" }, { "14", "14" }, { "8.7", "8" }, { "none", "14" }, { "", "14" } }) {
+        WriteLines({ { "graphicsQuality", "9" }, { "lodObjectCullSize", line.text } });
+        CVar::Initialize("Config.wtf");
+        OldClientFile::Read();
+        Register();
+        CVar::Register("lodObjectCullSize", "", CVAR_FLAGS::CVAR_ARCHIVE, "20", nullptr, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Whole(5, 50));
+        Fill();
+        Expect(Value("lodObjectCullSize") == line.value, "a line of a setting with limits:", line.text);
+        End();
+    }
+
+    WriteLines({ { "graphicsQuality", "2" }, { "graphicsSSAO", "99" }, { "graphicsShadowQuality", "ultra" } });
+    Start();
+    Expect(Value("graphicsSSAO") == "4" && Value("graphicsShadowQuality") == std::to_string(FindChoice("graphicsShadowQuality")->ofQuality[2]), "a level past the last is the last, and a word is that of graphicsQuality");
+    End();
+}
+
+/// What the console says of a setting does not depend on a line of the file.
+void CheckHelp() {
+    std::filesystem::remove(CONFIG);
+
+    for (const bool hasLine : { false, true }) {
+        CVar::Initialize("Config.wtf");
+        Expect(!!CVar::Lookup("helped") == hasLine, "the line was written");
+        CVar* const helped = CVar::Register("helped", "What it does", CVAR_FLAGS::CVAR_ARCHIVE, "1", nullptr, CATEGORY_SOUND, false, nullptr, false);
+        const CONSOLECOMMAND* const command = g_consoleCommandHash.Ptr("helped");
+        Expect(helped->m_category == CATEGORY_SOUND && std::string_view(helped->m_help.m_str) == "What it does", "a setting has its help and its category", hasLine ? "with a line" : "without a line");
+        Expect(command && command->m_category == CATEGORY_SOUND && std::string_view(command->m_helpText) == "What it does", "its command has them too", hasLine ? "with a line" : "without a line");
+        Type("helped", "2");
+        CVar::Destroy();
     }
 }
 
@@ -399,6 +450,20 @@ void CheckLimits() {
         Expect(Value("scale") == typed.scale, "a number typed as", typed.text);
     }
 
+    for (const Typed& typed : { Typed{ "-0.5", "0", "" }, { "5e0", "5", "" } }) {
+        Type("levels", typed.text);
+        Expect(Value("levels") == typed.levels, "a whole number typed as", typed.text);
+    }
+
+    MakeLimited("size", "0", CVarLimits::Whole(8, 200000000).OrZero());
+
+    for (const Accepted& typed : { Accepted{ "0", 0, 0 }, { "-3", 0, 0 }, { "0.5", 0, 0 }, { "1", 8, 0 }, { "8", 8, 0 }, { "134217728", 134217728, 0 }, { "1e9", 200000000, 0 } }) {
+        Type("size", "20");
+        Type("size", typed.name);
+        Expect(static_cast<float>(CVar::Lookup("size")->m_intValue) == typed.least, "zero is none, less than the least is the least:", typed.name);
+    }
+
+    Expect(CVar::Lookup("size")->GetLimits()->Lowest() == 0.0f && CVar::Lookup("levels")->GetLimits()->Lowest() == 0.0f && CVar::Lookup("within")->GetLimits()->Lowest() == 1.0f, "how far a script may go");
     Type("waits", "7");
     Expect(Value("waits") == "-1" && std::string_view(waits->GetSetValue()) == "1", "one that waits for a restart is corrected before it waits");
     waits->Update();
@@ -425,6 +490,8 @@ int main(int argc, char** argv) {
     CheckByHand();
     CheckChoices();
     CheckOldClient();
+    CheckLinesOfTable();
+    CheckHelp();
     CheckLimits();
     printf("%u checks, %u failed\n", static_cast<unsigned>(s_checks), static_cast<unsigned>(s_failed));
     return s_failed != 0;

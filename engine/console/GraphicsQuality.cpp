@@ -2,7 +2,7 @@
 
 #include <algorithm>
 #include <cctype>
-#include <cstdio>
+#include <charconv>
 
 // The table. See GraphicsQuality.h; what makes settings of it is in GraphicsQualitySettings.cpp.
 
@@ -121,6 +121,19 @@ constexpr Setting SETTINGS[] = {
     { "RenderFormat", BY_QUALITY, { 0, 1, 1, 1, 1, 1, 1, 1, 1, 1 } },
 };
 
+struct Further {
+    const char* name;
+    Range range;
+};
+
+/// Where who reads a setting takes more than its levels give.
+constexpr Further FURTHER[] = {
+    { "groundEffectDist", { 0.0f, MOST_GRASS_DIST } },
+    { "shadowSoft", { 0.0f, 2.0f } },
+    { "shadowTextureSize", { 256.0f, 4096.0f } },
+    { "modernGroundLightScale", { 0.25f, 1.0f } },
+};
+
 bool IsSame(std::string_view one, std::string_view other) {
     return std::ranges::equal(one, other, [](unsigned char a, unsigned char b) { return std::tolower(a) == std::tolower(b); });
 }
@@ -154,10 +167,10 @@ float ValueOfQuality(const Setting& setting, uint32_t quality) {
     return ValueAt(setting, setting.choice ? setting.choice->ofQuality[quality] : quality);
 }
 
+// Never with an exponent: who reads a whole number stops there.
 std::string Text(float value) {
-    char text[32];
-    snprintf(text, sizeof(text), "%g", static_cast<double>(value));
-    return text;
+    char text[64];
+    return { text, std::to_chars(text, std::end(text), value, std::chars_format::fixed).ptr };
 }
 
 std::optional<Range> RangeOf(std::string_view name) {
@@ -167,6 +180,10 @@ std::optional<Range> RangeOf(std::string_view name) {
 
     if (const Choice* const choice = FindChoice(name)) {
         return Range{ 0.0f, static_cast<float>(choice->levels - 1) };
+    }
+
+    if (const auto further = std::ranges::find_if(FURTHER, [name](const Further& one) { return IsSame(one.name, name); }); further != std::end(FURTHER)) {
+        return further->range;
     }
 
     if (const Setting* const setting = FindSetting(name)) {

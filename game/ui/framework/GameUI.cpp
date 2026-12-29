@@ -17,7 +17,6 @@
 #include "engine/blizzard-core/files/SFile2-Core.h"
 #include "engine/blizzard-core/streaming/Streaming.h"
 #include "engine/console/ConsoleVar.h"
-#include "engine/console/GraphicsQuality.h"
 #include "engine/console/IConsole.h"
 #include "engine/event/CMouseEvent.h"
 #include "engine/event/CSizeEvent.h"
@@ -9023,10 +9022,8 @@ static int32_t Script_GetCVarMin(lua_State* L) {
 
     if (!SStrCmpI(name, "extShadowQuality", STORM_MAX_STR)) {
         lua_pushnumber(L, 0.0);
-    } else if (var->m_limits) {
-        lua_pushnumber(L, var->m_limits->least);
-    } else if (const std::optional<GraphicsQuality::Range> range = GraphicsQuality::RangeOf(name)) {
-        lua_pushnumber(L, range->least);
+    } else if (const std::optional<CVarLimits> limits = var->GetLimits()) {
+        lua_pushnumber(L, limits->Lowest());
     } else {
         lua_pushnil(L);
     }
@@ -9062,10 +9059,8 @@ static int32_t Script_GetCVarMax(lua_State* L) {
         } while (mode <= maxMode);
 
         lua_pushnumber(L, mode - 1);
-    } else if (var->m_limits) {
-        lua_pushnumber(L, var->m_limits->most);
-    } else if (const std::optional<GraphicsQuality::Range> range = GraphicsQuality::RangeOf(name)) {
-        lua_pushnumber(L, range->most);
+    } else if (const std::optional<CVarLimits> limits = var->GetLimits()) {
+        lua_pushnumber(L, limits->most);
     } else {
         lua_pushnil(L);
     }
@@ -10910,12 +10905,12 @@ static int32_t Script_GetCVarAbsoluteMin(lua_State* L) {
         return 0;
     }
 
-    if (var->m_limits) {
-        lua_pushnumber(L, var->m_limits->least);
-    } else if (SStrCmpI(var->m_key.m_str, "extShadowQuality", STORM_MAX_STR)) {
-        lua_pushnil(L);
-    } else {
+    if (!SStrCmpI(var->m_key.m_str, "extShadowQuality", STORM_MAX_STR)) {
         lua_pushnumber(L, 0.0);
+    } else if (const std::optional<CVarLimits> limits = var->GetLimits()) {
+        lua_pushnumber(L, limits->Lowest());
+    } else {
+        lua_pushnil(L);
     }
 
     return 1;
@@ -10934,12 +10929,12 @@ static int32_t Script_GetCVarAbsoluteMax(lua_State* L) {
         return 0;
     }
 
-    if (var->m_limits) {
-        lua_pushnumber(L, var->m_limits->most);
-    } else if (SStrCmpI(var->m_key.m_str, "extShadowQuality", STORM_MAX_STR)) {
-        lua_pushnil(L);
-    } else {
+    if (!SStrCmpI(var->m_key.m_str, "extShadowQuality", STORM_MAX_STR)) {
         lua_pushnumber(L, CShadowCache::GetMaxShadowMode());
+    } else if (const std::optional<CVarLimits> limits = var->GetLimits()) {
+        lua_pushnumber(L, limits->most);
+    } else {
+        lua_pushnil(L);
     }
 
     return 1;

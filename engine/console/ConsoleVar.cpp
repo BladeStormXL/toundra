@@ -115,7 +115,7 @@ static int32_t CvarCommandHandler(const char* command, const char* arguments) {
             }
 
             if (cvar->m_limits) {
-                ConsolePrintf("  from %s to %s", GraphicsQuality::Text(cvar->m_limits->least).c_str(), GraphicsQuality::Text(cvar->m_limits->most).c_str());
+                ConsolePrintf("  %sfrom %s to %s", cvar->m_limits->hasZero ? "0, or " : "", GraphicsQuality::Text(cvar->m_limits->least).c_str(), GraphicsQuality::Text(cvar->m_limits->most).c_str());
             }
         }
 
@@ -373,8 +373,24 @@ std::optional<std::string> CVarLimits::Corrected(const char* text) const {
         return std::nullopt;
     }
 
-    const double taken = std::clamp(this->isWhole ? std::trunc(value) : value, static_cast<double>(this->least), static_cast<double>(this->most));
-    return taken == value ? std::string(number) : GraphicsQuality::Text(static_cast<float>(taken));
+    const double cut = this->isWhole ? std::trunc(value) : value;
+    const double taken = this->hasZero && cut <= 0.0 ? 0.0 : std::clamp(cut, static_cast<double>(this->least), static_cast<double>(this->most));
+
+    // Who reads a whole number stops at the e of 1e2.
+    if (taken == value && !(this->isWhole && number.find_first_of("eE") != std::string_view::npos)) {
+        return std::string(number);
+    }
+
+    return this->isWhole ? std::to_string(static_cast<int64_t>(taken)) : GraphicsQuality::Text(static_cast<float>(taken));
+}
+
+std::optional<CVarLimits> CVar::GetLimits() const {
+    if (this->m_limits) {
+        return this->m_limits;
+    }
+
+    const std::optional<GraphicsQuality::Range> range = GraphicsQuality::RangeOf(this->m_key.m_str);
+    return range ? std::optional(CVarLimits::Between(range->least, range->most)) : std::nullopt;
 }
 
 /// Before who reads it sees anything: what a file gave it, when nobody knew how far it goes.
@@ -891,6 +907,17 @@ CVar* CVar::Register(const char* name, const char* help, uint32_t flags, const c
         bool setDefault = var->m_defaultValue.m_str == nullptr;
         var->m_callback = callback;
         var->m_arg = arg;
+
+        // A line of a file made it, which knows neither.
+        if (!setCommand) {
+            var->m_category = category;
+            var->m_help.Copy(help);
+
+            if (CONSOLECOMMAND* const command = g_consoleCommandHash.Ptr(var->m_key.m_str); command && command->m_handler == CvarCommandHandler) {
+                command->m_category = static_cast<CATEGORY>(category);
+                command->m_helpText = help;
+            }
+        }
 
         if (limits) {
             var->Limit(*limits, value);
