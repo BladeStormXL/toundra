@@ -212,7 +212,7 @@ static void OnCommandsBegin(VkCommandBuffer commands, void* param) {
 }
 
 int32_t CGxDeviceVulkan::ICreateDevice(const CGxFormat& format) {
-    if (!this->m_vk.Create(CGxDevice::s_wantsSecondQueue)) {
+    if (!this->m_vk.Create()) {
         return 0;
     }
 

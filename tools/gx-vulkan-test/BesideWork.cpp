@@ -26,7 +26,7 @@ struct Work {
     Buffer read;
     Image picture;
 
-    bool Create(bool wantsSecondQueue, const char* refused);
+    bool Create(const char* refused);
     void Destroy();
     /// @param endsBeside  the draws after say where they start, and there are draws at the same time; without it all that comes after
     ///                    BeginBeside does
@@ -35,14 +35,14 @@ struct Work {
     bool Holds(uint32_t value, bool endsBeside);
 };
 
-bool Work::Create(bool wantsSecondQueue, const char* refused) {
+bool Work::Create(const char* refused) {
 #ifdef TOUNDRA_DEBUG_FEATURES
     if (refused) {
         this->context.m_refuses = [refused](const char* name) { return name && !strcmp(name, refused); };
     }
 #endif
 
-    if (!this->context.Create(wantsSecondQueue) || !this->frames.Create(this->context)) {
+    if (!this->context.Create() || !this->frames.Create(this->context)) {
         return false;
     }
 
@@ -157,11 +157,11 @@ bool Work::Holds(uint32_t value, bool endsBeside) {
 }
 
 /// @param isBeside  whether there is to be work beside in this device
-void CheckFrames(bool wantsSecondQueue, const char* refused, bool isBeside, const char* what) {
+void CheckFrames(const char* refused, bool isBeside, const char* what) {
     printf("Work beside the draws, %s\n", what);
     Work work;
 
-    if (!work.Create(wantsSecondQueue, refused)) {
+    if (!work.Create(refused)) {
         Expect(false, "the device is made");
         work.Destroy();
         return;
@@ -211,7 +211,7 @@ void CheckRefusedWork() {
     printf("Work beside the draws, refused\n");
     Work work;
 
-    if (!work.Create(true, nullptr)) {
+    if (!work.Create(nullptr)) {
         Expect(false, "the device is made");
         work.Destroy();
         return;
@@ -246,14 +246,13 @@ void CheckBesideWork() {
         context.Destroy();
     }
 
-    CheckFrames(true, nullptr, hasSecond, "as the card is");
-    CheckFrames(false, nullptr, false, "not wanted");
+    CheckFrames(nullptr, hasSecond, "as the card is");
 #ifdef TOUNDRA_DEBUG_FEATURES
     // On a card without one the first case is all of these.
     if (hasSecond) {
-        CheckFrames(true, "Second queue", false, "its queue refused");
+        CheckFrames("Second queue", false, "its queue refused");
         SetEnvironmentVariableA("WOW_VK_WITHOUT", "SecondQueue");
-        CheckFrames(true, nullptr, false, "a card with one family");
+        CheckFrames(nullptr, false, "a card with one family");
         SetEnvironmentVariableA("WOW_VK_WITHOUT", nullptr);
         CheckRefusedWork();
     }

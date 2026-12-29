@@ -382,8 +382,6 @@ class CGxDevice {
     static bool s_wantsLastCopyNoise;
     /// LowLatencyMode: a frame waits before it reads its input, not after. The device follows from the next frame on.
     static bool s_wantsLowLatency;
-    /// The card computes beside the draws where it has a queue for that. Of a device that is made from here on.
-    static bool s_wantsSecondQueue;
 #ifdef TOUNDRA_DEBUG_FEATURES
     /// When the input was last read, as a measure tells it.
     static int64_t s_inputReadNs;
@@ -403,6 +401,7 @@ class CGxDevice {
     static int32_t AdapterDesktopMode(CGxMonitorMode& mode);
     static int32_t AdapterFormats(TSGrowableArray<CGxFormat>& formats);
     static int32_t AdapterMonitorModes(TSGrowableArray<CGxMonitorMode>& modes);
+    static C2iVector AdapterScreensSize();
     static int32_t AdjustWindowRectToWorkArea(float aspectRatio, C2iVector* adjust, tagRECT* rect);
     static int32_t DeviceAdapterID(uint16_t& vendorID, uint16_t& deviceID, uint32_t& driverVersionHi, uint32_t& driverVersionLo);
     static int32_t DeviceAdapterInfer(uint16_t& deviceID);
