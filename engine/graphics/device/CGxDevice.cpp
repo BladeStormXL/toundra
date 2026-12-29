@@ -76,6 +76,8 @@ C2iVector CGxDevice::s_clientAdjust;
 bool CGxDevice::s_wantsFineScene = true;
 
 float CGxDevice::s_renderScale = 1.0f;
+int32_t CGxDevice::s_targetFrames = 0;
+float CGxDevice::s_leastTargetScale = CGxDevice::LEAST_RENDER_SCALE;
 
 int32_t CGxDevice::s_resampleQuality = 2;
 

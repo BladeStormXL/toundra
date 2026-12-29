@@ -524,6 +524,10 @@ static CVar* s_cvGxRefresh;
 
 static CVar* s_cvGxMonitor;
 
+static CVar* s_cvUseTargetFPS;
+
+static CVar* s_cvTargetFPS;
+
 static CVar* s_cvUseMaxFPS;
 
 static CVar* s_cvUseMaxFPSBk;
@@ -639,6 +643,25 @@ static bool CVGxMonitorCallback(CVar* var, const char* oldValue, const char* val
 static bool CVGxAdapterCallback(CVar* var, const char* oldValue, const char* value, void* arg) {
     CGxDevice::SetWantedAdapter(value);
     ConsoleWrite("set pending gxRestart", DEFAULT_COLOR);
+    return true;
+}
+
+static bool CVUseTargetFPSCallback(CVar* var, const char* oldValue, const char* value, void* arg) {
+    CGxDevice::s_targetFrames = SStrToInt(value) ? s_cvTargetFPS->m_intValue : 0;
+    return true;
+}
+
+static bool CVTargetFPSCallback(CVar* var, const char* oldValue, const char* value, void* arg) {
+    // The switch comes after it.
+    if (s_cvUseTargetFPS && s_cvUseTargetFPS->m_intValue) {
+        CGxDevice::s_targetFrames = SStrToInt(value);
+    }
+
+    return true;
+}
+
+static bool CVDynamicRenderScaleMinCallback(CVar* var, const char* oldValue, const char* value, void* arg) {
+    CGxDevice::s_leastTargetScale = SStrToFloat(value);
     return true;
 }
 
@@ -828,6 +851,10 @@ void RegisterGxCVars() {
 
     CVar::Register("RenderScale", "Size of the world's picture in windows (0.333-2), at once; less if memory is short. Not 1: no gxMultisample for login and models in windows. Over 1 the calmest are 1.1, 1.25, 2", CVAR_FLAGS::CVAR_ARCHIVE, "1", CVRenderScaleCallback, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Between(CGxDevice::LEAST_RENDER_SCALE, CGxDevice::MOST_RENDER_SCALE));
     CVar::Register("ResampleQuality", "How the world is scaled to the window when RenderScale is not 1, at once: 0 nearest pixel (over 1: as 2), 1 smooth, 2 cubic, the sharpest", CVAR_FLAGS::CVAR_ARCHIVE, "2", CVResampleQualityCallback, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Whole(0, 2));
+
+    s_cvTargetFPS = CVar::Register("targetFPS", "The frames a second useTargetFPS holds (8-200). At once", CVAR_FLAGS::CVAR_ARCHIVE, "60", CVTargetFPSCallback, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Whole(8, 200));
+    s_cvUseTargetFPS = CVar::Register("useTargetFPS", "The world's picture gets smaller by itself while the card is too slow for targetFPS, and RenderScale again after (0-1). At once", CVAR_FLAGS::CVAR_ARCHIVE, "0", CVUseTargetFPSCallback, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Switch());
+    CVar::Register("DynamicRenderScaleMin", "The smallest picture useTargetFPS may take, in windows (0.333-1). At once", CVAR_FLAGS::CVAR_ARCHIVE, "0.333333", CVDynamicRenderScaleMinCallback, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Between(CGxDevice::LEAST_RENDER_SCALE, 1.0f));
 
     // The rate of the first format, the desktop's: a rate no screen is asked about would fall on any nearby one.
     SStrPrintf(value, sizeof(value), "%u", format.refreshRate);

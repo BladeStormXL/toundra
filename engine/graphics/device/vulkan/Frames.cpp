@@ -79,12 +79,12 @@ bool Frames::Create(Context& context) {
 
     for (Slot& slot : this->m_slots) {
         slot.pool = isMade ? CreatePool(context, context.m_queueFamily) : VK_NULL_HANDLE;
-        isMade = isMade && AllocateCommands(context, slot.pool, { &slot.uploads, 1 }, "Uploads") && AllocateCommands(context, slot.pool, std::span(slot.draws).first(1), "Draws");
-#ifdef TOUNDRA_DEBUG_FEATURES
+        isMade = isMade && AllocateCommands(context, slot.pool, { &slot.uploads, 1 }, "Uploads") && AllocateCommands(context, slot.pool, std::span(slot.draws).first(1), "Draws")
+            && AllocateCommands(context, slot.pool, { &slot.window, 1 }, "To the window");
+
         if (isMade) {
             this->CreateTimes(slot);
         }
-#endif
     }
 
     if (!isMade) {
@@ -146,9 +146,7 @@ void Frames::Destroy() {
             context.DestroyBuffer(block);
         }
 
-#ifdef TOUNDRA_DEBUG_FEATURES
         vkDestroyQueryPool(context.m_device, slot.times, nullptr);
-#endif
 
         if (slot.pool) {
             vkDestroyCommandPool(context.m_device, slot.pool, nullptr);
@@ -165,19 +163,22 @@ void Frames::Destroy() {
 VkCommandBuffer Frames::Commands() {
     Slot& slot = this->m_slots[this->m_slot];
 
+    if (slot.windowOpen) {
+        return slot.window;
+    }
+
     const VkCommandBuffer draws = slot.draws[slot.part];
 
     if (!slot.drawsOpen) {
         slot.drawsOpen = Begin(draws);
-#ifdef TOUNDRA_DEBUG_FEATURES
+
         if (!slot.part) {
-            slot.drawsTimed = slot.times && slot.drawsOpen;
+            slot.drawsTimed = this->HasTimes() && slot.times && slot.drawsOpen;
 
             if (slot.drawsTimed) {
                 vkCmdWriteTimestamp2(draws, VK_PIPELINE_STAGE_2_NONE, slot.times, 1);
             }
         }
-#endif
 
         if (this->m_onBegin) {
             this->m_onBegin(draws, this->m_onBeginParam);
@@ -185,6 +186,29 @@ VkCommandBuffer Frames::Commands() {
     }
 
     return draws;
+}
+
+void Frames::BeginWindow() {
+    Slot& slot = this->m_slots[this->m_slot];
+
+    if (!this->m_isTimed || !slot.times || slot.windowOpen || !Begin(slot.window)) {
+        return;
+    }
+
+    this->EndDraws(slot, this->Commands());
+    slot.windowOpen = true;
+
+    if (this->m_onBegin) {
+        this->m_onBegin(slot.window, this->m_onBeginParam);
+    }
+}
+
+void Frames::EndDraws(Slot& slot, VkCommandBuffer draws) {
+    if (slot.drawsTimed) {
+        vkCmdWriteTimestamp2(draws, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, slot.times, 2);
+    }
+
+    Check(vkEndCommandBuffer(draws), "vkEndCommandBuffer (draws)");
 }
 
 void Frames::EndPart(Slot& slot) {
@@ -224,13 +248,11 @@ VkCommandBuffer Frames::Uploads() {
 
     if (!slot.uploadsOpen) {
         slot.uploadsOpen = Begin(slot.uploads);
-#ifdef TOUNDRA_DEBUG_FEATURES
-        slot.uploadsTimed = slot.times && slot.uploadsOpen;
+        slot.uploadsTimed = this->HasTimes() && slot.times && slot.uploadsOpen;
 
         if (slot.uploadsTimed) {
             vkCmdWriteTimestamp2(slot.uploads, VK_PIPELINE_STAGE_2_NONE, slot.times, 0);
         }
-#endif
     }
 
     return slot.uploads;
@@ -461,7 +483,6 @@ static bool InjectedLoss(uint64_t submission) {
 #endif
 }
 
-#ifdef TOUNDRA_DEBUG_FEATURES
 void Frames::CreateTimes(Slot& slot) {
     const VkPhysicalDeviceLimits& limits = this->m_context->m_properties.limits;
     VkQueryPoolCreateInfo info = { VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO };
@@ -474,6 +495,10 @@ void Frames::CreateTimes(Slot& slot) {
 }
 
 void Frames::ReadTimes(Slot& slot) {
+    if (!slot.uploadsTimed && !slot.drawsTimed) {
+        return;
+    }
+
     const VkDevice device = this->m_context->m_device;
     uint64_t start = 0;
     uint64_t end = 0;
@@ -483,21 +508,20 @@ void Frames::ReadTimes(Slot& slot) {
         start = std::max(start, this->m_timesEnd);
 
         if (end > start) {
-            const double microseconds = static_cast<double>(end - start) * this->m_context->m_properties.limits.timestampPeriod * 0.001;
-            GxPerfAdd(GxPerf_GpuMicroseconds, static_cast<uint32_t>(microseconds + 0.5));
+            const double nanoseconds = static_cast<double>(end - start) * this->m_context->m_properties.limits.timestampPeriod;
+            this->m_cardTime += static_cast<int64_t>(nanoseconds);
+#ifdef TOUNDRA_DEBUG_FEATURES
+            GxPerfAdd(GxPerf_GpuMicroseconds, static_cast<uint32_t>(nanoseconds * 0.001 + 0.5));
+#endif
         }
 
         this->m_timesEnd = end;
     }
 
-    if (slot.times) {
-        vkResetQueryPool(device, slot.times, 0, 3);
-    }
-
+    vkResetQueryPool(device, slot.times, 0, 3);
     slot.uploadsTimed = false;
     slot.drawsTimed = false;
 }
-#endif
 
 static VkCommandBufferSubmitInfo InfoOf(VkCommandBuffer commands) {
     return { VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO, nullptr, commands, 0 };
@@ -577,19 +601,19 @@ uint64_t Frames::Submit(VkSemaphore wait, VkSemaphore signal) {
 
     if (slot.drawsOpen) {
         const VkCommandBuffer draws = slot.draws[slot.part];
-#ifdef TOUNDRA_DEBUG_FEATURES
-        if (slot.drawsTimed) {
-            vkCmdWriteTimestamp2(draws, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, slot.times, 2);
-        }
-#endif
 
-        Check(vkEndCommandBuffer(draws), "vkEndCommandBuffer (draws)");
+        // BeginWindow has closed them.
+        if (!slot.windowOpen) {
+            this->EndDraws(slot, draws);
+        }
+
         commands[commandCount++] = InfoOf(draws);
     }
 
     VkSemaphoreSubmitInfo waits[2] = {};
     uint32_t waitCount = 0;
 
+    // The first one, so that what does not go to the window can leave it out.
     if (wait) {
         waits[waitCount++] = InfoOf(wait, 0, VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT);
     }
@@ -598,19 +622,27 @@ uint64_t Frames::Submit(VkSemaphore wait, VkSemaphore signal) {
         waits[waitCount++] = InfoOf(this->m_between, this->m_betweenValue, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT);
     }
 
+    const VkCommandBufferSubmitInfo window = InfoOf(slot.window);
+
     const VkSemaphoreSubmitInfo signals[2] = { InfoOf(this->m_timeline, this->m_current, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT), InfoOf(signal, 0, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT) };
 
     // A semaphore holds back its whole batch: the uploads go in one of their own, so that they do not wait for the window.
     VkSubmitInfo2 batches[2] = {};
     uint32_t batchCount = 0;
 
-    if (wait && !first && uploadCount) {
+    if (slot.windowOpen) {
+        Check(vkEndCommandBuffer(slot.window), "vkEndCommandBuffer (window)");
+        VkSubmitInfo2& draws = batches[batchCount++];
+        draws = BatchOf({ commands + first, commandCount - first });
+        draws.waitSemaphoreInfoCount = slot.besideOpen ? 1 : 0;
+        draws.pWaitSemaphoreInfos = waits + waitCount - draws.waitSemaphoreInfoCount;
+    } else if (wait && !first && uploadCount) {
         batches[batchCount++] = BatchOf({ commands, 1 });
         first = 1;
     }
 
     VkSubmitInfo2& last = batches[batchCount++];
-    last = BatchOf({ commands + first, commandCount - first });
+    last = slot.windowOpen ? BatchOf({ &window, 1 }) : BatchOf({ commands + first, commandCount - first });
     last.waitSemaphoreInfoCount = waitCount;
     last.pWaitSemaphoreInfos = waits;
     last.signalSemaphoreInfoCount = signal ? 2 : 1;
@@ -627,6 +659,7 @@ uint64_t Frames::Submit(VkSemaphore wait, VkSemaphore signal) {
     slot.uploadsOpen = false;
     slot.drawsOpen = false;
     slot.besideOpen = false;
+    slot.windowOpen = false;
     slot.part = 0;
     slot.submission = this->m_current;
     const uint64_t submission = this->m_current++;
@@ -638,9 +671,7 @@ uint64_t Frames::Submit(VkSemaphore wait, VkSemaphore signal) {
     const uint64_t before = isEarlier ? OsGetTimeNs() : 0;
     this->Wait(next.submission);
     this->m_waited += isEarlier ? static_cast<int64_t>(OsGetTimeNs() - before) : 0;
-#ifdef TOUNDRA_DEBUG_FEATURES
     this->ReadTimes(next);
-#endif
     this->Done(submission);
     this->Collect();
     Check(vkResetCommandPool(this->m_context->m_device, next.pool, 0), "vkResetCommandPool");

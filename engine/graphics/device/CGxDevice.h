@@ -402,6 +402,10 @@ class CGxDevice {
     static constexpr float LEAST_RENDER_SCALE = 0.333f;
     static constexpr float MOST_RENDER_SCALE = 2.0f;
     static float s_renderScale;
+    /// targetFPS: the frames a second for which the picture of the world gets smaller than s_renderScale, down to s_leastTargetScale; 0 for a picture
+    /// that keeps its size.
+    static int32_t s_targetFrames;
+    static float s_leastTargetScale;
     /// ResampleQuality: how that picture is read for the window's: 0 the nearest pixel, 1 smooth, 2 cubic. A larger one is never read by the
     /// nearest: that would leave pixels out.
     static int32_t s_resampleQuality;

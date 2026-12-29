@@ -75,6 +75,15 @@ class Frames {
      * waited less. What it waits for its own work, to read a result back, does not count.
      */
     int64_t TakeWaited() { return std::exchange(this->m_waited, 0); }
+    /**
+     * Whether the time the card works is measured, from the next submission on. What goes to the window is then apart from the draws, so that
+     * they do not wait for the screen, nor their time.
+     */
+    void SetTimed(bool isTimed) { this->m_isTimed = isTimed; }
+    /// How long the card has worked, in nanoseconds, on the submissions found done since the last call; 0 for none, or on one that has no clock.
+    int64_t TakeCardTime() { return std::exchange(this->m_cardTime, 0); }
+    /// What is recorded from here to the end of the submission is what the semaphore of Submit holds back. Nothing without SetTimed.
+    void BeginWindow();
     /// Waits for a submission; the one being recorded is submitted first (no rendering may be open).
     void Wait(uint64_t submission);
 
@@ -95,7 +104,7 @@ class Frames {
     /**
      * Submits what is recorded. At most FRAMES_IN_FLIGHT submissions wait: it blocks until the oldest one has run.
      *
-     * @param wait    a binary semaphore the copies and blits of the draws' command buffer wait for, or null
+     * @param wait    a binary semaphore the copies and blits of the draws' command buffer wait for, those after BeginWindow alone if it was called, or null
      * @param signal  a binary semaphore signalled at the end, or null
      * @return the submission's number
      */
@@ -137,6 +146,8 @@ class Frames {
         VkCommandBuffer uploads = VK_NULL_HANDLE;
         /// The first alone without a second queue.
         std::array<VkCommandBuffer, DRAW_PARTS> draws = {};
+        /// What goes to the window: see BeginWindow.
+        VkCommandBuffer window = VK_NULL_HANDLE;
         VkCommandPool besidePool = VK_NULL_HANDLE;
         VkCommandBuffer beside = VK_NULL_HANDLE;
         /// The one of the draws being recorded: those before it are closed.
@@ -144,6 +155,8 @@ class Frames {
         bool uploadsOpen = false;
         bool drawsOpen = false;
         bool besideOpen = false;
+        /// The draws are closed then.
+        bool windowOpen = false;
         uint64_t submission = 0;
         /// The upload blocks this slot fills, the first m_block of them used.
         std::vector<Buffer> blocks;
@@ -151,17 +164,17 @@ class Frames {
         VkDeviceSize blockOffset = 0;
         /// For how many of its submissions in a row it had more of them than it keeps.
         uint32_t spared = 0;
-#ifdef TOUNDRA_DEBUG_FEATURES
-        /// Timestamps: the start of the uploads, the start of the draws, their end.
+        /// Timestamps: the start of the uploads, the start of the draws, their end. Null on a card that has no clock.
         VkQueryPool times = VK_NULL_HANDLE;
         bool uploadsTimed = false;
         bool drawsTimed = false;
-#endif
     };
 
     /// What the work beside needs. @return false with nothing of it made
     bool CreateBeside();
     void DestroyBeside();
+    /// Closes the last command buffer of the draws of a submission.
+    void EndDraws(Slot& slot, VkCommandBuffer draws);
     /// Closes the command buffer of the draws and goes on in the next one.
     void EndPart(Slot& slot);
     /**
@@ -173,11 +186,17 @@ class Frames {
     void Collect();
     /// Goes on after a call that waits or submits failed: see Lost.
     void Lose(VkResult result);
-#ifdef TOUNDRA_DEBUG_FEATURES
     void CreateTimes(Slot& slot);
-    /// Counts the GPU time of a submission that has run (GxPerf_GpuMicroseconds).
+    /// Counts the time of a submission that has run.
     void ReadTimes(Slot& slot);
+    /// The debug features measure every submission.
+    bool HasTimes() const {
+#ifdef TOUNDRA_DEBUG_FEATURES
+        return true;
+#else
+        return this->m_isTimed;
 #endif
+    }
 
     Context* m_context = nullptr;
     VkSemaphore m_timeline = VK_NULL_HANDLE;
@@ -196,10 +215,10 @@ class Frames {
     int64_t m_waited = 0;
     bool m_lost = false;
     bool m_isShort = false;
-#ifdef TOUNDRA_DEBUG_FEATURES
+    bool m_isTimed = false;
+    int64_t m_cardTime = 0;
     /// When the GPU ended the last submission counted: the next one is counted from there at the earliest.
     uint64_t m_timesEnd = 0;
-#endif
 };
 
 /**

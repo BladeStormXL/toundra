@@ -154,7 +154,7 @@ bool CGxDeviceVulkan::IChangeFormat(CGxFormat& format) {
 }
 
 bool CGxDeviceVulkan::IWantsOtherBackBuffer() const {
-    return this->m_isColorWritable != this->m_smoothing->WantsWritablePicture() || this->SceneFormat() != this->IWantedSceneFormat() || this->m_askedScale != CGxDevice::s_renderScale;
+    return this->m_isColorWritable != this->m_smoothing->WantsWritablePicture() || this->SceneFormat() != this->IWantedSceneFormat() || this->m_askedScale != this->IWantedScale();
 }
 
 bool CGxDeviceVulkan::IUpdateBackBuffer() {
@@ -172,9 +172,14 @@ bool CGxDeviceVulkan::IUpdateBackBuffer() {
 
     const CGxFormat& made = this->m_backBufferFormat;
 
-    const bool isWanted = exists && format.size.x == made.size.x && format.size.y == made.size.y && format.multisampleCount == made.multisampleCount && format.colorFormat == made.colorFormat && format.depthFormat == made.depthFormat && !this->IWantsOtherBackBuffer();
+    const bool isSameWindow = exists && format.size.x == made.size.x && format.size.y == made.size.y && format.multisampleCount == made.multisampleCount && format.colorFormat == made.colorFormat && format.depthFormat == made.depthFormat;
+    const bool isWanted = isSameWindow && !this->IWantsOtherBackBuffer();
 
     if (isWanted && !this->m_isWorldTooLarge) {
+        return true;
+    }
+
+    if (isSameWindow && !this->m_isWorldTooLarge && this->IStepScale()) {
         return true;
     }
 
@@ -867,6 +872,8 @@ void CGxDeviceVulkan::ScenePresent() {
         const bool hasNoise = CGxDevice::s_wantsLastCopyNoise && shown.format == GxVk::SCENE_FORMAT_FINE && this->m_lastCopy.Prepare(shown, GxVk::Swapchain::FORMAT);
         this->m_swapchain.Present(shown, this->m_format.vsync != 0, hasNoise ? &this->m_lastCopy : nullptr);
 
+        this->IFollowTargetRate();
+
         if (this->IWantsOtherBackBuffer() || this->m_isWorldTooLarge) {
             this->IUpdateBackBuffer();
         }
@@ -881,6 +888,35 @@ void CGxDeviceVulkan::ScenePresent() {
 
     if (this->m_context) {
         this->IWaitBeforeInput();
+    }
+}
+
+void CGxDeviceVulkan::IFollowTargetRate() {
+    const bool isWanted = CGxDevice::s_targetFrames != 0;
+    this->m_frames.SetTimed(isWanted);
+
+    if (!isWanted) {
+        this->m_targetRate.Set({ .most = CGxDevice::s_renderScale });
+        this->m_vk.ReserveTargets({});
+        return;
+    }
+
+    const VkExtent2D window = { this->m_window.color.width, this->m_window.color.height };
+    const int64_t now = static_cast<int64_t>(OsGetTimeNs());
+    const int64_t interval = now - std::exchange(this->m_targetRateNs, now);
+    const int64_t card = this->m_frames.TakeCardTime();
+    this->m_vk.ReserveTargets(GxVk::WorldExtent(window, CGxDevice::s_renderScale, this->m_vk.m_properties.limits.maxImageDimension2D));
+    // More than the limit is never reached, and no reason for a smaller picture.
+    const int32_t most = static_cast<int32_t>(GxGetMaxFPS());
+    const int32_t mostBehind = static_cast<int32_t>(GxGetMaxFPSBk());
+    const int32_t frames = most ? std::min(CGxDevice::s_targetFrames, most) : CGxDevice::s_targetFrames;
+    this->m_targetRate.Set({ frames, CGxDevice::s_leastTargetScale, CGxDevice::s_renderScale });
+    const bool isHeldBack = !this->m_windowFocus && mostBehind && mostBehind < frames;
+
+    if (std::exchange(this->m_hasDrawnWorld, false) && this->m_windowVisible && !isHeldBack) {
+        this->m_targetRate.Next(card, interval, now);
+    } else {
+        this->m_targetRate.Skip();
     }
 }
 

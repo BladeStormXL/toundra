@@ -8,6 +8,7 @@
 #include <initializer_list>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 #include "engine/graphics/device/CGxDevice.h"
 #include "engine/graphics/device/shader-translator/Interface.h"
@@ -853,11 +854,64 @@ void Context::CreateTextureMemory() {
     this->m_textureBlockBytes = this->m_textureMemory ? pool.blockSize : 0;
 }
 
+void Context::ReserveTargets(VkExtent2D largest) {
+    // Once the last picture has left it.
+    std::erase_if(this->m_oldTargetMemory, [this](VmaPool pool) {
+        VmaStatistics use = {};
+        vmaGetPoolStatistics(this->m_allocator, pool, &use);
+
+        if (!use.allocationCount) {
+            vmaDestroyPool(this->m_allocator, pool);
+        }
+
+        return !use.allocationCount;
+    });
+
+    if (largest.width == this->m_reservedTarget.width && largest.height == this->m_reservedTarget.height) {
+        return;
+    }
+
+    this->m_reservedTarget = largest;
+
+    if (this->m_targetMemory) {
+        this->m_oldTargetMemory.push_back(std::exchange(this->m_targetMemory, VK_NULL_HANDLE));
+    }
+
+    if (!largest.width || !largest.height) {
+        return;
+    }
+
+    // What the colours, the depth and most of the passes over them take for a pixel. Two blocks hold a picture and the one after it.
+    constexpr VkDeviceSize PIXEL_BYTES = 48;
+    VkImageCreateInfo image = { VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO };
+    image.imageType = VK_IMAGE_TYPE_2D;
+    image.format = VK_FORMAT_B8G8R8A8_UNORM;
+    image.extent = { largest.width, largest.height, 1 };
+    image.mipLevels = 1;
+    image.arrayLayers = 1;
+    image.samples = VK_SAMPLE_COUNT_1_BIT;
+    image.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+    VmaAllocationCreateInfo allocation = {};
+    allocation.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE;
+    VmaPoolCreateInfo pool = {};
+    pool.blockSize = std::min<VkDeviceSize>(PIXEL_BYTES * largest.width * largest.height, VideoMemory(this->m_memory) / 8);
+
+    // Without it they have memory of their own, and a step only takes longer.
+    if (!Check(vmaFindMemoryTypeIndexForImageInfo(this->m_allocator, &image, &allocation, &pool.memoryTypeIndex), "vmaFindMemoryTypeIndexForImageInfo (targets)")
+        || !Check(vmaCreatePool(this->m_allocator, &pool, &this->m_targetMemory), "vmaCreatePool (targets)")) {
+        this->m_targetMemory = VK_NULL_HANDLE;
+    }
+}
+
 void Context::Destroy() {
-    for (const VmaPool pool : { this->m_textureMemory, this->m_uploadMemory }) {
+    for (const VmaPool pool : { this->m_textureMemory, this->m_uploadMemory, this->m_targetMemory }) {
         if (pool) {
             vmaDestroyPool(this->m_allocator, pool);
         }
+    }
+
+    for (const VmaPool pool : this->m_oldTargetMemory) {
+        vmaDestroyPool(this->m_allocator, pool);
     }
 
     if (this->m_allocator) {
@@ -1127,16 +1181,19 @@ Image Context::CreateImage(const ImageDesc& desc) {
     allocation.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE;
     // Drivers compress a large target better in memory of its own.
     const bool dedicated = (desc.usage & TARGET) && desc.width * desc.height >= DEDICATED_PIXELS;
-    allocation.flags = dedicated ? VMA_ALLOCATION_CREATE_DEDICATED_MEMORY_BIT : 0;
+    const VmaAllocationCreateFlags ownMemory = dedicated ? VMA_ALLOCATION_CREATE_DEDICATED_MEMORY_BIT : 0;
+    const VmaPool reserved = dedicated && desc.width <= this->m_reservedTarget.width && desc.height <= this->m_reservedTarget.height ? this->m_targetMemory : VK_NULL_HANDLE;
+    allocation.flags = reserved ? 0 : ownMemory;
     allocation.flags |= desc.inUsedBlock ? VMA_ALLOCATION_CREATE_NEVER_ALLOCATE_BIT : 0;
     const auto create = [&] {
-        allocation.pool = desc.texture ? this->m_textureMemory : VK_NULL_HANDLE;
+        allocation.pool = desc.texture ? this->m_textureMemory : reserved;
         VkResult result = vmaCreateImage(this->m_allocator, &info, &allocation, &image.handle, &image.allocation, nullptr);
-        image.inTextureMemory = result == VK_SUCCESS && allocation.pool;
+        image.inTextureMemory = result == VK_SUCCESS && allocation.pool && !reserved;
 
         if (result != VK_SUCCESS && allocation.pool && !desc.inUsedBlock) {
             // Larger than a block, or of a format that needs another kind of memory.
             allocation.pool = VK_NULL_HANDLE;
+            allocation.flags |= ownMemory;
             result = vmaCreateImage(this->m_allocator, &info, &allocation, &image.handle, &image.allocation, nullptr);
         }
 

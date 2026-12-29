@@ -118,8 +118,10 @@ uint64_t CGxDeviceVulkan::IPassBytes() const {
 }
 
 float CGxDeviceVulkan::IScaleThatFits(VkExtent2D window, VkSampleCountFlagBits samples) {
-    if (CGxDevice::s_renderScale <= 1.0f) {
-        return CGxDevice::s_renderScale;
+    const float wanted = this->IWantedScale();
+
+    if (wanted <= 1.0f) {
+        return wanted;
     }
 
     // Colours, depth and the copy the samples are resolved to.
@@ -142,7 +144,7 @@ float CGxDeviceVulkan::IScaleThatFits(VkExtent2D window, VkSampleCountFlagBits s
     // Above nine tenths of the budget the memory counts as short.
     const uint64_t most = use.budget / 10 * 9 + held;
     room.bytes = most - std::min(most, use.used);
-    return GxVk::LargestScaleThatFits(window, CGxDevice::s_renderScale, room);
+    return GxVk::LargestScaleThatFits(window, wanted, room);
 }
 
 void CGxDeviceVulkan::IGiveBackPictures(BackBuffer& buffer, uint32_t offCard) {
@@ -186,7 +188,7 @@ bool CGxDeviceVulkan::ICreateBackBuffer(const CGxFormat& format, float scale) {
     this->IDestroyBackBuffer();
     this->m_targetState = new TargetState;
     this->m_isColorWritable = this->m_smoothing->WantsWritablePicture();
-    this->m_askedScale = CGxDevice::s_renderScale;
+    this->m_askedScale = this->IWantedScale();
     this->m_worldScale = 1.0f;
     this->m_isWorldTooLarge = false;
     this->m_backBufferFrames = 0;
@@ -198,11 +200,13 @@ bool CGxDeviceVulkan::ICreateBackBuffer(const CGxFormat& format, float scale) {
 
     const VkExtent2D world = GxVk::WorldExtent(size, this->m_askedScale, this->m_vk.m_properties.limits.maxImageDimension2D);
     bool isMade = false;
+    // Of several samples it is no copy of a scaled one.
+    this->m_isWindowForWorld = samples == VK_SAMPLE_COUNT_1_BIT && ((world.width == size.width && world.height == size.height) || CGxDevice::s_targetFrames);
 
     if (world.width != size.width || world.height != size.height) {
         const uint32_t offCard = GxVk::Context::TargetsOffCard();
         // No card scales a picture into one of several samples.
-        isMade = this->IMakePictures(this->m_window, size, VK_SAMPLE_COUNT_1_BIT, false, "Back buffer");
+        isMade = this->IMakePictures(this->m_window, size, VK_SAMPLE_COUNT_1_BIT, this->m_isWindowForWorld, "Back buffer");
 
         if (isMade) {
             this->IMakeScaledPictures(size, samples, scale);
@@ -219,6 +223,30 @@ bool CGxDeviceVulkan::ICreateBackBuffer(const CGxFormat& format, float scale) {
         return false;
     }
 
+    this->ITargetsUpdate();
+    this->m_viewportDirty = 1;
+    this->m_scissorRectDirty = 1;
+    return true;
+}
+
+bool CGxDeviceVulkan::IStepScale() {
+    const VkExtent2D window = { this->m_window.color.width, this->m_window.color.height };
+    const float scale = this->IWantedScale();
+
+    if (!CGxDevice::s_targetFrames || !this->m_isWindowForWorld || this->m_isColorWritable != this->m_smoothing->WantsWritablePicture() || this->SceneFormat() != this->IWantedSceneFormat()
+        || this->IScaleThatFits(window, VK_SAMPLE_COUNT_1_BIT) != scale) {
+        return false;
+    }
+
+    this->IPassEnd();
+    this->ITargetsSet({});
+    this->m_resample.Forget();
+    this->m_sunRays->ForgetDepth();
+    this->IRetirePictures(this->m_scaled);
+    this->m_back = &this->m_window;
+    this->m_askedScale = scale;
+    this->m_backBufferFrames = 0;
+    this->IMakeScaledPictures(window, VK_SAMPLE_COUNT_1_BIT, scale);
     this->ITargetsUpdate();
     this->m_viewportDirty = 1;
     this->m_scissorRectDirty = 1;
@@ -268,6 +296,8 @@ void CGxDeviceVulkan::ISetBack(BackBuffer& buffer) {
 }
 
 bool CGxDeviceVulkan::WorldPictureBegin() {
+    this->m_hasDrawnWorld = true;
+
     // A window that is about to get its first size, or a world inside a texture.
     if (!this->m_context || !this->m_scaled.color.handle || this->m_back != &this->m_window || !this->m_targets.backBuffer) {
         return false;

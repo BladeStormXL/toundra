@@ -359,6 +359,7 @@ bool Swapchain::Present(Image& source, bool vsync, LastCopyPass* pass) {
     }
 #endif
 
+    this->m_frames->BeginWindow();
     VkCommandBuffer commands = this->m_frames->Commands();
     const VkImage target = this->m_images[index];
     const bool isDrawn = pass && index < this->m_views.size();

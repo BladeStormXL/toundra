@@ -96,6 +96,11 @@ class Context {
     VkDeviceSize m_textureBlockBytes = 0;
     /// The one of BufferMemory::UploadBlock, once there is one.
     VmaPool m_uploadMemory = VK_NULL_HANDLE;
+    /// The one of ReserveTargets, and those before it that still hold a picture.
+    VmaPool m_targetMemory = VK_NULL_HANDLE;
+    std::vector<VmaPool> m_oldTargetMemory;
+    /// The largest target it is for.
+    VkExtent2D m_reservedTarget = {};
     /// The log has said once that video memory is full.
     bool m_toldSystemMemory = false;
     /// What the GPU is done with, some of it perhaps not destroyed yet: an object that finds no memory waits for it. Set by Frames.
@@ -166,6 +171,12 @@ class Context {
      * Creates an image with its sampling view, and its target views when the usage draws into it.
      */
     Image CreateImage(const ImageDesc& desc);
+    /**
+     * Has the targets up to a size, but the small ones, made in blocks as large as all of those of a picture of the world together: one that is made again at
+     * another size, over and over, finds its memory there and asks the driver for none. Each target has memory of its own, which is a little faster,
+     * when the size is 0. Those there are stay where they are.
+     */
+    void ReserveTargets(VkExtent2D largest);
     void DestroyImage(Image& image);
 
     /**

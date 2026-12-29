@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -7,6 +8,7 @@
 #include <vector>
 #include "engine/graphics/device/CGxDevice.h"
 #include "engine/graphics/device/FrameStart.h"
+#include "engine/graphics/device/TargetRate.h"
 #include "engine/graphics/device/vulkan/Bindless.h"
 #include "engine/graphics/device/vulkan/Context.h"
 #include "engine/graphics/device/vulkan/Frames.h"
@@ -150,7 +152,7 @@ class CGxDeviceVulkan : public CGxDevice {
     uint64_t m_lastLoss = 0;
     /// What the back buffer was made for; its size is the window's.
     CGxFormat m_backBufferFormat;
-    /// The CGxDevice::s_renderScale it was made for.
+    /// The IWantedScale it was made for.
     float m_askedScale = 1.0f;
     /// What was taken of it: less where the memory is short.
     float m_worldScale = 1.0f;
@@ -160,6 +162,14 @@ class CGxDeviceVulkan : public CGxDevice {
     uint32_t m_backBufferFrames = 0;
     /// From then on what had the size of the back buffer before is no longer in the memory, and what has its size is.
     static constexpr uint32_t SETTLED_FRAMES = 5;
+    /// The world can be drawn into the one of the window too: a scale is then changed without making that one again.
+    bool m_isWindowForWorld = false;
+    /// The size of the world that holds CGxDevice::s_targetFrames.
+    TargetRate m_targetRate;
+    /// The end of the last frame it was asked about.
+    int64_t m_targetRateNs = 0;
+    /// This frame has drawn the world.
+    bool m_hasDrawnWorld = false;
     /// The one of the world was made for EdgeSmoothingRendererVulkan::WantsWritablePicture.
     bool m_isColorWritable = false;
     /// Whether a program can read the depth of the world.
@@ -471,7 +481,14 @@ class CGxDeviceVulkan : public CGxDevice {
      * @param offCard  GxVk::Context::TargetsOffCard before they were made
      */
     void IGiveBackPictures(BackBuffer& buffer, uint32_t offCard);
-    /// The largest scale up to RenderScale that the memory of the card has room for now, in place of what there is. Never under 1 for want of room.
+    /// What the settings ask for: RenderScale, or what holds the frames of the target.
+    float IWantedScale() const { return CGxDevice::s_targetFrames ? std::min(this->m_targetRate.Scale(), CGxDevice::s_renderScale) : CGxDevice::s_renderScale; }
+    /// Counts the frame that was just shown for the target, if there is one.
+    void IFollowTargetRate();
+    /// Has the world drawn at IWantedScale from now on, where only its own picture is to be made for it: without a wait for the card, nor a question
+    /// to the driver for memory once a picture of about that size was there. @return false when more has to be made again
+    bool IStepScale();
+    /// The largest scale up to IWantedScale that the memory of the card has room for now, in place of what there is. Never under 1 for want of room.
     float IScaleThatFits(VkExtent2D window, VkSampleCountFlagBits samples);
     /// Whether the world is to be made again at a scale that fits: not for a few pixels less, as all that has its size is made again with it.
     bool IIsWorldTooLarge(float fitting) const { return fitting < this->m_worldScale * 0.95f; }
