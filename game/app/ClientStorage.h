@@ -18,6 +18,10 @@ namespace ClientStorage {
 void ReadSettings();
 /// Whether the files come from a web server.
 bool HasServer();
+/// Whether that server does not answer at the moment.
+bool IsSilent();
+/// What the loading screen says then.
+std::string GetSilentText();
 
 /**
  * Opens the storage the settings name. True when the client can go on: with the storage, or with the archives when none is named.

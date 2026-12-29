@@ -1918,8 +1918,11 @@ int32_t CGGameUI::Idle(const void* data, void* param) {
         CoordinateSetAspectRatio(Screen::GetAspectRatio());
         LoadingScreenEnable(CGGameUI::m_iCurrentMapID, false);
         ClientServices::Connection()->CharacterAbortLogout();
+        // The interface is not one without all of its files.
+        const bool waited = SFile::SetWaits(true);
         CGGameUI::Shutdown();
         CGGameUI::InitializeFrameXML();
+        SFile::SetWaits(waited);
         CVehiclePassenger_C::OnReloadUI();
         LoadingScreenDisable();
         return 1;

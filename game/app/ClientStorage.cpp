@@ -23,11 +23,15 @@
 #include "engine/platform/ChoiceDialog.h"
 #include "engine/platform/Gui.h"
 #include "engine/platform/StartWindow.h"
+#include "engine/services/AsyncFile.h"
 #include "game/app/Client.h"
 #include "game/app/FirstFiles.h"
 #include "game/app/ServerFile.h"
 #include "game/app/StorageTexts.h"
 #include "game/data/dbc/Locales.h"
+#include "game/entities/manager/ObjectMgrClient.h"
+#include "game/entities/players/Player.h"
+#include "game/ui/chat/ChatFrame.h"
 #include "GameVersion.h"
 
 using namespace std::chrono_literals;
@@ -104,6 +108,7 @@ struct State {
     int32_t lastMode = 0;
     int32_t lastSpeedLimit = 0;
     int32_t lastSizeLimit = 0;
+    bool isSilenceTold = false;
 };
 
 } // namespace
@@ -350,7 +355,7 @@ static bool OpenServer(std::string& error) {
     }
 
     s_state.storage = storage.get();
-    StorageFiles::Take(std::move(storage));
+    StorageFiles::Take(std::move(storage), s_state.server);
     return true;
 }
 
@@ -681,6 +686,29 @@ static void FollowSettings() {
     }
 }
 
+/// The server is silent and something of what is around the player has to come: said once in the chat, and again only after it answered.
+static void TellSilence(bool isSilent) {
+    if (!isSilent) {
+        s_state.isSilenceTold = false;
+    } else if (!s_state.isSilenceTold && AsyncFileReadComingCount() && ClntObjMgrGetActivePlayerObj()) {
+        s_state.isSilenceTold = true;
+        CGChat::AddChatMessage(std::string(Texts().silentInPlay).c_str(), CHAT_MSG_SYSTEM, nullptr, 0, nullptr, nullptr, nullptr, WOWGUID(), 0, WOWGUID(), 0, false, nullptr);
+    }
+}
+
+bool ClientStorage::IsSilent() {
+    if (!s_state.server) {
+        return false;
+    }
+
+    const Casc::DownloadStatus status = s_state.server->GetStatus();
+    return status.state == Casc::DownloadState::Unreachable || (s_state.server->IsLastBuild() && !status.bytesReceived);
+}
+
+std::string ClientStorage::GetSilentText() {
+    return std::string(Texts().silentLoading);
+}
+
 void ClientStorage::Tick() {
     const Clock::time_point now = Clock::now();
 
@@ -698,7 +726,8 @@ void ClientStorage::Tick() {
 
     const Casc::DownloadStatus status = s_state.server->GetStatus();
     const std::shared_ptr<Casc::FileGroup> rest = GetRest();
-    const bool isSilent = status.state == Casc::DownloadState::Unreachable || (s_state.server->IsLastBuild() && !status.bytesReceived);
+    const bool isSilent = ClientStorage::IsSilent();
+    TellSilence(isSilent);
     const char* const state = isSilent ? "3" : status.state == Casc::DownloadState::DiskFull ? "4" : IsComing(rest) || status.bytesPerSecond ? "2" : "1";
     SetAnswer(s_state.state, state);
     SetAnswer(s_state.done, std::to_string((rest ? rest->GetBytesDone() : 0) >> 20));

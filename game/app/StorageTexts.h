@@ -36,6 +36,10 @@ struct StorageTexts {
     std::string_view offline;
     std::string_view missing; ///< how many files
 
+    // In the game.
+    std::string_view silentLoading; ///< on the loading screen
+    std::string_view silentInPlay; ///< a line in the chat
+
     // Sizes and times.
     std::string_view megabytes;
     std::string_view gigabytes;

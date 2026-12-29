@@ -49,6 +49,7 @@
 #include "game/ui/input/InputControl.h"
 #include "game/world/World.h"
 #include "game/network/client-services/ClientServices.h"
+#include "game/app/ArrivalHold.h"
 #include "game/app/DebugFeatures.h"
 #include "engine/math/C4Quaternion.h"
 #include "game/entities/movement/Movement.h"
@@ -2603,7 +2604,10 @@ void CMovement_C::MoveUnits(uint32_t time, uint32_t lastUpdateTime) {
     while (mover) {
         CMovement_C* next = globals->movers.Next(mover);
 
-        if (mover->m_flags & MOVEMENTFLAG_SPLINE_ENABLED) {
+        // Nobody falls through ground that is still to come.
+        const bool isHeld = mover->m_unit->m_obj->m_guid == Units::s_activeMover && ArrivalHold::IsHeld();
+
+        if ((mover->m_flags & MOVEMENTFLAG_SPLINE_ENABLED) || isHeld) {
             mover->SkipTime(time - lastUpdateTime);
         } else {
             mover->TakeLinkAhead();

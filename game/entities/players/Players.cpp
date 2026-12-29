@@ -10,6 +10,7 @@
 #include "engine/platform/TimeManager.h"
 #include "engine/storm/storm.h"
 #include "engine/ui/script/FrameScript.h"
+#include "game/app/ArrivalHold.h"
 #include "game/app/Client.h"
 #include "game/app/DebugFeatures.h"
 #include "game/app/LoadingScreen.h"
@@ -728,7 +729,7 @@ void Players::PostInitActivePlayer(Player player) {
         Players::s_pendingMovie = 0;
     } else if (player->GetTransportGUID()) {
         LoadingScreenSetTransparent(true);
-    } else {
+    } else if (!ArrivalHold::Begin()) {
         LoadingScreenDisable();
     }
 

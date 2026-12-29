@@ -59,6 +59,7 @@
 #include "game/data/records/MapRec.h"
 #include "game/data/records/WMOAreaTableRec.h"
 #include "game/world/liquid/Liquid.h"
+#include "game/app/ArrivalHold.h"
 #include "game/app/LoadingScreen.h"
 #include "game/entities/movement/Movement_C.h"
 #include "game/entities/players/Player.h"
@@ -922,7 +923,10 @@ void World::Preload(const C3Vector& position, BOOL showLoading) {
         World::s_loadProgressCallback = nullptr;
         World::s_loadProgressParam = nullptr;
         AsyncFileReadSetProgressCallback(nullptr, nullptr);
-        LoadingScreenDisable();
+
+        if (!ArrivalHold::Begin()) {
+            LoadingScreenDisable();
+        }
     }
 }
 
@@ -1481,7 +1485,10 @@ void CWorld::Update(C3Vector* camPos, C3Vector* camTarget, C3Vector* position
         World::s_loadProgressCallback = nullptr;
         World::s_loadProgressParam = nullptr;
         AsyncFileReadSetProgressCallback(nullptr, nullptr);
-        LoadingScreenDisable();
+
+        if (!ArrivalHold::Begin()) {
+            LoadingScreenDisable();
+        }
     }
 
     CWorldScene::LocateViewer3();

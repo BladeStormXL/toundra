@@ -587,6 +587,7 @@ void CGlueMgr::Resume() {
     // The interface is loaded as it is found, signed or not. Only a table of contents that cannot be read stops the client.
     // No template passes from one context to the next.
     FrameXML_FreeHashNodes();
+    const bool waited = SFile::SetWaits(true);
     ExtensionTables::InterfaceLoad(EXT_INTERFACE_GLUE, false, "Interface\\GlueXML\\GlueXML.toc", nullptr);
     ExtensionTables::LoginOpened();
 
@@ -597,6 +598,7 @@ void CGlueMgr::Resume() {
 
     FrameScript_CaptureStockTexts();
     ExtensionTables::InterfaceLoad(EXT_INTERFACE_GLUE, true, "Interface\\GlueXML\\GlueXML.toc", nullptr);
+    SFile::SetWaits(waited);
 
     FrameScript_SignalEvent(GLUE_EVENT_FRAMES_LOADED, nullptr);
     CGlueMgr::InitializeFFX();
@@ -1333,6 +1335,11 @@ int32_t CGlueMgr::Idle(const void* data, void* param) {
         ExtensionTables::CharacterRequestEnded(true);
         CGlueMgr::Suspend();
         ClientInitializeGame(mapID, position);
+
+        // The server was not told yet that the character comes.
+        if (LoadingScreenGaveUp()) {
+            ClientDestroyGame(1, 1, 0);
+        }
 
         return 1;
     }
