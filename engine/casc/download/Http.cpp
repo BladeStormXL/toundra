@@ -1,4 +1,5 @@
 #include "engine/casc/download/Http.h"
+#include "ClientVersion.h"
 #include <algorithm>
 #include <charconv>
 #include <windows.h>
@@ -9,7 +10,8 @@ namespace Casc {
 
 namespace {
 
-constexpr wchar_t AGENT[] = L"Toundra";
+/// With the build, so that who runs a file server sees which one asks.
+constexpr wchar_t AGENT[] = L"Toundra/" CLIENT_BUILD_STRING;
 /// How long the end of a session waits for the system: it lets go of a closed exchange within milliseconds.
 constexpr std::chrono::seconds LONGEST_CLOSE(5);
 /// The steps of the system have an end of their own, above those of who asks.
