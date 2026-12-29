@@ -199,7 +199,14 @@ VkPipeline FoldedPipelines::Choose(Folds* folds, VkPipeline pipeline, const Draw
         }
     }
 
-    if (!to->draws || to->values != values || this->m_now - to->last > LONGEST_GAP) {
+    const bool isOld = !to->draws || this->m_now - to->last > LONGEST_GAP;
+
+    // All places have values that are still drawn: if these took one, and others then took theirs, none would ever become steady.
+    if (!isOld && to->values != values) {
+        return pipeline;
+    }
+
+    if (isOld) {
         *to = { values, 0, this->m_now, this->m_now };
     }
 
