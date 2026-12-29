@@ -1016,6 +1016,7 @@ void DrawMoving(CShadowCacheQueryData& data, uint32_t first) {
         }
     }
 
+    CShadowQuery::SortBuffers(data.m_lastBand);
     s_gathering = nullptr;
 
     CGxTex* color = TextureGetGxTex(CShadowCache::s_extDynShadow.m_textures[0], 1, nullptr);
@@ -1061,6 +1062,7 @@ void DrawInterior(const C3Vector& pos) {
     data.m_lastBand = 0;
     CShadowQuery::AllocBuffers();
     CShadowQuery::GatherShadowCasters(data, 0, 0);
+    CShadowQuery::SortBuffers(0);
     const ShadowQueryBuffers& buffers = CShadowQuery::s_bandBuffers[0];
     const bool empty = !buffers.m_untextured.m_count && !buffers.m_textured.m_count;
 

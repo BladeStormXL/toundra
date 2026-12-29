@@ -65,6 +65,31 @@ struct Drawn {
     CM2Shared* shared = nullptr;
 };
 
+/** How much of the lists of the pass its emitters take, or where one of them starts in each. */
+struct Room {
+    size_t vertices = 0;
+    /// Bytes.
+    size_t corners = 0;
+    size_t sources = 0;
+    size_t records = 0;
+};
+
+/** An emitter whose vertices are written, and where. */
+struct Emission {
+    CParticleEmitter2* emitter = nullptr;
+    const C44Matrix* frameOfReference = nullptr;
+    /// How much of the model shows, 0 to 1. The game counts it in the alpha of the corners already.
+    float shown = 1.0f;
+    Room first;
+    /// How many vertices were written.
+    uint32_t vertexCount = 0;
+};
+
+/// Emitters of one block of the loop that writes them. Most have few particles: one alone would be too little work for a block.
+constexpr uint32_t EMITTER_BLOCK = 2;
+/// Vertices of the two triangles of a quad.
+constexpr uint32_t QUAD_VERTICES = 6;
+
 bool (*s_setting)() = nullptr;
 uint32_t (*s_bending)() = nullptr;
 ParticleEdges::Settings (*s_edges)() = nullptr;
@@ -72,12 +97,16 @@ bool s_enabled = true;
 uint32_t s_pass = 0;
 uint32_t s_cursor = 0;
 uint32_t s_drawnUpTo = UINT32_MAX;
+/// The vertices of the draws of the pass, from the first on, and what they are made in. They only grow until FreeMemory.
 std::vector<FileParticleVertex> s_vertices;
-std::vector<FileParticleDraw> s_draws;
-std::vector<Drawn> s_drawn;
 std::vector<std::byte> s_corners;
 std::vector<CParticleEmitter2::ParticleSource> s_sources;
 std::vector<CSortableParticleRecord> s_records;
+std::vector<FileParticleDraw> s_draws;
+std::vector<Drawn> s_drawn;
+/// Of each draw, until its vertices are written.
+std::vector<Emission> s_emissions;
+Room s_room;
 /// The lights of the rooms of the pass, or of its window, one for each lighting met. A deque: the draws keep their addresses.
 std::deque<Modern::Light> s_roomLights;
 std::vector<const CM2Lighting*> s_roomLightings;
@@ -231,26 +260,61 @@ float FadeOf(float shown, float factor) {
     return mean <= 0.5f ? 2.0f * mean / most : 0.5f / (most * (1.0f - mean));
 }
 
+/// The bytes of a corner as the game writes it.
+size_t CornerStride(const CParticleEmitter2& emitter) {
+    return emitter.m_particle.material.flags & CParticleMat::FLAGS::LIT ? sizeof(LitCorner) : sizeof(PlainCorner);
+}
+
+/// Sets places aside for all an emitter may write, after those of the emitters before it.
+Emission TakeRoom(CParticleEmitter2& emitter, const C44Matrix* frameOfReference, float shown) {
+    constexpr size_t CORNERS_ALIGNMENT = 16;
+    const size_t particles = emitter.GetDrawnParticles();
+    const size_t corners = particles * emitter.m_vertsPerParticle;
+    const Emission emission = { &emitter, frameOfReference, shown, s_room };
+    s_room.vertices += corners / CParticleEmitter2::VERTICES_PER_QUAD * QUAD_VERTICES;
+    s_room.corners += (corners * CornerStride(emitter) + CORNERS_ALIGNMENT - 1) & ~(CORNERS_ALIGNMENT - 1);
+    s_room.sources += particles;
+    s_room.records += emitter.GetSortRecords();
+    return emission;
+}
+
+/// Makes the lists long enough for all that has room in them.
+void MakeRoom() {
+    const auto grow = [](auto& list, size_t size) {
+        if (list.size() < size) {
+            list.resize(size);
+        }
+    };
+    grow(s_vertices, s_room.vertices);
+    grow(s_corners, s_room.corners);
+    grow(s_sources, s_room.sources);
+    grow(s_records, s_room.records);
+}
+
 /**
- * Writes the triangles of an emitter after those of the pass.
+ * Writes the triangles of an emitter, from the first of its places on. For the threads: two emitters may be written at the same time.
  *
- * @param shown  how much of the model shows, 0 to 1. The game counts it in the alpha of the corners already
  * @param bends  its one texture is read three times, at the places of three, and it fades by its alpha whatever its blend
  * @param rule   what the length of its soft edge goes by. Not read for one that bends: its program has a length of its own
  * @return how many vertices
  */
-uint32_t WriteEmitter(CParticleEmitter2& emitter, const ModelEmitter& data, float shown, bool bends, ParticleEdges::Rule rule, const C44Matrix* frameOfReference, const C44Matrix& view) {
+uint32_t WriteEmitter(const Emission& emission, bool bends, ParticleEdges::Rule rule, const C44Matrix& view) {
+    CParticleEmitter2& emitter = *emission.emitter;
+    const ModelEmitter& data = *emitter.m_fileEmitter;
+    const float shown = emission.shown;
+
     if (!emitter.BeginRender(1)) {
         return 0;
     }
 
     const bool lit = (emitter.m_particle.material.flags & CParticleMat::FLAGS::LIT) != 0;
-    const size_t stride = lit ? sizeof(LitCorner) : sizeof(PlainCorner);
+    const size_t stride = CornerStride(emitter);
     const uint32_t most = emitter.GetDrawnParticles();
-    s_corners.resize(static_cast<size_t>(most) * emitter.m_vertsPerParticle * stride);
-    s_sources.resize(most);
-    s_records.resize(emitter.GetSortRecords());
-    const uint32_t written = emitter.WriteVertices(frameOfReference, view, s_corners.data(), s_records.data(), s_sources.data());
+    std::byte* const corners = s_corners.data() + emission.first.corners;
+    CParticleEmitter2::ParticleSource* const sources = s_sources.data() + emission.first.sources;
+    FileParticleVertex* to = s_vertices.data() + emission.first.vertices;
+    const FileParticleVertex* const start = to;
+    const uint32_t written = emitter.WriteVertices(emission.frameOfReference, view, corners, s_records.data() + emission.first.records, sources);
     const float scales[2] = { LayerScale(data.textureScale[0]), LayerScale(data.textureScale[1]) };
     const bool threeTextures = data.textureCount == ModelEmitter::MAX_TEXTURES;
     const bool layers = threeTextures || bends;
@@ -262,11 +326,10 @@ uint32_t WriteEmitter(CParticleEmitter2& emitter, const ModelEmitter& data, floa
     const float colourFactor = (!threeTextures ? 1.0f : (data.flags & F_COLOURS_TWICE) ? 4.0f : 2.0f) * data.colorScale;
     const float programFactor = !threeTextures ? 1.0f : (data.flags & F_ALPHA_TWICE) ? 4.0f : 2.0f;
     const float alphaFactor = programFactor * data.alphaScale;
-    const size_t before = s_vertices.size();
     uint32_t corner = 0;
 
     for (uint32_t i = 0; i < most && corner < written; i++) {
-        const CParticleEmitter2::ParticleSource& source = s_sources[i];
+        const CParticleEmitter2::ParticleSource& source = sources[i];
         const float cut = Sample(data.alphaCutoff, source.lifeShare, 0.0f);
         const float edge = ParticleEdges::Rate(rule, source.halfSize.x, source.halfSize.y);
         float offsets[2][2] = {};
@@ -285,10 +348,10 @@ uint32_t WriteEmitter(CParticleEmitter2& emitter, const ModelEmitter& data, floa
 
                 if (lit) {
                     LitCorner read;
-                    memcpy(&read, s_corners.data() + (corner + k) * stride, sizeof(read));
+                    memcpy(&read, corners + (corner + k) * stride, sizeof(read));
                     plain = { read.position, read.colour, read.coordinates };
                 } else {
-                    memcpy(&plain, s_corners.data() + (corner + k) * stride, sizeof(plain));
+                    memcpy(&plain, corners + (corner + k) * stride, sizeof(plain));
                 }
 
                 C3Vector colour(plain.colour.r / 255.0f, plain.colour.g / 255.0f, plain.colour.b / 255.0f);
@@ -316,14 +379,47 @@ uint32_t WriteEmitter(CParticleEmitter2& emitter, const ModelEmitter& data, floa
             }
 
             for (const uint32_t k : { 0u, 1u, 2u, 2u, 1u, 3u }) {
-                s_vertices.push_back(made[k]);
+                *to++ = made[k];
             }
 
             corner += CParticleEmitter2::VERTICES_PER_QUAD;
         }
     }
 
-    return static_cast<uint32_t>(s_vertices.size() - before);
+    return static_cast<uint32_t>(to - start);
+}
+
+/**
+ * Has the vertices of the draws follow each other, and leaves out the draws without any: a twinkle hides some particles.
+ *
+ * @return how many vertices the pass has
+ */
+size_t CloseGaps() {
+    size_t vertices = 0;
+    size_t draws = 0;
+
+    for (size_t i = 0; i < s_emissions.size(); i++) {
+        const Emission& emission = s_emissions[i];
+
+        if (!emission.vertexCount) {
+            continue;
+        }
+
+        if (emission.first.vertices != vertices) {
+            const auto from = s_vertices.begin() + static_cast<ptrdiff_t>(emission.first.vertices);
+            std::copy(from, from + emission.vertexCount, s_vertices.begin() + static_cast<ptrdiff_t>(vertices));
+        }
+
+        s_draws[draws] = s_draws[i];
+        s_draws[draws].firstVertex = static_cast<uint32_t>(vertices);
+        s_draws[draws].vertexCount = emission.vertexCount;
+        s_drawn[draws++] = s_drawn[i];
+        vertices += emission.vertexCount;
+    }
+
+    s_draws.resize(draws);
+    s_drawn.resize(draws);
+    return vertices;
 }
 
 /**
@@ -353,13 +449,17 @@ void KeepBend(WorldRenderer& world, const M2Element& element, const CM2Model& so
     kept.clampU = !(textureFlags & ModelTexture::F_WRAP_U);
     kept.clampV = !(textureFlags & ModelTexture::F_WRAP_V);
     kept.firstVertex = static_cast<uint32_t>(s_bendVertices.size());
-    const size_t before = s_vertices.size();
-    WriteEmitter(emitter, data, std::clamp(element.m_alpha, 0.0f, 1.0f), true, ParticleEdges::Rule::OneYard, model.m_frameOfReference, billboard);
+    // It gives its places back: its vertices are copied at once.
+    const Room before = s_room;
+    const Emission emission = TakeRoom(emitter, model.m_frameOfReference, std::clamp(element.m_alpha, 0.0f, 1.0f));
+    MakeRoom();
+    s_room = before;
+    const uint32_t count = WriteEmitter(emission, true, ParticleEdges::Rule::OneYard, billboard);
+    const std::span<const FileParticleVertex> made = std::span(s_vertices).subspan(emission.first.vertices, count);
     const std::array<float, 16>& toClip = view.frame.frame.viewToClip.m;
-    constexpr size_t QUAD = 6;
 
-    for (size_t first = before; first + QUAD <= s_vertices.size(); first += QUAD) {
-        const std::span<const FileParticleVertex> quad = std::span(s_vertices).subspan(first, QUAD);
+    for (size_t first = 0; first + QUAD_VERTICES <= made.size(); first += QUAD_VERTICES) {
+        const std::span<const FileParticleVertex> quad = made.subspan(first, QUAD_VERTICES);
         const auto isFar = [&](const FileParticleVertex& corner) {
             const auto [x, y, z] = corner.position;
             return x * toClip[3] + y * toClip[7] + z * toClip[11] + toClip[15] >= Modern::FARTHEST_BENDING;
@@ -380,7 +480,6 @@ void KeepBend(WorldRenderer& world, const M2Element& element, const CM2Model& so
         }
     }
 
-    s_vertices.resize(before);
     kept.vertexCount = static_cast<uint32_t>(s_bendVertices.size()) - kept.firstVertex;
 
     if (kept.vertexCount) {
@@ -442,6 +541,7 @@ void FreeMemory() {
     s_vertices = {};
     s_draws = {};
     s_drawn = {};
+    s_emissions = {};
     s_corners = {};
     s_sources = {};
     s_records = {};
@@ -494,9 +594,10 @@ uint32_t ModelFileParticles::Write(const CM2Scene& scene, const C44Matrix& toVie
     s_pass++;
     s_cursor = 0;
     s_drawnUpTo = UINT32_MAX;
-    s_vertices.clear();
     s_draws.clear();
     s_drawn.clear();
+    s_emissions.clear();
+    s_room = {};
     s_roomLights.clear();
     s_roomLightings.clear();
     FileParticleRenderer* const renderer = g_theGxDevicePtr->FileParticles();
@@ -619,19 +720,21 @@ uint32_t ModelFileParticles::Write(const CM2Scene& scene, const C44Matrix& toVie
         draw.inRoom = model.m_currentLighting && (model.m_currentLighting->m_flags & CM2Lighting::INTERIOR) != 0;
         // A particle without light of its own reads none.
         draw.light = model.m_currentLighting && !draw.unlit ? FindOwnLight(*model.m_currentLighting, view.frame.frame.light, toView, isWindow) : nullptr;
-        draw.firstVertex = static_cast<uint32_t>(s_vertices.size());
-        draw.vertexCount = WriteEmitter(emitter, data, std::clamp(element.m_alpha, 0.0f, 1.0f), false, edges.rule, model.m_frameOfReference, billboard);
-
-        if (!draw.vertexCount) {
-            continue;
-        }
-
+        s_emissions.push_back(TakeRoom(emitter, model.m_frameOfReference, std::clamp(element.m_alpha, 0.0f, 1.0f)));
         s_draws.push_back(draw);
         s_drawn.push_back({ place, model.m_shared });
     }
 
+    MakeRoom();
+    Jobs::For(static_cast<uint32_t>(s_emissions.size()), EMITTER_BLOCK, [&](uint32_t begin, uint32_t end) {
+        for (Emission& emission : std::span(s_emissions).subspan(begin, end - begin)) {
+            emission.vertexCount = WriteEmitter(emission, false, edges.rule, billboard);
+        }
+    });
+    const size_t vertices = CloseGaps();
+
     if (!s_draws.empty()) {
-        view.vertices = s_vertices;
+        view.vertices = std::span(s_vertices).first(vertices);
         view.draws = s_draws;
         renderer->Prepare(view);
         const FileParticleCounts counts = renderer->Counts();

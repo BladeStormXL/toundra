@@ -129,9 +129,18 @@ class CModelBatchList {
     CModelBatch* m_batches;
     uint32_t m_count;
     uint32_t m_maxCount;
+    /// By Optimize, since the last batch was added.
+    bool m_isSorted = false;
 
     void Add(CM2Model* model, uint32_t batchIndex);
+    /// Sorts the batches for those that can be drawn together to follow each other, and counts them. Nothing when it is done already.
     void Optimize();
+    /// The same for several lists, side by side. On the main thread.
+    static void Optimize(std::span<CModelBatchList* const> lists);
+
+    private:
+    struct Key;
+    void Optimize(std::vector<Key>& keys);
 };
 
 class SModelBatchLessThan {
