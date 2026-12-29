@@ -1,5 +1,9 @@
 #include "game/data/names/ValidateName.h"
+#include <algorithm>
 #include <cstring>
+#include <optional>
+#include <utility>
+#include <vector>
 #include "engine/base/ConvertUTF.h"
 #include "engine/console/ConsoleVar.h"
 #include "engine/storm/storm.h"
@@ -167,13 +171,13 @@ static int32_t s_cachedLocaleMask;
 
 static int32_t s_cachedCharsetMask;
 
-TSFixedArray<regex_t> g_chatSpamTokens;
+std::vector<Regex> g_chatSpamTokens;
 
-TSFixedArray<regex_t> g_profanityTokens[9];
+std::vector<Regex> g_profanityTokens[9];
 
-TSFixedArray<regex_t> g_chatProfanityTokens[9];
+std::vector<Regex> g_chatProfanityTokens[9];
 
-TSFixedArray<regex_t> g_reservedNameTokens[9];
+std::vector<Regex> g_reservedNameTokens[9];
 
 static inline uint16_t LowerNameChar(uint16_t c) {
     if (static_cast<uint16_t>(c - 'A') <= 25 || static_cast<uint16_t>(c - 0xC0) <= 30 || static_cast<uint16_t>(c - 0x410) <= 31) {
@@ -191,18 +195,8 @@ static inline uint16_t LowerNameChar(uint16_t c) {
     return c;
 }
 
-static inline bool MatchesToken(TSFixedArray<regex_t>& tokens, const char* name) {
-    for (uint32_t i = 0; i < tokens.Count(); i++) {
-        regmatch_t match;
-
-        while (!regexec(&tokens.m_data[i], name, 1, &match, 0)) {
-            if (match.rm_so >= 0) {
-                return true;
-            }
-        }
-    }
-
-    return false;
+static inline bool MatchesToken(const std::vector<Regex>& tokens, const char* name) {
+    return std::any_of(tokens.begin(), tokens.end(), [name](const Regex& token) { return token.Find(name).has_value(); });
 }
 
 bool IsAlphaLatin1(uint16_t c) {
@@ -474,10 +468,12 @@ VALIDATE_NAME_RESULT ValidateGuildBankTabName(uint32_t language, const char* nam
 
 void ValidateNameDestroy() {
     for (uint32_t i = 0; i < sizeof(g_profanityTokens) / sizeof(g_profanityTokens[0]); i++) {
-        g_profanityTokens[i].Clear();
-        g_chatProfanityTokens[i].Clear();
-        g_reservedNameTokens[i].Clear();
+        g_profanityTokens[i].clear();
+        g_chatProfanityTokens[i].clear();
+        g_reservedNameTokens[i].clear();
     }
+
+    g_chatSpamTokens.clear();
 
     s_charsetCached = false;
 }
@@ -505,67 +501,44 @@ void ValidateNameInitialize(int32_t localeMask, int32_t charsetMask) {
             continue;
         }
 
-        TSFixedArray<regex_t>& profanityTokens = g_profanityTokens[language];
-        profanityTokens.SetCount(g_table<NamesProfanityRec>.Size());
-        uint32_t numProfanityTokens = 0;
-
         for (const NamesProfanityRec& rec : g_table<NamesProfanityRec>.Rows()) {
             if (rec.m_language == language || rec.m_language == -1) {
-                if (regcomp(&profanityTokens.m_data[numProfanityTokens], rec.m_Name, REG_ICASE)) {
-                    DebugLog("Warning: invalid profane names filter expression: \"%s\" (record ID %d)\n", rec.m_Name, rec.m_ID);
+                if (std::optional<Regex> token = Regex::Compile(rec.m_Name)) {
+                    g_profanityTokens[language].push_back(std::move(*token));
                 } else {
-                    numProfanityTokens++;
+                    DebugLog("Warning: invalid profane names filter expression: \"%s\" (record ID %d)\n", rec.m_Name, rec.m_ID);
                 }
             }
         }
-
-        profanityTokens.SetCount(numProfanityTokens);
-
-        TSFixedArray<regex_t>& chatProfanityTokens = g_chatProfanityTokens[language];
-        chatProfanityTokens.SetCount(g_table<ChatProfanityRec>.Size());
-        uint32_t numChatProfanityTokens = 0;
 
         for (const ChatProfanityRec& rec : g_table<ChatProfanityRec>.Rows()) {
             if (rec.m_language == language || rec.m_language == -1) {
-                if (regcomp(&chatProfanityTokens.m_data[numChatProfanityTokens], rec.m_text, REG_ICASE)) {
-                    DebugLog("Warning: invalid chat profanity filter expression: \"%s\" (record ID %d)\n", rec.m_text, rec.m_id);
+                if (std::optional<Regex> token = Regex::Compile(rec.m_text)) {
+                    g_chatProfanityTokens[language].push_back(std::move(*token));
                 } else {
-                    numChatProfanityTokens++;
+                    DebugLog("Warning: invalid chat profanity filter expression: \"%s\" (record ID %d)\n", rec.m_text, rec.m_id);
                 }
             }
         }
-
-        chatProfanityTokens.SetCount(numChatProfanityTokens);
-
-        TSFixedArray<regex_t>& reservedNameTokens = g_reservedNameTokens[language];
-        reservedNameTokens.SetCount(g_table<NamesReservedRec>.Size());
-        uint32_t numReservedNameTokens = 0;
 
         for (const NamesReservedRec& rec : g_table<NamesReservedRec>.Rows()) {
             if (rec.m_language == language || rec.m_language == -1) {
-                if (regcomp(&reservedNameTokens.m_data[numReservedNameTokens], rec.m_Name, REG_ICASE)) {
-                    DebugLog("Warning: invalid reserved names filter expression: \"%s\" (record ID %d)\n", rec.m_Name, rec.m_ID);
+                if (std::optional<Regex> token = Regex::Compile(rec.m_Name)) {
+                    g_reservedNameTokens[language].push_back(std::move(*token));
                 } else {
-                    numReservedNameTokens++;
+                    DebugLog("Warning: invalid reserved names filter expression: \"%s\" (record ID %d)\n", rec.m_Name, rec.m_ID);
                 }
             }
         }
-
-        reservedNameTokens.SetCount(numReservedNameTokens);
     }
-
-    g_chatSpamTokens.SetCount(g_table<SpamMessagesRec>.Size());
-    uint32_t numSpamTokens = 0;
 
     for (const SpamMessagesRec& rec : g_table<SpamMessagesRec>.Rows()) {
-        if (regcomp(&g_chatSpamTokens.m_data[numSpamTokens], rec.m_text, REG_ICASE)) {
-            DebugLog("Warning: invalid chat spam filter expression: \"%s\" (record ID %d)\n", rec.m_text, rec.m_id);
+        if (std::optional<Regex> token = Regex::Compile(rec.m_text)) {
+            g_chatSpamTokens.push_back(std::move(*token));
         } else {
-            numSpamTokens++;
+            DebugLog("Warning: invalid chat spam filter expression: \"%s\" (record ID %d)\n", rec.m_text, rec.m_id);
         }
     }
-
-    g_chatSpamTokens.SetCount(numSpamTokens);
 }
 
 bool ValidateStringIsUTF8(const char* string) {

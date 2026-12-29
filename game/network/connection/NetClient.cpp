@@ -1,4 +1,3 @@
-#include "engine/base/Profile.h"
 #include "game/network/connection/NetClient.h"
 #include <cstdlib>
 #include <cstring>
@@ -263,8 +262,6 @@ int32_t NetClient::ProcessMessage(uint32_t timeReceived, CDataStore* msg, int32_
     uint16_t msgId;
     msg->Get(msgId);
     this->ValidateMessageId(msgId);
-    PROFILE_ZONE_N("Net message");
-    PROFILE_ZONE_VALUE(msgId);
 
     if (msgId < NUM_MSG_TYPES && this->m_handlers[msgId]) {
         return this->m_handlers[msgId](this->m_handlerParams[msgId], static_cast<NETMESSAGE>(msgId), timeReceived, msg);

@@ -7,7 +7,6 @@
 #include <xmmintrin.h>
 #include "engine/base/Jobs.h"
 #include "engine/base/Processor.h"
-#include "engine/base/Profile.h"
 #include "engine/base/Prop.h"
 #include "engine/storm/storm.h"
 #include "engine/storm/SLock.h"
@@ -188,7 +187,6 @@ namespace {
         } while (!pool.state.compare_exchange_weak(state, state + 1));
 
         if (pool.next.load(std::memory_order_relaxed) < pool.count.load(std::memory_order_relaxed)) {
-            PROFILE_ZONE_N("Jobs");
             Wake(pool);
             _mm_setcsr(pool.floatControl);
             pool.workClocks.fetch_add(RunBlocks(pool), std::memory_order_relaxed);
@@ -388,8 +386,6 @@ void Jobs::ForRange(uint32_t count, uint32_t grain, RangeFunc func, void* contex
     }
 
     if (inside) {
-        PROFILE_ZONE_N("Wait for the jobs");
-
         if (pool.state.fetch_or(STATE_WAITED) & STATE_INSIDE_MASK) {
             pool.done.Wait(0xFFFFFFFF);
         }

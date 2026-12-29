@@ -1,13 +1,12 @@
 #include <cmath>
+#include <csetjmp>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include "engine/graphics/images/ImageWriter.h"
-#include "third-party/jpeg/jpeglib.h"
-#include "third-party/jpeg/jmemnobs.h"
-#include "third-party/jpeg/jmemsrc.h"
+#include <jpeglib.h>
 
 static const int32_t s_luminanceTables[11][64] = {
     {
@@ -609,8 +608,6 @@ static float s_weights4x4[16] = {
     0.75f, 1.5f, 0.5f, 1.5f, 1.25f, 0.5f, 1.5f, 0.75f,
 };
 
-static const char* const s_addonMessages[] = { nullptr };
-
 static uint32_t s_blockWidth = 8;
 
 static uint32_t s_blockHeight = 8;
@@ -673,12 +670,10 @@ static void IWDefaultFree(void* ptr) {
 
 static void IWSetAllocator(void* (*allocFunc)(size_t bytes)) {
     s_alloc = allocFunc;
-    jpeg_set_malloc(IWAlloc);
 }
 
 static void IWSetDeallocator(void (*freeFunc)(void* ptr)) {
     s_free = freeFunc;
-    jpeg_set_free(IWFree);
 }
 
 int32_t IWBitMatrix::ResetScratch() {
@@ -1235,156 +1230,83 @@ static int32_t EmbedBits(IWEmbedParams* params) {
     return 1;
 }
 
-static int32_t WriteJpegFile(IWJpegParams* params) {
-    if (!params->m_pixels) {
-        return 0;
+/** What the library is given for its errors: it goes back to `back`, where the writing began. */
+struct JpegErrors {
+    jpeg_error_mgr manager;
+    jmp_buf back;
+};
+
+[[noreturn]] static void JpegError(j_common_ptr cinfo) {
+    longjmp(static_cast<JpegErrors*>(cinfo->client_data)->back, 1);
+}
+
+static void JpegWarning(j_common_ptr cinfo) {
+}
+
+/** The table of `quality`, between those of the tens around it. Above 50, the lower one is the last of the list, not that of 50. */
+static void JpegTable(const int32_t (&tables)[11][64], uint32_t quality, unsigned int (&table)[64]) {
+    const uint32_t tens = quality / 10;
+    const uint32_t ones = quality % 10;
+    const int32_t* low = tables[quality > 50 && quality < 60 ? 10 : tens - 1];
+    const float fraction = ones * 0.1f;
+
+    for (int32_t i = 0; i < 64; i++) {
+        table[i] = low[i] + (ones ? static_cast<int32_t>((tables[tens][i] - low[i]) * fraction) : 0);
     }
+}
 
-    struct jpeg_error_mgr jerr;
-    struct jpeg_compress_struct cinfo;
-    cinfo.err = jpeg_std_error(&jerr);
-    jpeg_create_compress(&cinfo);
+// Nothing here has a destructor: an error of the library leaves the function without calling any.
+static int32_t WriteJpegFile(const char* fileName, const void* pixels, uint32_t width, uint32_t height, uint32_t bytesPerPixel, uint32_t quality) {
+    unsigned int luminance[64];
+    unsigned int chrominance[64];
+    JpegTable(s_luminanceTables, quality, luminance);
+    JpegTable(s_chrominanceTables, quality, chrominance);
 
-    if (cinfo.error_flag) {
-        return 0;
-    }
-
-    jerr.addon_message_table = s_addonMessages;
-    jerr.first_addon_message = 1000;
-    jerr.last_addon_message = 1012;
-    cinfo.in_color_space = JCS_RGB;
-    jpeg_set_defaults(&cinfo);
-
-    if (cinfo.error_flag) {
-        return 0;
-    }
-
-    int32_t luminance[64];
-    int32_t chrominance[64];
-    uint32_t quality = params->m_quality;
-
-    if (quality % 10) {
-        const int32_t* luminanceHigh = s_luminanceTables[quality / 10];
-        const int32_t* chrominanceHigh = s_chrominanceTables[quality / 10];
-        const int32_t* luminanceLow = s_luminanceTables[quality / 10 - 1];
-        const int32_t* chrominanceLow = s_chrominanceTables[quality / 10 - 1];
-
-        if (quality > 50 && quality < 60) {
-            luminanceLow = s_luminanceTables[10];
-            chrominanceLow = s_chrominanceTables[10];
-        }
-
-        float fraction = (quality % 10) * 0.1f;
-
-        for (int32_t i = 0; i < 64; i++) {
-            luminance[i] = luminanceLow[i] + static_cast<uint32_t>((luminanceHigh[i] - luminanceLow[i]) * fraction);
-            chrominance[i] = chrominanceLow[i] + static_cast<uint32_t>((chrominanceHigh[i] - chrominanceLow[i]) * fraction);
-        }
-    } else {
-        for (int32_t i = 0; i < 64; i++) {
-            luminance[i] = s_luminanceTables[quality / 10 - 1][i];
-            chrominance[i] = s_chrominanceTables[quality / 10 - 1][i];
-        }
-    }
-
-    jpeg_add_quant_table(&cinfo, 0, luminance, FALSE);
-
-    if (cinfo.error_flag) {
-        return 0;
-    }
-
-    jpeg_add_quant_table(&cinfo, 1, chrominance, FALSE);
-
-    if (cinfo.error_flag) {
-        return 0;
-    }
-
-    FILE* file = fopen(params->m_fileName, "wb");
+    FILE* file = fopen(fileName, "wb");
 
     if (!file) {
         return 0;
     }
 
-    cinfo.image_width = params->m_width;
-    cinfo.image_height = params->m_height;
-    cinfo.input_components = params->m_bytesPerPixel;
-    cinfo.source_pixels = params->m_pixels;
-    mem_source_ptr source = jinit_read_mem(&cinfo);
+    JpegErrors errors;
+    jpeg_compress_struct cinfo = {};
+    cinfo.err = jpeg_std_error(&errors.manager);
+    cinfo.client_data = &errors;
+    errors.manager.error_exit = JpegError;
+    errors.manager.output_message = JpegWarning;
 
-    if (cinfo.error_flag) {
+    if (setjmp(errors.back)) {
+        jpeg_destroy_compress(&cinfo);
+        fclose(file);
+        remove(fileName);
         return 0;
     }
 
-    source->input_file = nullptr;
-    cinfo.input_components = 3;
-    (*source->start_input)(&cinfo, source);
-
-    if (cinfo.error_flag) {
-        return 0;
-    }
-
-    jpeg_default_colorspace(&cinfo);
-
-    if (cinfo.error_flag) {
-        return 0;
-    }
-
-    if (params->m_subsample) {
-        cinfo.comp_info[0].h_samp_factor = 2;
-        cinfo.comp_info[0].v_samp_factor = 2;
-    } else {
-        cinfo.comp_info[0].h_samp_factor = 1;
-        cinfo.comp_info[0].v_samp_factor = 1;
-    }
-
-    cinfo.comp_info[1].h_samp_factor = 1;
-    cinfo.comp_info[1].v_samp_factor = 1;
-    cinfo.comp_info[2].h_samp_factor = 1;
-    cinfo.comp_info[2].v_samp_factor = 1;
+    jpeg_create_compress(&cinfo);
     jpeg_stdio_dest(&cinfo, file);
+    cinfo.image_width = width;
+    cinfo.image_height = height;
+    cinfo.input_components = bytesPerPixel;
+    cinfo.in_color_space = bytesPerPixel == 4 ? JCS_EXT_BGRX : JCS_EXT_BGR;
+    jpeg_set_defaults(&cinfo);
+    jpeg_add_quant_table(&cinfo, 0, luminance, 100, FALSE);
+    jpeg_add_quant_table(&cinfo, 1, chrominance, 100, FALSE);
 
-    if (cinfo.error_flag) {
-        return 0;
-    }
-
+    // The colours keep the size of the picture.
+    cinfo.comp_info[0].h_samp_factor = 1;
+    cinfo.comp_info[0].v_samp_factor = 1;
     jpeg_start_compress(&cinfo, TRUE);
 
-    if (cinfo.error_flag) {
-        return 0;
+    while (cinfo.next_scanline < height) {
+        JSAMPROW row = const_cast<JSAMPROW>(static_cast<const JSAMPLE*>(pixels) + static_cast<size_t>(cinfo.next_scanline) * width * bytesPerPixel);
+        jpeg_write_scanlines(&cinfo, &row, 1);
     }
 
-    if (params->m_comment) {
-        jpeg_write_marker(&cinfo, JPEG_COM, reinterpret_cast<const JOCTET*>(params->m_comment), static_cast<uint32_t>(strlen(params->m_comment)));
-
-        if (cinfo.error_flag) {
-            return 0;
-        }
-    }
-
-    while (cinfo.next_scanline < cinfo.image_height) {
-        JDIMENSION rows = (*source->get_pixel_rows)(&cinfo, source);
-        jpeg_write_scanlines(&cinfo, source->buffer, rows);
-
-        if (cinfo.error_flag) {
-            return 0;
-        }
-    }
-
-    (*source->finish_input)(&cinfo, source);
     jpeg_finish_compress(&cinfo);
-
-    if (cinfo.error_flag) {
-        return 0;
-    }
-
     jpeg_destroy_compress(&cinfo);
-
-    if (cinfo.error_flag) {
+    if (fclose(file)) {
+        remove(fileName);
         return 0;
-    }
-
-    if (file != stdout) {
-        fclose(file);
     }
 
     return 1;
@@ -1564,17 +1486,7 @@ int32_t ImageWriterWriteJpeg(const char* fileName, const void* pixels, uint32_t 
         return 0;
     }
 
-    IWJpegParams params;
-    params.m_bytesPerPixel = bytesPerPixel;
-    params.m_pixels = pixels;
-    params.m_fileName = fileName;
-    params.m_width = width;
-    params.m_height = height;
-    params.m_quality = quality;
-    params.m_subsample = 0;
-    params.m_comment = nullptr;
-    params.unused_0020 = 0;
-    return WriteJpegFile(&params) != 0;
+    return WriteJpegFile(fileName, pixels, width, height, bytesPerPixel, quality);
 }
 
 int32_t ImageWriterEmbedData(const void* pixels, uint32_t width, uint32_t height, uint32_t bytesPerPixel, const uint8_t* data, uint32_t dataSize) {

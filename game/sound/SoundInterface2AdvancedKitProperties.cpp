@@ -2,7 +2,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <new>
-#include "engine/base/Profile.h"
 #include "game/sound/SoundInterface2AdvancedKitProperties.h"
 #include "engine/sound/SoundEngine.h"
 #include "engine/storm/storm.h"
@@ -279,7 +278,6 @@ void SI2::UpdateDucking(int32_t elapsed) {
 }
 
 int32_t SI2::UpdateAdvancedSounds(const void* data, void* param) {
-    PROFILE_ZONE_N("Sound advanced kits");
     int32_t now = static_cast<int32_t>(g_clientGameTime.GameTimeGetDayProgression() * 86400000.0f);
     int32_t elapsed = now - s_lastDayTime;
     s_dayTime = now;

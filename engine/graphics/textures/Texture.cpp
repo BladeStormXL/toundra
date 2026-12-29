@@ -1,7 +1,6 @@
 #include <algorithm>
 #include <bit>
 #include <cstddef>
-#include "engine/base/Profile.h"
 #include "engine/math/Color.h"
 #include <cstdint>
 #include <cstring>
@@ -1489,7 +1488,6 @@ void TextureFreeGxTex(CGxTex* gxTex, const char* name) {
 }
 
 int32_t TextureUpdate(const void* data, void* param) {
-    PROFILE_ZONE_N("Texture update");
     s_currentTime = OsGetAsyncTimeMs();
     TextureCacheUpdate();
     TextureLevelsUpdate(s_textureList.Head());

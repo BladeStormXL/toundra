@@ -11,16 +11,16 @@ the library `ModernPrograms`, through the C interface `dxil_spirv_c.h` only.
 | dxil-spirv, with its reader of LLVM bitcode (`bc/`) | this folder | MIT, `LICENSE.MIT` |
 | bc-decoder, from RenderDoc | `third_party/bc-decoder` | MIT, in the head of each file |
 | the SPIR-V builder of glslang | `third_party/glslang-spirv` | BSD, 3 clauses, in the head of each file |
-| SPIRV-Headers, commit `f6f78c717057ac7f5f3ea021f3f962aaf9d4da7e` | `third_party/spirv-headers` | MIT, `third_party/spirv-headers/LICENSE` |
+| SPIRV-Headers, commit `f6f78c717057ac7f5f3ea021f3f962aaf9d4da7e` | `../spirv-headers` | MIT, `../spirv-headers/LICENSE` |
 
-It has its own copy of SPIRV-Headers: it includes `spirv.hpp` of this revision, and what calls it may use `spirv.hpp11`
-of another.
+SPIRV-Headers is beside this folder, at the commit upstream names, and the client reads the same copy: dxil-spirv includes `spirv.hpp`,
+the client `spirv.hpp11`, and no file may include both.
 
 ## What is here
 
 The files of the upstream targets `dxil-spirv-c-static`, `dxil-converter`, `spirv-module`, `llvm-bc`, `dxil-utils`,
 `dxil-debug`, `bc-decoder` and `glslang-spirv-builder`, at their upstream places, unchanged but for the two changes told
-below, and of SPIRV-Headers `spirv.hpp` and `GLSL.std.450.h`.
+below. `third_party/spirv-headers` is not here, see above.
 
 ## What was left out
 
@@ -57,5 +57,5 @@ the caller does not call them.
 ## To update
 
 Copy the same files from the new commit, look at the lists of the upstream `CMakeLists.txt`, `bc/CMakeLists.txt` and
-`third_party/CMakeLists.txt` for files that came or went, and raise `VERSION` in
+`third_party/CMakeLists.txt` for files that came or went, put `../spirv-headers` at the commit upstream names, and raise `VERSION` in
 the `Translate.h` of `ModernPrograms` when the SPIR-V of a program changes.

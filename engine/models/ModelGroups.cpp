@@ -4,7 +4,6 @@
 #include <cstring>
 #include <vector>
 #include "engine/base/Jobs.h"
-#include "engine/base/Profile.h"
 #include "engine/graphics/device/CGxDevice.h"
 #include "engine/graphics/device/Gx.h"
 #include "engine/graphics/device/WorldRenderer.h"
@@ -568,7 +567,6 @@ bool ModelGroups::CanGroup(const CM2Model& model, bool projects) {
 }
 
 uint32_t ModelGroups::Write(const CM2Scene& scene, std::span<const M2Element> elements, std::span<const uint32_t> order) {
-    PROFILE_ZONE_N("M2 groups");
     JOBS_ASSERT_SERIAL();
     s_pass++;
     s_cursor = 0;

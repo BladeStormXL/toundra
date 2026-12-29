@@ -1,7 +1,6 @@
 #include "engine/graphics/textures/TextureLevels.h"
 #include <algorithm>
 #include <vector>
-#include "engine/base/Profile.h"
 #include "engine/graphics/device/CGxDevice.h"
 #include "engine/graphics/device/Gx.h"
 #include "engine/graphics/textures/Texture.h"
@@ -264,7 +263,6 @@ bool TextureHasLevels(const CTexture& texture) {
 }
 
 void TextureLevelsUpdate(CTexture* first) {
-    PROFILE_ZONE_N("Texture levels");
     const GxVideoMemory& memory = g_theGxDevicePtr->m_videoMemory;
     const uint64_t start = OsGetTimeNs();
 

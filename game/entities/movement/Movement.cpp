@@ -1,4 +1,3 @@
-#include "engine/base/Profile.h"
 #include "game/ecs/Ecs.h"
 #include "game/entities/movement/Movement.h"
 #include "game/entities/objects/Types.h"
@@ -372,10 +371,8 @@ void CMovement_C::OnWaterWalk(BOOL enable) {
     this->WalkOnWater(enable);
 }
 
-PROFILE_COUNTER(s_profileMovers)
 
 int32_t MovementIdleMoveUnits(const void* data, void* param) {
-    PROFILE_ZONE_N("Movement");
     uint32_t now = OsGetAsyncTimeMs();
     CMovementGlobals* globals = MovementGetGlobals();
     STORM_ASSERT(globals);
@@ -383,19 +380,12 @@ int32_t MovementIdleMoveUnits(const void* data, void* param) {
     int32_t elapsed = now - globals->GetLastUpdateTime();
 
     if (elapsed > 0) {
-        {
-            PROFILE_ZONE_N("Move transports");
-            MovementMoveTransports(now, elapsed);
-        }
+        MovementMoveTransports(now, elapsed);
 
         if (globals->movers.Head()) {
-            {
-                PROFILE_ZONE_N("Move units");
-                CMovement_C::MoveUnits(now, globals->GetLastUpdateTime());
-            }
+            CMovement_C::MoveUnits(now, globals->GetLastUpdateTime());
         }
 
-        PROFILE_PLOT_COUNTER("Movers", s_profileMovers);
         Unit mover = Unit::Find(Units::s_activeMover);
 
         if (mover) {
@@ -2617,7 +2607,6 @@ void CMovement_C::MoveUnits(uint32_t time, uint32_t lastUpdateTime) {
 
     while (mover) {
         CMovement_C* next = globals->movers.Next(mover);
-        PROFILE_COUNT(s_profileMovers);
 
         if (mover->m_flags & MOVEMENTFLAG_SPLINE_ENABLED) {
             mover->SkipTime(time - lastUpdateTime);

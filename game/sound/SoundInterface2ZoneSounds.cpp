@@ -1,7 +1,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <new>
-#include "engine/base/Profile.h"
 #include "game/sound/SoundInterface2ZoneSounds.h"
 #include "engine/blizzard-core/files/SFile2-Core.h"
 #include "engine/console/ConsoleVar.h"
@@ -531,7 +530,6 @@ SI2ZoneSound::SI2ZoneSound() {
 }
 
 int32_t SI2::ZoneSoundsUpdate(const void* data, void* param) {
-    PROFILE_ZONE_N("Sound zone");
     AMBIENCE timeOfDay = g_clientGameTime.IsDaytime() ? AMB_DAY : AMB_NIGHT;
 
     if (s_zoneSoundTimeOfDay != timeOfDay) {

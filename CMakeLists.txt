@@ -103,14 +103,6 @@ option(WOWDECOMP_RENDER_BENCH "Build the RenderBench tool" OFF)
 # prove it in a world with no server and no person.
 option(WOWDECOMP_SCRIPTED_WORLD "Build the ScriptedWorld tool" OFF)
 
-# Off by default: frame profiling with Tracy. ON compiles the Tracy client in and turns the PROFILE_* macros of
-# engine/base/Profile.h into zones; OFF, the macros expand to nothing and Tracy is not built.
-option(WOWDECOMP_PROFILING "Build the client with Tracy profiling zones" OFF)
-if (WOWDECOMP_PROFILING)
-    add_compile_definitions(WOWDECOMP_PROFILING=1)
-    message(STATUS "wowdecomp: profiling ON; this tree's game client carries the Tracy client")
-endif ()
-
 # Game identity (build 12340, version 3.3.5, client name) lives in GameVersion.h at the repository root.
 # ClientVersion.h is regenerated from git on every build; the login screen shows its build number.
 set(CLIENT_VERSION_HEADER ${CMAKE_BINARY_DIR}/generated/ClientVersion.h)
@@ -129,15 +121,8 @@ if (EXISTS ${CMAKE_SOURCE_DIR}/third-party/CMakeLists.txt)
     add_subdirectory(third-party)
 endif ()
 
-# Every engine and game library may hold zones.
-if (WOWDECOMP_PROFILING)
-    link_libraries(TracyClient)
-endif ()
-
-# These three are added after link_libraries, like the engine and game libraries, and not in third-party/CMakeLists.txt.
-add_subdirectory(third-party/jpeg)
+# Third-party code with a CMakeLists.txt of its own.
 add_subdirectory(third-party/lua-5.1)
-add_subdirectory(third-party/pcre-posix)
 
 # Below is our own code only: a warning there stops the build. What it tells of is repaired, not turned off.
 add_compile_options($<$<COMPILE_LANGUAGE:C,CXX>:-Werror>)

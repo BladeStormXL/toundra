@@ -51,32 +51,42 @@ target_include_directories(lzma
         ${CMAKE_CURRENT_SOURCE_DIR}/lzma
 )
 
+# FreeType 2.15.0, one of its files changed (freetype/README.md). Its modules and its options are chosen in freetype/client.
 add_library(freetype STATIC
-    freetype/src/base/ftsystem.c
-    freetype/src/base/ftinit.c
-    freetype/src/base/ftdebug.c
     freetype/src/base/ftbase.c
-    freetype/src/autohint/autohint.c
+    freetype/src/base/ftbitmap.c
+    freetype/src/base/ftdebug.c
+    freetype/src/base/ftinit.c
+    freetype/src/base/ftsystem.c
     freetype/src/cff/cff.c
-    freetype/src/cid/type1cid.c
     freetype/src/psaux/psaux.c
     freetype/src/psnames/psnames.c
     freetype/src/raster/raster.c
     freetype/src/sfnt/sfnt.c
     freetype/src/smooth/smooth.c
     freetype/src/truetype/truetype.c
-    freetype/src/type1/type1.c
-    freetype/src/winfonts/winfnt.c
 )
+
+target_compile_definitions(freetype
+    PUBLIC
+        "FT_CONFIG_MODULES_H=<ftmodule.h>"
+        "FT_CONFIG_OPTIONS_H=<ftoption.h>"
+    PRIVATE
+        FT2_BUILD_LIBRARY
+)
+
+target_compile_options(freetype PRIVATE -w)
 
 target_include_directories(freetype
     PUBLIC
+        ${CMAKE_CURRENT_SOURCE_DIR}/freetype/client
         ${CMAKE_CURRENT_SOURCE_DIR}/freetype/include
-    PRIVATE
-        ${CMAKE_CURRENT_SOURCE_DIR}/freetype/src
 )
 
+# libexpat 2.11.0, unchanged from the release (expat/README.md).
 add_library(expat STATIC
+    expat/lib/random_rand_s.c
+    expat/lib/xcs.c
     expat/lib/xmlparse.c
     expat/lib/xmlrole.c
     expat/lib/xmltok.c
@@ -84,35 +94,116 @@ add_library(expat STATIC
 
 target_compile_definitions(expat
     PUBLIC
-        _STATIC
-    PRIVATE
-        COMPILED_FROM_DSP
-        _LIB
+        XML_STATIC
 )
+
+# Its authors ask every build for the first: some of its casts break the rules the optimizer counts on.
+target_compile_options(expat PRIVATE -fno-strict-aliasing -w)
 
 target_include_directories(expat
     PUBLIC
         ${CMAKE_CURRENT_SOURCE_DIR}/expat/lib
-)
-
-add_library(pcre STATIC
-    pcre/pcre.c
-    pcre/get.c
-    pcre/study.c
-    pcre/maketables.c
-)
-
-target_compile_definitions(pcre
-    PUBLIC
-        PCRE_STATIC
     PRIVATE
-        SUPPORT_UTF8
-        SUPPORT_UCP
+        ${CMAKE_CURRENT_SOURCE_DIR}/expat
 )
 
-target_include_directories(pcre
+# PCRE2 10.50, for text in UTF-8, unchanged from the release (pcre2/README.md). engine/base/Regex.h is what the client calls.
+add_library(pcre2 STATIC
+    pcre2/src/pcre2_auto_possess.c
+    pcre2/src/pcre2_chartables.c
+    pcre2/src/pcre2_chkdint.c
+    pcre2/src/pcre2_compile.c
+    pcre2/src/pcre2_compile_cgroup.c
+    pcre2/src/pcre2_compile_class.c
+    pcre2/src/pcre2_context.c
+    pcre2/src/pcre2_error.c
+    pcre2/src/pcre2_extuni.c
+    pcre2/src/pcre2_find_bracket.c
+    pcre2/src/pcre2_match.c
+    pcre2/src/pcre2_match_data.c
+    pcre2/src/pcre2_newline.c
+    pcre2/src/pcre2_ord2utf.c
+    pcre2/src/pcre2_script_run.c
+    pcre2/src/pcre2_string_utils.c
+    pcre2/src/pcre2_study.c
+    pcre2/src/pcre2_tables.c
+    pcre2/src/pcre2_ucd.c
+    pcre2/src/pcre2_valid_utf.c
+    pcre2/src/pcre2_xclass.c
+)
+
+target_compile_definitions(pcre2
     PUBLIC
-        ${CMAKE_CURRENT_SOURCE_DIR}/pcre
+        PCRE2_CODE_UNIT_WIDTH=8
+        PCRE2_STATIC
+    PRIVATE
+        HAVE_CONFIG_H
+)
+
+target_compile_options(pcre2 PRIVATE -w)
+
+target_include_directories(pcre2
+    PUBLIC
+        ${CMAKE_CURRENT_SOURCE_DIR}/pcre2/src
+)
+
+# libjpeg-turbo 3.2.2, the half that writes pictures, in C only, unchanged from the release (libjpeg-turbo/README.md).
+add_library(jpeg STATIC
+    libjpeg-turbo/src/jcapimin.c
+    libjpeg-turbo/src/jchuff.c
+    libjpeg-turbo/src/jcinit.c
+    libjpeg-turbo/src/jclhuff.c
+    libjpeg-turbo/src/jcmarker.c
+    libjpeg-turbo/src/jcmaster.c
+    libjpeg-turbo/src/jcomapi.c
+    libjpeg-turbo/src/jcparam.c
+    libjpeg-turbo/src/jcphuff.c
+    libjpeg-turbo/src/jdatadst.c
+    libjpeg-turbo/src/jerror.c
+    libjpeg-turbo/src/jfdctflt.c
+    libjpeg-turbo/src/jmemmgr.c
+    libjpeg-turbo/src/jmemnobs.c
+    libjpeg-turbo/src/jpeg_nbits.c
+    libjpeg-turbo/src/wrapper/jcapistd-12.c
+    libjpeg-turbo/src/wrapper/jcapistd-16.c
+    libjpeg-turbo/src/wrapper/jcapistd-8.c
+    libjpeg-turbo/src/wrapper/jccoefct-12.c
+    libjpeg-turbo/src/wrapper/jccoefct-8.c
+    libjpeg-turbo/src/wrapper/jccolor-12.c
+    libjpeg-turbo/src/wrapper/jccolor-16.c
+    libjpeg-turbo/src/wrapper/jccolor-8.c
+    libjpeg-turbo/src/wrapper/jcdctmgr-12.c
+    libjpeg-turbo/src/wrapper/jcdctmgr-8.c
+    libjpeg-turbo/src/wrapper/jcdiffct-12.c
+    libjpeg-turbo/src/wrapper/jcdiffct-16.c
+    libjpeg-turbo/src/wrapper/jcdiffct-8.c
+    libjpeg-turbo/src/wrapper/jclossls-12.c
+    libjpeg-turbo/src/wrapper/jclossls-16.c
+    libjpeg-turbo/src/wrapper/jclossls-8.c
+    libjpeg-turbo/src/wrapper/jcmainct-12.c
+    libjpeg-turbo/src/wrapper/jcmainct-16.c
+    libjpeg-turbo/src/wrapper/jcmainct-8.c
+    libjpeg-turbo/src/wrapper/jcprepct-12.c
+    libjpeg-turbo/src/wrapper/jcprepct-16.c
+    libjpeg-turbo/src/wrapper/jcprepct-8.c
+    libjpeg-turbo/src/wrapper/jcsample-12.c
+    libjpeg-turbo/src/wrapper/jcsample-16.c
+    libjpeg-turbo/src/wrapper/jcsample-8.c
+    libjpeg-turbo/src/wrapper/jfdctfst-12.c
+    libjpeg-turbo/src/wrapper/jfdctfst-8.c
+    libjpeg-turbo/src/wrapper/jfdctint-12.c
+    libjpeg-turbo/src/wrapper/jfdctint-8.c
+    libjpeg-turbo/src/wrapper/jutils-12.c
+    libjpeg-turbo/src/wrapper/jutils-16.c
+    libjpeg-turbo/src/wrapper/jutils-8.c
+)
+
+target_compile_options(jpeg PRIVATE -w)
+
+target_include_directories(jpeg
+    PUBLIC
+        ${CMAKE_CURRENT_SOURCE_DIR}/libjpeg-turbo/client
+        ${CMAKE_CURRENT_SOURCE_DIR}/libjpeg-turbo/src
 )
 
 # Xvid 1.3.7, the C code only (no assembly): the x64 movie decoder.
@@ -241,43 +332,6 @@ target_link_libraries(flecs
     PUBLIC
         dbghelp
 )
-
-# Tracy 0.15.1, the client library only: compiled into profiling builds.
-if (WOWDECOMP_PROFILING)
-    add_library(TracyClient STATIC
-        tracy/public/TracyClient.cpp
-    )
-
-    # On demand: nothing is recorded until a capture connects. No crash handler: the client has its own, and reads
-    # memory under __try. No system tracing, sampling or call stacks: they need administrator rights or dbghelp.
-    target_compile_definitions(TracyClient
-        PUBLIC
-            TRACY_ENABLE
-            TRACY_ON_DEMAND
-            TRACY_ONLY_LOCALHOST
-            TRACY_NO_BROADCAST
-            TRACY_NO_SYSTEM_TRACING
-            TRACY_NO_SAMPLING
-            TRACY_NO_CALLSTACK
-            TRACY_NO_CRASH_HANDLER
-    )
-
-    target_compile_options(TracyClient PRIVATE -w)
-
-    target_include_directories(TracyClient
-        SYSTEM PUBLIC
-            ${CMAKE_CURRENT_SOURCE_DIR}/tracy/public
-    )
-
-    target_link_libraries(TracyClient
-        PUBLIC
-            ws2_32
-            dbghelp
-            advapi32
-            user32
-            secur32
-    )
-endif ()
 
 # Sound devices and decoders. Its warnings are its own.
 add_library(miniaudio STATIC

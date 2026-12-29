@@ -173,7 +173,6 @@ target_include_directories(Game
 
 target_link_libraries(Game
     PUBLIC
-        pcreposix
         freetype
 )
 

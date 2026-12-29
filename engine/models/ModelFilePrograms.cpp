@@ -9,7 +9,6 @@
 #include <unordered_map>
 #include <vector>
 #include "engine/base/Jobs.h"
-#include "engine/base/Profile.h"
 #include "engine/graphics/device/CGxDevice.h"
 #include "engine/graphics/device/ModelRenderer.h"
 #include "engine/graphics/device/WorldRenderer.h"
@@ -1668,7 +1667,6 @@ bool ModelFilePrograms::HasWindowFog(const CM2Lighting& lighting) {
 }
 
 uint32_t ModelFilePrograms::Write(const CM2Scene& scene, const C44Matrix& toView, std::span<const M2Element> elements, std::span<const uint32_t> order) {
-    PROFILE_ZONE_N("M2 file programs");
     JOBS_ASSERT_SERIAL();
     WriteParts(scene, toView, elements, order, PassOf::Colours);
     return s_pass;
@@ -1727,7 +1725,6 @@ uint32_t ModelFilePrograms::DrawDepths(const CM2Scene& scene, const C44Matrix& t
         return 0;
     }
 
-    PROFILE_ZONE_N("M2 file depths");
     return DrawAll(scene, toView, elements, order, PassOf::Depths);
 }
 
@@ -1746,7 +1743,6 @@ uint32_t ModelFilePrograms::DrawDecals(const CM2Scene& scene, const C44Matrix& t
         return 0;
     }
 
-    PROFILE_ZONE_N("M2 file decals");
     s_ownElements.clear();
     s_ownOrder.clear();
     // What is blended lies in this order as well.
@@ -1778,7 +1774,6 @@ uint32_t ModelFilePrograms::DrawDecals(const CM2Scene& scene, const C44Matrix& t
 }
 
 uint32_t ModelFilePrograms::DrawBeside(const CM2Scene& scene, const C44Matrix& toView, const C44Matrix& toOther, std::span<CM2Model* const> models) {
-    PROFILE_ZONE_N("M2 file programs beside");
     JOBS_ASSERT_SERIAL();
     s_ownElements.clear();
     s_ownOrder.clear();

@@ -1,14 +1,15 @@
 #pragma once
 
 #include <cstdint>
+#include <vector>
 #include "game/data/names/Types.h"
+#include "engine/base/Regex.h"
 #include "engine/storm/stpl.h"
-#include "third-party/pcre-posix/pcreposix.h"
 
-extern TSFixedArray<regex_t> g_chatSpamTokens;
-extern TSFixedArray<regex_t> g_profanityTokens[9];
-extern TSFixedArray<regex_t> g_chatProfanityTokens[9];
-extern TSFixedArray<regex_t> g_reservedNameTokens[9];
+extern std::vector<Regex> g_chatSpamTokens;
+extern std::vector<Regex> g_profanityTokens[9];
+extern std::vector<Regex> g_chatProfanityTokens[9];
+extern std::vector<Regex> g_reservedNameTokens[9];
 
 bool IsAlphaChinese(uint16_t c);
 bool IsAlphaEnglish(uint16_t c);

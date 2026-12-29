@@ -6,7 +6,6 @@
 #include <vector>
 #include "engine/models/M2Model.h"
 #include "engine/base/Jobs.h"
-#include "engine/base/Profile.h"
 #include "engine/graphics/device/CGxDevice.h"
 #include "engine/graphics/device/Gx.h"
 #include "engine/graphics/device/WorldRenderer.h"
@@ -473,7 +472,6 @@ void CM2Model::RenderModelBatchListShadowMap(int32_t untextured, const CModelBat
 }
 
 void CM2Model::RenderModelBatchesShadowMap(const CModelBatchList& untextured, const CModelBatchList& textured) {
-    PROFILE_ZONE_N("Shadow model draws");
     GxRsSet(GxRs_BlendingMode, GxBlend_Opaque);
     CShaderEffect::SetAlphaRef(0.0f);
     CShaderEffect::SetDefaultShaders(0);
@@ -564,7 +562,6 @@ struct ModelBatchKey {
 static TSGrowableArray<ModelBatchKey> s_batchKeys;
 
 void CModelBatchList::Optimize() {
-    PROFILE_ZONE_N("Shadow sort");
     s_batchKeys.SetCount(this->m_count);
     ModelBatchKey* keys = s_batchKeys.m_data;
 

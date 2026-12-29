@@ -1,4 +1,3 @@
-#include "engine/base/Profile.h"
 #include "engine/base/HookPoint.h"
 #include "game/ui/framework/GameUI.h"
 #include "game/entities/units/UnitDebug.h"
@@ -1907,8 +1906,6 @@ void CGGameUI::InitializeGame() {
 }
 
 int32_t CGGameUI::Idle(const void* data, void* param) {
-    PROFILE_ZONE_N("Game UI idle");
-
     lua_State* L = FrameScript_GetContext();
     lua_taintexpected = 0;
 

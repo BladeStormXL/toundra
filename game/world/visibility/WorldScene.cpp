@@ -1,5 +1,4 @@
 #include "game/world/buildings/BuildingData.h"
-#include "engine/base/Profile.h"
 #include "game/ecs/Ecs.h"
 #include "game/world/visibility/WorldScene.h"
 #include <bit>
@@ -318,7 +317,6 @@ void CWorldScene::RenderLitFog() {
 }
 
 void CWorldScene::RenderLiquidPass() {
-    PROFILE_ZONE_N("Liquids");
     CWorldScene::ApplyFogState();
 
     if ((CWorld::enables & Enables::Enable_Water) && CWorldScene::s_liquidRenderer) {
@@ -1163,7 +1161,6 @@ void CWorldScene::RunVisibleEntity(uint32_t slot) {
 // The callbacks of the entities the cull accepted, in the order it accepted them, then those of the entities it left
 // out. CMap::UpdateEntity may not relink an entity during the first part, as in the original.
 void CWorldScene::RunEntityLogic() {
-    PROFILE_ZONE_N("Entity logic");
 #ifdef WOWDECOMP_DEBUG_FEATURES
     if (EntityFrameTraceInline()) {
         return;
@@ -1299,7 +1296,6 @@ void CWorldScene::CullEntitysInterior(TSList<CMapBaseObjLink, TSGetExplicitLink<
 }
 
 void CWorldScene::UpdateSortedModels() {
-    PROFILE_ZONE_N("Sort models");
     CMapEntity* entity = static_cast<CMapEntity*>(CWorldScene::sortTable.nonVisEntityList.Head());
 
     while (entity) {
@@ -1488,7 +1484,6 @@ void CWorldScene::CullEntityModels() {
 }
 
 void CWorldScene::RenderEntitys() {
-    PROFILE_ZONE_N("Entities");
     int32_t streaming = SFile::IsStreamingMode();
 
     for (uint32_t slot = 0; slot < CWorldScene::s_visibleSet.m_count; slot++) {
@@ -1583,7 +1578,6 @@ void CWorldScene::RenderChunksZoneDebug() {
 }
 
 void CWorldScene::PrepareLiquidInstances() {
-    PROFILE_ZONE_N("Liquid instances");
     CMapObjDefGroup* mapObjDefGroup = CWorldScene::sortTable.visMapObjDefGroupLiquidList.Head();
 
     while (mapObjDefGroup) {
@@ -1937,7 +1931,6 @@ int32_t s_farColoursIn = -1;
 static void DrawFarThings(const FarThings& things);
 
 void CWorldScene::RenderHorizon() {
-    PROFILE_ZONE_N("Horizon");
     static FarThings s_far;
     s_far.areas.clear();
     s_far.buildings.clear();
@@ -2086,7 +2079,6 @@ void CWorldScene::RenderFarBuildings(CMapObjGroup** groups, uint32_t count, C44M
 }
 
 void CWorldScene::RenderMapObjDefGroups() {
-    PROFILE_ZONE_N("Buildings");
     g_theGxDevicePtr->RsPush();
     STORM_ASSERT(frustumIndex < (32 - 1));
     CWorldScene::frustumIndex++;
@@ -2275,7 +2267,6 @@ void CWorldScene::CreateInversePortalList() {
 }
 
 void CWorldScene::RenderPortalList(TSGrowableArray<CPortalView>* views, int32_t interior) {
-    PROFILE_ZONE_N("Building interiors");
     if (!views->Count()) {
         return;
     }
@@ -2684,7 +2675,6 @@ CWFrustum* CWorldScene::AllocFrustum() {
 }
 
 void CWorldScene::RenderDetailDoodads() {
-    PROFILE_ZONE_N("Detail doodads");
     // The newer programs draw all of the view, or nothing of it.
     const bool isDrawn = GrassDraw::Draw();
     g_theGxDevicePtr->RsPush();
@@ -2900,8 +2890,6 @@ static void AddRenderChunk(CMapChunk& chunk) {
 }
 
 void CWorldScene::RenderChunks() {
-    PROFILE_ZONE_N("Terrain");
-
     for (CMapChunk* chunk : GroundDraw::Draw()) {
         AddRenderChunk(*chunk);
     }
@@ -3392,7 +3380,6 @@ CSortTable::CSortTable() {
 }
 
 void CWorldScene::CullSortTable(CRect* rect) {
-    PROFILE_ZONE_N("Culling");
     CWorldScene::CreateOcclusionVolumes(&CWorldScene::s_activeWorldView, CWorldScene::s_frustumCorners, 0);
     STORM_ASSERT(frustumIndex < (32 - 1));
     CWorldScene::frustumIndex++;
@@ -3420,7 +3407,6 @@ void CWorldScene::CullSortTable(CRect* rect) {
 
 void CWorldScene::Render(const C3Vector& cameraPos, float time
 ) {
-    PROFILE_ZONE_N("World scene render");
     if (!CWorldScene::s_viewerMapObjDef) {
         CWorldScene::ComputeExteriorSortDistances();
     }
@@ -3484,10 +3470,7 @@ void CWorldScene::Render(const C3Vector& cameraPos, float time
             CWorldScene::s_portalViews.SetCount(0);
         }
 
-        {
-            PROFILE_ZONE_N("Interior portal walk");
-            CWorldScene::s_viewerMapObjDef->RenderWithCallback(CWorldScene::s_viewerMapObjGroups);
-        }
+        CWorldScene::s_viewerMapObjDef->RenderWithCallback(CWorldScene::s_viewerMapObjGroups);
 
         if (CWorldScene::frustumPortalView.m_maxViewDepth < 0.0f) {
             CWorldScene::sortTable.Clear();
@@ -3497,10 +3480,7 @@ void CWorldScene::Render(const C3Vector& cameraPos, float time
         }
 
         CRect fullRect = { 0.0f, 0.0f, 1.0f, 1.0f };
-        {
-            PROFILE_ZONE_N("Cull through portal");
-            CWorldScene::CullThroughPortal(&fullRect);
-        }
+        CWorldScene::CullThroughPortal(&fullRect);
     } else {
         CWorldScene::s_cullPassStamp++;
         CRect fullRect = { 0.0f, 0.0f, 1.0f, 1.0f };
@@ -3514,10 +3494,7 @@ void CWorldScene::Render(const C3Vector& cameraPos, float time
         CWorldScene::CullSortTable(&CWorldScene::frustumPortalView.m_rect);
     }
 
-    {
-        PROFILE_ZONE_N("Cull building groups");
-        CWorldScene::CullMapObjDefGroup();
-    }
+    CWorldScene::CullMapObjDefGroup();
     MirrorDraw::Find();
     CWorldScene::UpdateSortedModels();
     CWorldScene::RunEntityLogic();
@@ -3579,18 +3556,12 @@ void CWorldScene::Render(const C3Vector& cameraPos, float time
         scene->m_flags |= CM2Scene::SCENE_FLAGS::WORLD_ANIMATION_ACTIVE;
         scene->m_levelFadeSeconds = CWorldParam::cvar_wmoLodFade->m_floatValue;
         scene->AdvanceTime(static_cast<uint32_t>(CMath::fint_(time * 1000.0f)));
-        {
-            PROFILE_ZONE_N("M2 animate");
-            scene->Animate(cameraPos);
-        }
+        scene->Animate(cameraPos);
         scene->m_flags &= ~CM2Scene::SCENE_FLAGS::WORLD_ANIMATION_ACTIVE;
     }
 
     Units::UpdateMissileTrajectoryTargeting();
-    {
-        PROFILE_ZONE_N("Shadows");
-        CShadowQuery::Update();
-    }
+    CShadowQuery::Update();
     CShaderEffect::UpdateProjMatrix();
     CWorldScene::ApplyFogState();
     PlaceFogDraw::Open();
@@ -3624,26 +3595,17 @@ void CWorldScene::Render(const C3Vector& cameraPos, float time
         }
 
         if (!s_liquidTypeId) {
-            {
-                PROFILE_ZONE_N("Sky");
-                DayNight::RenderSky(&CWorldScene::s_worldPortalView);
-            }
+            DayNight::RenderSky(&CWorldScene::s_worldPortalView);
         }
     }
 
     CWorldScene::RenderEntitys();
     CWorldScene::ResetEntitySets();
-    {
-        PROFILE_ZONE_N("Liquid procedural textures");
-        Liquid::UpdateProceduralTextures();
-    }
+    Liquid::UpdateProceduralTextures();
     CWorldScene::PrepareLiquidInstances();
 
     if ((CWorld::enables & Enables::Enable_Water) && CWorldScene::s_liquidRenderer) {
-        {
-            PROFILE_ZONE_N("Liquid flush");
-            CWorldScene::s_liquidRenderer->Flush(CWorldScene::s_activeWorldView, 0);
-        }
+        CWorldScene::s_liquidRenderer->Flush(CWorldScene::s_activeWorldView, 0);
     }
 
     CAaBox weatherBounds;

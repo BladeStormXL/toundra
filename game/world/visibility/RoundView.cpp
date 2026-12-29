@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <cmath>
 #include <vector>
-#include "engine/base/Profile.h"
 #include "engine/graphics/device/CGxDevice.h"
 #include "engine/graphics/device/Gx.h"
 #include "engine/graphics/util/Gxu.h"
@@ -214,7 +213,6 @@ void Draw(const Corners& corners, const CoarseGroundDraw::View& nearer) {
         return;
     }
 
-    PROFILE_ZONE_N("Corners of the view");
     const C44Matrix projection = g_theGxDevicePtr->m_projection;
     const CBoundingBox viewport = g_theGxDevicePtr->m_viewport;
     g_theGxDevicePtr->XformSetProjection(corners.projection);

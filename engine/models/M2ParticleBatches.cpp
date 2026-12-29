@@ -6,7 +6,6 @@
 #include <span>
 #include <vector>
 #include "engine/base/Jobs.h"
-#include "engine/base/Profile.h"
 #include "engine/graphics/device/gpu-resources/Buffer.h"
 #include "engine/graphics/device/gpu-resources/CGxBuf.h"
 #include "engine/graphics/device/gpu-resources/CGxTex.h"
@@ -290,7 +289,6 @@ namespace {
 }
 
 uint32_t CM2ParticleBatches::Write(CM2Scene* scene, M2Element* elements, const uint32_t* indices, uint32_t count) {
-    PROFILE_ZONE_N("Particle vertices");
     JOBS_ASSERT_SERIAL();
 
     s_batches.m_count = 0;

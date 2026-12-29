@@ -241,7 +241,7 @@ float CGxFont::ComputeStep(uint32_t code, uint32_t nextCode) {
     kerning.x = 0;
 
     if (FT_HAS_KERNING(theFace)) {
-        FT_Get_Kerning(theFace, leftIndex, rightIndex, ft_kerning_unscaled, &kerning);
+        FT_Get_Kerning(theFace, leftIndex, rightIndex, FT_KERNING_UNSCALED, &kerning);
 
         if (kerning.x >= 0) {
             kerning.x = 0;
