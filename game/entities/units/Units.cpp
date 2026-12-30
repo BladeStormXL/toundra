@@ -36,6 +36,7 @@
 #include "game/ecs/Ecs.h"
 #include "game/entities/appearance/CharacterChoices.h"
 #include "game/entities/appearance/CharacterComponent.h"
+#include "game/entities/appearance/CharacterOutfit.h"
 #include "game/entities/appearance/Types.h"
 #include "game/entities/effects/Effect_C.h"
 #include "game/entities/effects/Missile_C.h"
@@ -795,8 +796,8 @@ void Units::PostInit(Unit unit, uint32_t time, const CClientObjCreate& create, b
         Players::RefreshVisibleItems(Player::From(unit));
     } else {
         if (unit.State().m_appearance->m_characterComponent) {
-            CCharacterComponent::FreeComponent(unit.State().m_appearance->m_characterComponent);
-            unit.State().m_appearance->m_characterComponent = nullptr;
+            // A unit that came back has the same body, which another component dresses.
+            CharacterOutfits::TakeOff(unit.State().m_appearance->m_characterComponent);
             unit.State().m_clientFlags = (unit.State().m_clientFlags & ~UNIT_CLIENT_FLAGS::UNIT_CLIENT_FLAG_MIRROR_IMAGE_DATA_PENDING) | UNIT_CLIENT_FLAGS::UNIT_CLIENT_FLAG_COMPONENT_INITIALIZATION_PENDING;
         }
 

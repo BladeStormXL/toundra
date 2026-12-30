@@ -11,8 +11,8 @@ struct SurfaceEffects;
 
 /**
  * What the newer kits do to the surface of a unit: a glow at its edge, a look of shadow, pictures laid over it or that cut it away
- * (game/data/db2/MaterialEffectRows.h). Here is what runs and how strong it is at this time; who draws the unit reads it
- * in SurfaceEffects.
+ * (game/data/db2/MaterialEffectRows.h), a light of one colour added over the body (SpellProceduralEffectRow::TYPE_BODY_LIGHT). Here is
+ * what runs and how strong it is at this time; who draws the unit reads it in SurfaceEffects.
  *
  * How an effect runs. The rows give the times and the values, and nothing at hand says how they go together: this is chosen, and is all in
  * `ShareAt`, `ValuesOf` and `Before`, in MaterialEffects.cpp.
@@ -22,9 +22,10 @@ struct SurfaceEffects;
  *  - The fade out goes to 0 from the share of the moment it starts: when the duration is over, or when the kit ends before that. A kit
  *    that ends later changes nothing.
  *  - The curve of the row bends the share.
- *  - The share leads the value of a cover from the first of the row to the second, and multiplies the strength of a glow and of a look.
- *  - Of each of the three kinds a unit shows one at a time: that of the greatest priority, and of two the one that came last. The
- *    others run on under it.
+ *  - The share leads the value of a cover from the first of the row to the second, and multiplies the strength of a glow and of a look, and
+ *    the amount of a light.
+ *  - Of each of the four kinds a unit shows one at a time: that of the greatest priority, and of two the one that came last. The
+ *    others run on under it. The rows of a light have no priority: the last one shows, and one of black adds nothing.
  */
 namespace MaterialEffects {
 
@@ -53,8 +54,8 @@ enum class Answer : uint8_t {
     NoPicture,
 };
 
-/// Whether an effect of this type of a kit (SpellVisualKitEffectRow::Type) is one of these, and the data has its table.
-bool Plays(uint32_t effectType);
+/// Whether an effect of a kit, of this type (SpellVisualKitEffectRow::Type) and with this row, is one of these, and the data has its table.
+bool Plays(uint32_t effectType, uint32_t rowId);
 
 /// Starts an effect on a unit. The same row that the same event started for the same caster starts again.
 Answer Start(const CGObject_C* unit, uint32_t effectType, uint32_t rowId, const Origin& origin);

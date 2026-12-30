@@ -107,11 +107,13 @@ bool ChoosePrograms(const Modern::ModelKind& kind, Modern::ProgramPair& programs
 
 /// 0 for a batch itself, then the parts of an effect.
 uint32_t NumberOfPart(const Modern::ModelMaterial& material) {
+    // The keys of the kinds and of the places keep it in 3 bits.
+    static_assert(Modern::MODEL_EFFECT_PARTS <= 7);
     return material.effect ? 1 + static_cast<uint32_t>(*material.effect) : 0;
 }
 
 bool IsOfCover(Modern::ModelEffectPart part) {
-    return part != Modern::ModelEffectPart::Glow && part != Modern::ModelEffectPart::Look;
+    return part != Modern::ModelEffectPart::Glow && part != Modern::ModelEffectPart::Look && part != Modern::ModelEffectPart::BodyLight;
 }
 
 /// What the fills of a part of an effect are told beyond the batch.

@@ -20,6 +20,8 @@ struct CharacterSubject {
         Itself,
         /// One more model of it: a frame of the interface, a corpse.
         Copy,
+        /// The character in the look of somebody else. No list says that look, but what is hidden of what it wears is hidden.
+        Disguised,
     };
 
     Kind kind = Kind::Nobody;
@@ -34,6 +36,15 @@ struct CharacterSubject {
     void (*remake)(CCharacterComponent& component) = nullptr;
     /// A new look is now shown, in place of another one: who has copies of the character makes them again. Null: nobody has any.
     void (*shown)(CCharacterComponent& component) = nullptr;
+
+    bool FollowsChoices() const {
+        return this->kind == Kind::Itself || this->kind == Kind::Copy;
+    }
+
+    /// Whether its owner has the one component of the character in the world or on a screen, of which others are copies.
+    bool IsOriginal() const {
+        return this->kind == Kind::Itself || this->kind == Kind::Disguised;
+    }
 };
 
 class ComponentData {

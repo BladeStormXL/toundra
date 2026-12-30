@@ -126,12 +126,22 @@ const CreatureDisplayRow* NewerDisplay(uint32_t id) {
     return stock && stock->extendedDisplayInfoId ? nullptr : row;
 }
 
+/// The size of a body whose row has none, in yards: that of a creature without a row.
+constexpr float USUAL_WIDTH = 0.6666667f;
+constexpr float USUAL_HEIGHT = 2.0277777f;
+
 /// Which files of the models of the newer file are there, each asked once: a model without one is a model nothing can show.
+/// A newer row says by a large negative size that it has none.
 void FinishModels() {
     for (CreatureModelRow& row : g_table<CreatureModelRow>.FinishNewer()) {
         if (!row.file || !SFile::FileExists(FileKey(row.file))) {
             row.file = 0;
             LeaveOut("models of the newer file, of a file that is not there", row.id);
+        }
+
+        if (row.collisionWidth < 0.0f || row.collisionHeight < 0.0f) {
+            row.collisionWidth = USUAL_WIDTH;
+            row.collisionHeight = USUAL_HEIGHT;
         }
     }
 }

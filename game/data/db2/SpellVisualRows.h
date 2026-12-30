@@ -363,6 +363,10 @@ struct SpellProceduralEffectRow {
 
     /// The kinds of the 3.3.5 kits keep their numbers (SPELL_VISUAL_CHAR_PROC); these are newer.
     enum Type : uint32_t {
+        /// A light of one colour added over the body of the unit while the kit lasts. Deduced from the values of the rows: the value 0 is
+        /// its fade in and the value 1 its fade out, in seconds, the value 2 how much of it there is, from 0 to 1, and the value 3 its
+        /// colour, 0xRRGGBB.
+        TYPE_BODY_LIGHT = 22,
         TYPE_CHAIN = 26, ///< a chain: the value 0 names it, the value 3 says how it is held
     };
 

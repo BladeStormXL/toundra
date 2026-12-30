@@ -48,7 +48,8 @@ enum class Bones : uint8_t {
 };
 
 /// The files of pixel programs that offer fields (KnownFields.h): those of the combiners, the buildings, the ground and the sky. Not those of
-/// what a spell puts on a model, edgeglow, shadowmonk, procedural and avatar, which read fields that nothing else fills.
+/// what a spell puts on a model, edgeglow, shadowmonk, procedural, avatar, litsphere_additive_opaque and litsphere_additive_transparent, which
+/// read fields that nothing else fills.
 constexpr std::string_view FIELD_CONTAINERS[] = {
     "combiners_opaque",
     "combiners_mod",
@@ -379,6 +380,7 @@ static_assert(FieldCount<SunRaySettings>() == 1 && FieldCount<SunRayHas>() == 2)
         case ModelEffectPart::Band:
         case ModelEffectPart::CutBatch:
         case ModelEffectPart::CutDepth:
+        case ModelEffectPart::BodyLight:
             break;
     }
 }
@@ -601,7 +603,7 @@ void WalkModels(Gathering& to) {
     }
 
     // What a spell puts on the batch: every way to reach the place, with what its pixel programs know.
-    constexpr ModelEffectPart EFFECT_PARTS[] = { ModelEffectPart::Glow, ModelEffectPart::Look, ModelEffectPart::Layer, ModelEffectPart::Band, ModelEffectPart::CutBatch, ModelEffectPart::CutDepth };
+    constexpr ModelEffectPart EFFECT_PARTS[] = { ModelEffectPart::Glow, ModelEffectPart::Look, ModelEffectPart::Layer, ModelEffectPart::Band, ModelEffectPart::CutBatch, ModelEffectPart::CutDepth, ModelEffectPart::BodyLight };
     static_assert(std::size(EFFECT_PARTS) == MODEL_EFFECT_PARTS);
 
     for (ModelKind kind : effects) {
@@ -619,6 +621,28 @@ void WalkModels(Gathering& to) {
                         to.Add(programs, BonesOf(kind), CallRecords::One);
                     }
                 }
+            }
+        }
+
+        // The light over a body is lit as the batch: its pixel programs know where the lights and the shadow come from too.
+        kind.vertices = ModelVertices::Still;
+
+        for (uint32_t bits = 0; bits < 1u << 10; bits++) {
+            kind.writesDepth = Bit(bits, 0);
+            kind.unfogged = Bit(bits, 1);
+            kind.softEdge = Bit(bits, 2);
+            kind.ways.lights = Bit(bits, 3) ? LightSource::Cells : LightSource::Screen;
+            kind.ways.shadowMaps = Bit(bits, 4);
+            kind.quality.shadows = Bit(bits, 5);
+            kind.quality.occlusion = Bit(bits, 6);
+            kind.quality.localLights = Bit(bits, 7);
+            kind.quality.lightCells = Bit(bits, 8);
+            kind.quality.fullLight = Bit(bits, 9);
+
+            ProgramPair programs;
+
+            if (ChooseModelEffectPrograms(kind, ModelEffectPart::BodyLight, programs)) {
+                to.Add(programs.pixel, Bones::None, CallRecords::One);
             }
         }
     }

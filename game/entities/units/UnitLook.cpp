@@ -754,9 +754,19 @@ static void ShowUnitInFrames(CCharacterComponent& component) {
     UpdateModelForUI(Unit::From(static_cast<CGObject_C*>(component.m_data.subject.owner))->m_obj->m_guid, UI_MODEL_UPDATE_ALL);
 }
 
-/// A player in the world follows its choices.
-CharacterSubject Units::SubjectOf(Unit player) {
-    return { CharacterSubject::Kind::Itself, player->m_obj->m_guid.m_guid, player.Object(), &RemakeUnit, &ShowUnitInFrames };
+CharacterSubject Units::SubjectOf(Unit unit) {
+    if (!(unit->m_obj->m_type & TYPE_PLAYER)) {
+        return {};
+    }
+
+    const UnitAppearance& appearance = *unit.State().m_appearance;
+    const bool hasOwnBody = appearance.m_modelData && (appearance.m_modelData->flags & CreatureModelRow::MODEL_FLAGS::IS_PLAYER_MODEL);
+
+    if (!hasOwnBody || appearance.m_displayInfoExtra || (unit.Fields().unitFieldFlags2 & UNIT_FLAGS2::UNIT_FLAG2_MIRROR_IMAGE)) {
+        return { CharacterSubject::Kind::Disguised, unit->m_obj->m_guid.m_guid, unit.Object(), nullptr, &ShowUnitInFrames };
+    }
+
+    return { CharacterSubject::Kind::Itself, unit->m_obj->m_guid.m_guid, unit.Object(), &RemakeUnit, &ShowUnitInFrames };
 }
 
 int32_t Units::InitializeExtendedDisplay(Unit unit, Player player, BOOL hasDisplayInfo) {
@@ -789,10 +799,7 @@ int32_t Units::InitializeExtendedDisplay(Unit unit, Player player, BOOL hasDispl
         }
     }
 
-    if (player && !hasDisplayInfo) {
-        data.subject = Units::SubjectOf(unit);
-    }
-
+    data.subject = Units::SubjectOf(unit);
     data.model2 = unit->m_worldModel;
     data.flags ^= (data.flags ^ (static_cast<uint32_t>(Units::IsActivePlayer(unit)) << ComponentData::DATA_BITS::HIGH_RESOLUTION_BIT_INDEX)) & ComponentData::DATA_FLAGS::HIGH_RESOLUTION;
     STORM_ASSERT(data.model2);
@@ -919,6 +926,10 @@ int32_t Units::InitializeComponent(Unit unit) {
         Units::InitializeExtendedDisplay(unit, Player::From(unit), 0);
     } else {
         unit.State().m_appearance->m_characterComponent = CharacterOutfits::Bare(*unit->m_worldModel, unit.State().m_appearance->m_modelData);
+
+        if (CCharacterComponent* component = unit.State().m_appearance->m_characterComponent) {
+            component->Follow(Units::SubjectOf(unit));
+        }
     }
 
     if (!(unit->m_obj->m_type & TYPE_PLAYER) || !Players::RefreshVisibleItems(Player::From(unit))) {
@@ -1135,6 +1146,7 @@ void Units::OnReceiveMirrorImageDataFromServer(Unit unit, CDataStore* msg) {
         // The look may have been asked for twice: the second answer takes the place of the first.
         CharacterOutfits::TakeOff(component);
         component = CharacterOutfits::Dress(*unit->m_worldModel, unit.State().m_appearance->m_modelData, outfit);
+        component->Follow(Units::SubjectOf(unit));
 
         if (const uint32_t tabard = outfit.items.back()) {
             const ItemDisplayInfoRec* itemRec = g_table<ItemDisplayInfoRec>.Find(tabard);
@@ -1159,6 +1171,7 @@ void Units::OnReceiveMirrorImageDataFromServer(Unit unit, CDataStore* msg) {
         CharacterOutfits::TakeOff(component);
         component = CCharacterComponent::AllocComponent();
         data.preferences.m_classId = 0;
+        data.subject = Units::SubjectOf(unit);
         data.model2 = unit->m_worldModel;
         STORM_ASSERT(data.model2);
         data.model2->m_refCount++;
