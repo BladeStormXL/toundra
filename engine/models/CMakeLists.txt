@@ -4,6 +4,7 @@ add_library(Model2 STATIC
     DetailLevels.cpp
     DetailSettings.cpp
     ExtraModel.cpp
+    FarModels.cpp
     M2Cache.cpp
     M2ElementSort.cpp
     M2Light.cpp

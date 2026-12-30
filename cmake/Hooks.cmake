@@ -39,6 +39,7 @@ set(TOUNDRA_HOOKS_OUT
     game/world/queries/CWorldMath.cpp
     # The models: their animation, their detail, their lights, their order, their draws.
     engine/models/DetailLevels.cpp
+    engine/models/FarModels.cpp
     engine/models/M2ElementSort.cpp
     engine/models/M2Light.cpp
     engine/models/M2LightRecords.cpp
