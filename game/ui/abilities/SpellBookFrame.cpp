@@ -493,7 +493,7 @@ void CGSpellBook::AddKnownSpell(int32_t spellId, BOOL notify, int32_t learned) {
 
         WOWGUID requester = { 0 };
         requester.m_guid = static_cast<uint32_t>(spellId) | WOWGUID_SPELL_QUERY_TAG;
-        CreatureStats_C* creature = g_creatureDBCache.GetRecord(spell->Effect(0).misc, requester, CGSpellBook::CompanionCallback, reinterpret_cast<void*>(static_cast<intptr_t>(notify)), false);
+        CreatureStats_C* creature = g_creatureDBCache.GetRecord(spell->Effect(0).misc, requester, CGSpellBook::CompanionCallback, notify ? &s_pendingCompanions : nullptr, false);
 
         if (!creature) {
             s_pendingCompanions++;
@@ -1088,6 +1088,7 @@ void PrefetchSpellVisuals(int32_t spellId) {
     }
 }
 
+/// Any param but null: the player is told of the companion.
 void CGSpellBook::CompanionCallback(int32_t id, const WOWGUID& guid, void* param, bool success) {
     if (s_pendingCompanions <= 0) {
         return;

@@ -1,4 +1,7 @@
+#include <array>
+#include <bit>
 #include <climits>
+#include <cstddef>
 #include <vector>
 #include "game/spells/Spell_C.h"
 #include "game/spells/NewerVisuals.h"
@@ -3644,7 +3647,7 @@ void Spell_C_GetMinMaxPoints(const SpellRec* spell, uint32_t effectIndex, float*
         level = 0;
     }
 
-    CUnreal perLevel = *reinterpret_cast<const CUnreal*>(&spell->Effect(effectIndex).pointsPerLevel);
+    CUnreal perLevel = std::bit_cast<CUnreal>(spell->Effect(effectIndex).pointsPerLevel);
     CUnreal minValue = CUnreal::FromInt(spell->Effect(effectIndex).basePoints + 1) + perLevel * CUnreal::FromInt(level);
     CUnreal maxValue = CUnreal::FromInt(spell->Effect(effectIndex).basePoints + spell->Effect(effectIndex).dieSides) + perLevel * CUnreal::FromInt(level);
 
@@ -7698,8 +7701,15 @@ static void Spell_C_CreateSpellWorldObject(const GameObjectDisplayInfoRec* rec) 
     }
 }
 
+/// A place for each count of a cast, whose address tells GameObjectStatsCallback which cast asked.
+static std::array<std::byte, 256> s_castMarks;
+
+static void* MarkOf(const PendingSpellCast* cast) {
+    return &s_castMarks[static_cast<uint8_t>(cast->m_data.m_castCount)];
+}
+
 static void GameObjectStatsCallback(int32_t id, const WOWGUID& guid, void* param, bool success) {
-    if (!s_targetingSpell || s_targetingSpell->m_data.m_castCount != static_cast<uint8_t>(reinterpret_cast<uintptr_t>(param))) {
+    if (!s_targetingSpell || param != MarkOf(s_targetingSpell)) {
         return;
     }
 
@@ -8291,7 +8301,7 @@ bool Spell_C_CastSpell(Unit caster, int32_t spellId, Item item, WOWGUID target, 
                 }
 
                 WOWGUID guid = { static_cast<uint64_t>(static_cast<int64_t>(spell->m_ID)) | WOWGUID_SPELL_QUERY_TAG };
-                GameObjectStats_C* stats = g_gameObjectDBCache.GetRecord(spell->Effect(i).misc, guid, GameObjectStatsCallback, reinterpret_cast<void*>(static_cast<uintptr_t>(s_targetingSpell->m_data.m_castCount)), false);
+                GameObjectStats_C* stats = g_gameObjectDBCache.GetRecord(spell->Effect(i).misc, guid, GameObjectStatsCallback, MarkOf(s_targetingSpell), false);
 
                 if (stats) {
                     const GameObjectDisplayInfoRec* display = g_table<GameObjectDisplayInfoRec>.Find(stats->m_displayID);
