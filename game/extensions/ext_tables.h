@@ -3851,6 +3851,10 @@ typedef struct ext_tables_api {
      * Who gives the tables: one for all of them; null for both functions takes it back. From ext_host_start on, EXT_HOST_STAGE_ARCHIVES
      * and EXT_HOST_STAGE_ENGINE included. 1; 0 for one function without the other, and once the client has begun to read its tables.
      * Main thread. A table `use_newer` of "rows" said no to is not asked for.
+     *
+     * The client asks for all of them in one go, and never again. Its main thread does nothing else before every other thread has come
+     * back from its last `open` or `fill`, whatever they answered: from the function of set_giver of "rows" on, and in all that is called
+     * later on the main thread, none of them is in your functions. A client that ends on an error of its own promises nothing.
      */
     int (*set_giver)(ext_table_open open, ext_table_fill fill, void* user);
 
@@ -3862,10 +3866,13 @@ typedef struct ext_tables_api {
      *
      * Null, and 0 in `count`, for a table without newer rows, for what is no table of the list, before the client has read all its
      * tables, and once it closes. `count` may be null. Any thread, without a lock.
+     *
+     * So it is null in `open` and in `fill` for every table, the one `needs` names among them, though that one is filled: keep yourself
+     * what you need of its rows to give the next one.
      */
     const void* (*rows)(const ext_wanted_table* table, uint32_t* count);
 
-    /* The row of a number among these; null when none has it. Any thread, without a lock. */
+    /* The row of a number among these; null when none has it, and whenever `rows` is. Any thread, without a lock. */
     const void* (*row)(const ext_wanted_table* table, int32_t id);
 } ext_tables_api;
 

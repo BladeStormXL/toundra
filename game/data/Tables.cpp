@@ -259,6 +259,7 @@ std::vector<StockTable> ReadAll() {
 
     read();
 
+    // Promised to who gives the newer tables: no thread is in its functions any more when this one goes on.
     for (std::thread& helper : helpers) {
         helper.join();
     }
