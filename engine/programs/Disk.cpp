@@ -78,7 +78,7 @@ bool Insist(const std::function<bool()>& step, uint32_t& error) {
 bool Move(const fs::path& from, const fs::path& to, std::string& error) {
     uint32_t reason = 0;
 
-    if (Insist([&] { return MoveFileExW(Long(from).c_str(), Long(to).c_str(), MOVEFILE_WRITE_THROUGH) != 0; }, reason)) {
+    if (Insist([&] { return MoveFileExW(Long(from).c_str(), Long(to).c_str(), MOVEFILE_WRITE_THROUGH | MOVEFILE_COPY_ALLOWED) != 0; }, reason)) {
         return true;
     }
 

@@ -85,7 +85,7 @@ static std::optional<std::filesystem::path> ClientFolder() {
 /// The same lines in a file of the folder of the server's programs, once it is there: the log of an extension host may keep errors only.
 static void KeepLog(const std::filesystem::path& client) {
     constexpr uintmax_t MOST_LOG = 1 << 20;
-    const std::filesystem::path path = client / "Extensions.server" / "log.txt";
+    const std::filesystem::path path = ProgramFolder::OwnPlace(client) / "log.txt";
     std::error_code failed;
     std::string kept;
 

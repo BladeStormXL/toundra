@@ -98,7 +98,19 @@ class ProgramFolder::Hold {
 
 // ---- The record
 
-ProgramFolder::ProgramFolder(const fs::path& client, WaitFunc wait) : m_client(Tidy(client)), m_own(m_client / "Extensions.server"), m_wait(std::move(wait)) {
+ProgramFolder::ProgramFolder(const fs::path& client, WaitFunc wait) : m_client(Tidy(client)), m_own(OwnPlace(m_client)), m_wait(std::move(wait)) {
+    // Until build 4940 it lay beside Extensions. When it cannot be moved, what it knew is only which files a server had put there.
+    if (const fs::path former = this->m_client / OWN_FOLDER; IsFolder(former) && !IsThere(this->m_own)) {
+        std::string reason;
+
+        if (!MakeFolder(this->m_own.parent_path(), reason) || !Move(former, this->m_own, reason)) {
+            this->m_notes.push_back(reason);
+        }
+    }
+}
+
+fs::path ProgramFolder::OwnPlace(const fs::path& client) {
+    return client / "Data" / OWN_FOLDER;
 }
 
 ProgramFolder::~ProgramFolder() = default;
@@ -392,7 +404,7 @@ ProgramFolder::Verdict ProgramFolder::Check(const ProgramList& list, std::string
     // A change that was cut before its end is ended by Install.
     if (!work.IsEmpty() || record.isChanging) {
         if (work.IsEmpty()) {
-            wrong = "Extensions.server";
+            wrong = OWN_FOLDER;
         }
 
         this->LetGo();
