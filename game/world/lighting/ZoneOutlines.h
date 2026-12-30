@@ -67,7 +67,8 @@ void Sort(std::vector<Outline>& outlines);
 /**
  * How deep a place is in an outline: FULL_DEPTH from the margin inside the line on, half of it on the line, 0 the margin outside it. Under the
  * top and over the bottom the light comes over the same length, but all of it inside: the files have outlines of the same line one over the
- * other that share 100 yards of height, and in the middle of those both are whole.
+ * other that share 100 yards of height, and in the middle of those both are whole. One that is less high than twice that length is whole in the
+ * middle of its height.
  *
  * @param place  as OnGround gives it
  */

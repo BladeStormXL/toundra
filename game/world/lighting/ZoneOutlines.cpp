@@ -116,7 +116,8 @@ float ZoneOutlines::DepthAt(const Outline& outline, const C2Vector& place, float
         return 0.0f;
     }
 
-    const float inHeight = std::min(height - outline.low, outline.high - height) * (FULL_DEPTH / MARGIN);
+    const float margin = std::min(MARGIN, 0.5f * (outline.high - outline.low));
+    const float inHeight = std::min(height - outline.low, outline.high - height) / margin * FULL_DEPTH;
     return std::max(std::min(MARGIN - SignedDistance(outline.points, place), inHeight), 0.0f);
 }
 
