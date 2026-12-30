@@ -2782,8 +2782,8 @@ typedef struct ext_effect_points {
     uint32_t struct_size;
     uint32_t spell;   /* the one whose effect is read: the one the text names with "$12345s1", not the one of the text */
     uint32_t stage;   /* EXT_POINTS_ */
-    uint32_t effect;  /* 0 to 2; the first of `effects` */
-    uint32_t effects; /* those the number reads, a bit each: 1, 2 and 4 */
+    uint32_t effect;  /* its place, 0 to 31 as the `index` of ext_spell_effect; the first of `effects` */
+    uint32_t effects; /* those the number reads, a bit each: 1 for the place 0, 2 for the place 1, 4 for the place 2... */
     uint32_t stacks;  /* of the aura shown; 1 elsewhere */
     uint32_t pet;     /* 1 for a spell of the pet */
     uint32_t slot;    /* of the aura on `unit`, as SMSG_AURA_UPDATE counts them; EXT_NO_SLOT for anything but the tooltip of an aura */
