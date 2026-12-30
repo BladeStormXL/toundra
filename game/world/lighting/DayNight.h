@@ -16,6 +16,7 @@
 #include "engine/storm/stpl.h"
 #include "engine/services/Types.h"
 #include "game/world/lighting/LightState.h"
+#include "game/world/lighting/SkyboxBlend.h"
 
 class LightFloatBandRec;
 class LightIntBandRec;
@@ -51,13 +52,6 @@ struct CurrentLight {
     static const uint32_t NUM_SUN_CLOUD_COLORS = 5;
     static const uint32_t NUM_WATER_COLORS = 4;
 
-    struct SkyboxBlend {
-        uint32_t m_id;
-        float m_weight;
-        /// The row of the id. The 3.3.5 file and the newer one may both have a row of one id: the id alone does not say which.
-        const LightSkyboxRow* m_row = nullptr;
-    };
-
     CImVector ambient;
     CImVector diffuse;
     CImVector ShadowOpacity;
@@ -77,7 +71,7 @@ struct CurrentLight {
     float waterDeepAlpha;
     float oceanShallowAlpha;
     float oceanDeepAlpha;
-    SkyboxBlend skyboxes [3];
+    SkyboxBlend skyboxes [SKYBOX_BLENDS];
     uint32_t cloudTypeId;
     float cloudWeight;
     /// The ambient light from the horizon and from the ground. The 3.3.5 bands have one ambient: both are then that one.

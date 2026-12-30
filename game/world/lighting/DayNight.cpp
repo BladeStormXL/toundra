@@ -706,7 +706,8 @@ float DayNight::InterpTable(const C2Vector* table, uint32_t count, float t) {
     return fraction * (to - from) + from;
 }
 
-void DayNight::BlendOutputs(CurrentLight* dst, const CurrentLight* src, float t) {
+/** Blends a light over another by a part from 0 to 1: all of it but the skyboxes. */
+static void BlendBands(DayNight::CurrentLight* dst, const DayNight::CurrentLight* src, float t) {
     CImVector color;
 
     DayNight::ColorLerpBytes(&color, &dst->ambient, &src->ambient, t);
@@ -757,34 +758,13 @@ void DayNight::BlendOutputs(CurrentLight* dst, const CurrentLight* src, float t)
     dst->oceanShallowAlpha = src->oceanShallowAlpha < dst->oceanShallowAlpha ? dst->oceanShallowAlpha - (dst->oceanShallowAlpha - src->oceanShallowAlpha) * t : dst->oceanShallowAlpha + (src->oceanShallowAlpha - dst->oceanShallowAlpha) * t;
     dst->oceanDeepAlpha = src->oceanDeepAlpha < dst->oceanDeepAlpha ? dst->oceanDeepAlpha - (dst->oceanDeepAlpha - src->oceanDeepAlpha) * t : dst->oceanDeepAlpha + (src->oceanDeepAlpha - dst->oceanDeepAlpha) * t;
 
-    uint32_t skyboxId = src->skyboxes[0].m_id;
-    const LightSkyboxRow* skyboxRow = src->skyboxes[0].m_row;
-
-    if (skyboxId && t > 0.0f) {
-        for (int32_t i = 0; i < 3; i++) {
-            CurrentLight::SkyboxBlend& skybox = dst->skyboxes[i];
-
-            if (skybox.m_id == skyboxId && skybox.m_row == skyboxRow) {
-                skybox.m_weight += t;
-
-                if (skybox.m_weight > 1.0f) {
-                    skybox.m_weight = 1.0f;
-                }
-
-                break;
-            }
-
-            if (!skybox.m_id) {
-                skybox.m_weight = t;
-                skybox.m_id = skyboxId;
-                skybox.m_row = skyboxRow;
-                break;
-            }
-        }
-    }
-
     dst->cloudWeight = t;
     dst->cloudTypeId = src->cloudTypeId;
+}
+
+void DayNight::BlendOutputs(CurrentLight* dst, const CurrentLight* src, float t) {
+    BlendBands(dst, src, t);
+    DayNight::AddSkybox(dst->skyboxes, src->skyboxes[0], t);
 }
 
 CImVector DayNight::DarkenColor(CImVector color, float scale) {
@@ -1105,13 +1085,8 @@ void DayNight::BlendAreaLight(CurrentLight* dst, const LightRow* light, int32_t 
     NoteBlend(light, part, blend);
 }
 
-void DayNight::BlendZoneLight(CurrentLight* dst, const LightRow* light, int32_t underwater, float maxFade, float distPct) {
-    CurrentLight blend;
-
-    if (!DayNight::BlendAreaLightColors(&blend, light, underwater)) {
-        return;
-    }
-
+/** How much a light weighs by the depth of the place in its outline: from 0 to 1. */
+static float WeightAtDepth(float distPct) {
     float fade = (100.0f - distPct) * 0.01f;
     float weight;
 
@@ -1125,18 +1100,14 @@ void DayNight::BlendZoneLight(CurrentLight* dst, const LightRow* light, int32_t 
         }
     }
 
-    const float part = maxFade <= weight ? maxFade : weight;
-    DayNight::BlendOutputs(dst, &blend, part);
+    return weight;
+}
 
-    if (!ZoneLights::AreFromTables()) {
-        // The row may be that of a sphere too: what the sphere has left is told apart.
-        NoteBlend(nullptr, part, blend);
-        return;
-    }
-
+/** Notes a light of an outline of the newer tables for the covers. */
+static void NoteOutlineLight(const LightRow* light, float part) {
     // Two outlines may name one light: together they cover what either does.
     const auto end = s_outlineLights.begin() + s_outlineLightCount;
-    const auto same = std::find_if(s_outlineLights.begin(), end, [&](const OutlineLight& entry) { return entry.light == light; });
+    const auto same = std::find_if(s_outlineLights.begin(), end, [&](const DayNight::OutlineLight& entry) { return entry.light == light; });
 
     if (same != end) {
         same->weight += (1.0f - same->weight) * part;
@@ -1144,7 +1115,30 @@ void DayNight::BlendZoneLight(CurrentLight* dst, const LightRow* light, int32_t 
         *end = { light, part };
         s_outlineLightCount++;
     }
+}
 
+void DayNight::BlendZoneLight(CurrentLight* dst, const LightRow* light, int32_t underwater, float maxFade, float distPct) {
+    CurrentLight blend;
+
+    if (!DayNight::BlendAreaLightColors(&blend, light, underwater)) {
+        return;
+    }
+
+    const float weight = WeightAtDepth(distPct);
+    const float part = maxFade <= weight ? maxFade : weight;
+
+    if (!ZoneLights::AreFromTables()) {
+        DayNight::BlendOutputs(dst, &blend, part);
+        // The row may be that of a sphere too: what the sphere has left is told apart.
+        NoteBlend(nullptr, part, blend);
+        return;
+    }
+
+    // An outline may be inside another: the skyboxes under it go with the colours, or that of the large one would be whole until the small one
+    // hides it all, and then gone at once.
+    BlendBands(dst, &blend, part);
+    DayNight::CoverSkyboxes(dst->skyboxes, blend.skyboxes[0], part);
+    NoteOutlineLight(light, part);
     NoteBlend(light, part, blend);
 }
 
@@ -2676,7 +2670,7 @@ static void NoLight(DayNight::CurrentLight& bands) {
         color = white;
     }
 
-    for (DayNight::CurrentLight::SkyboxBlend& skybox : bands.skyboxes) {
+    for (DayNight::SkyboxBlend& skybox : bands.skyboxes) {
         skybox.m_id = 0;
         skybox.m_weight = 0.0f;
         skybox.m_row = nullptr;
@@ -2746,7 +2740,7 @@ static void PublishState(const DayNight::CurrentLight& bands) {
     state.skyboxRow = nullptr;
     float most = 0.0f;
 
-    for (const DayNight::CurrentLight::SkyboxBlend& blend : bands.skyboxes) {
+    for (const DayNight::SkyboxBlend& blend : bands.skyboxes) {
         if (blend.m_id && blend.m_row && blend.m_weight > most) {
             most = blend.m_weight;
             state.skybox = blend.m_id;
@@ -2987,7 +2981,7 @@ void DayNight::SetColors(int32_t liquidStatus, float liquidDepth) {
 
     uint32_t count = 0;
 
-    for (CurrentLight::SkyboxBlend* blend = info.bands.skyboxes; blend < info.bands.skyboxes + 3; blend++) {
+    for (SkyboxBlend* blend = info.bands.skyboxes; blend < info.bands.skyboxes + 3; blend++) {
         if (count >= 3) {
             break;
         }
