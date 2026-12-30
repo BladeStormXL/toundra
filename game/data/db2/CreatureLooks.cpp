@@ -104,12 +104,17 @@ const CreatureDisplayRow* StockDisplay(uint32_t id) {
     return g_table<CreatureDisplayRow>.FindStock(id);
 }
 
-/// The row of the newer file for a look, when the client can make a creature of it.
+/// The row of the newer file for a look, when the client can make a creature of it. The look of a race is the newer body
+/// of that race, also where the newer file has a row under the same id: that one still names the old body.
 const CreatureDisplayRow* NewerDisplay(uint32_t id) {
+    if (const CreatureDisplayRow* body = CharacterLooks::DisplayOfRace(id)) {
+        return body;
+    }
+
     const CreatureDisplayRow* row = g_table<CreatureDisplayRow>.FindNewer(id);
 
     if (!row) {
-        return CharacterLooks::DisplayOfRace(id);
+        return nullptr;
     }
 
     if (row->extendedDisplayInfoId) {
