@@ -38,6 +38,8 @@ struct Origin {
     WOWGUID starter{};
     /// Something ends its kit. A row without a duration is refused without.
     bool isEnded = false;
+    /// How much of what it adds to the surface is seen. What cuts the surface away stays as it is.
+    float seen = 1.0f;
 };
 
 enum class Answer : uint8_t {

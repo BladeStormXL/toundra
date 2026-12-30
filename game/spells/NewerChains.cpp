@@ -255,6 +255,10 @@ bool NewerChains::Held::Follow(uint32_t now) {
             bolt.id = bolts.Add(nullptr, nullptr, bolt.row);
             bolts.GetTempPtr(bolt.id)->SetTextures(bolt.textures);
             bolt.shows = true;
+
+            if (this->m_asked.seen < 1.0f) {
+                bolts.GetTempPtr(bolt.id)->SetSeen(this->m_asked.seen);
+            }
         }
 
         if (bolt.shows) {

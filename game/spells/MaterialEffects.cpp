@@ -248,7 +248,7 @@ void ValuesOf(const Effect& effect, uint32_t now, SurfaceEffects& shown) {
         case SpellVisualKitEffectRow::TYPE_EDGE_GLOW:
             if (share > 0.0f && effect.glow.strength > 0.0f) {
                 shown.values.glow = effect.glow;
-                shown.values.glow->strength *= share;
+                shown.values.glow->strength *= share * effect.origin.seen;
             }
 
             break;
@@ -256,8 +256,8 @@ void ValuesOf(const Effect& effect, uint32_t now, SurfaceEffects& shown) {
         case SpellVisualKitEffectRow::TYPE_SHADOWY:
             if (share > 0.0f) {
                 shown.values.look = effect.look;
-                shown.values.look->middleStrength *= share;
-                shown.values.look->edgeStrength *= share;
+                shown.values.look->middleStrength *= share * effect.origin.seen;
+                shown.values.look->edgeStrength *= share * effect.origin.seen;
             }
 
             break;
@@ -272,8 +272,9 @@ void ValuesOf(const Effect& effect, uint32_t now, SurfaceEffects& shown) {
 
             ModelCover& cover = shown.values.cover.emplace(effect.cover.whole);
             const float seconds = Shown(effect, now);
-            cover.share = std::max(value, 0.0f);
-            cover.edgeStrength *= share;
+            const float seen = cover.isLaidOver ? effect.origin.seen : 1.0f;
+            cover.share = std::max(value, 0.0f) * seen;
+            cover.edgeStrength *= share * seen;
 
             for (size_t i = 0; i < cover.pictures.size(); i++) {
                 // The pictures repeat: only the part of a whole one counts, and stays exact however long it lasts.

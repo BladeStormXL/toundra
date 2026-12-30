@@ -20,9 +20,10 @@ namespace NewerMissiles {
  * caster has it in the hand already.
  *
  * @param attachment  an attachment of the model of the caster, -1: none, and nothing shows
+ * @param seen        how much of it is seen, beside what its row says
  * @return            null when nothing can show; what is returned leaves the caster with the last who shares it
  */
-std::shared_ptr<CM2Model> Hold(Unit caster, int32_t attachment, const SpellVisualEffectNameRow& name, FileKey file);
+std::shared_ptr<CM2Model> Hold(Unit caster, int32_t attachment, const SpellVisualEffectNameRow& name, FileKey file, float seen);
 
 /**
  * Takes from the box the missile held for this row of the spell, null when there is none.

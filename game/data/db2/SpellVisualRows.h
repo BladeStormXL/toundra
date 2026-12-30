@@ -140,8 +140,7 @@ struct SpellVisualEventRow {
 /**
  * A kit: what is seen and heard at one moment of a spell. What it does is said by its SpellVisualKitEffect rows.
  *
- * Not read: 0 how much it fills the screen, 1 another kit to fall back on, 4 to 7 what to play in its place when the player asks for the
- * fewest effects and for fewer, 8 two words of flags, which are not those of a 3.3.5 kit.
+ * Not read: 0 how much it fills the screen, 1 another kit to fall back on, 8 two words of flags, which are not those of a 3.3.5 kit.
  */
 struct SpellVisualKitRow {
     static constexpr Formats::TableFiles FILES = { .newer = "SpellVisualKit", .layout = 0xC069D9C4, .with = "SpellVisual" };
@@ -150,6 +149,9 @@ struct SpellVisualKitRow {
     /// The kit waits a time between the two before it plays.
     uint32_t delayMin = 0;
     uint32_t delayMax = 0;
+    /// When the player asks for the fewest effects, and for fewer.
+    DensityFilter minimumFilter;
+    DensityFilter reducedFilter;
 
     static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
@@ -157,6 +159,10 @@ struct SpellVisualKitRow {
             { offsetof(SpellVisualKitRow, id), Formats::COLUMN_ID, 1, U32 },
             { offsetof(SpellVisualKitRow, delayMin), 2, 1, U32, 16 },
             { offsetof(SpellVisualKitRow, delayMax), 3, 1, U32, 16 },
+            { offsetof(SpellVisualKitRow, minimumFilter) + offsetof(DensityFilter, type), 4, 1, U32 },
+            { offsetof(SpellVisualKitRow, minimumFilter) + offsetof(DensityFilter, param), 5, 1, U32 },
+            { offsetof(SpellVisualKitRow, reducedFilter) + offsetof(DensityFilter, type), 6, 1, U32 },
+            { offsetof(SpellVisualKitRow, reducedFilter) + offsetof(DensityFilter, param), 7, 1, U32 },
         };
         return COLUMNS;
     }

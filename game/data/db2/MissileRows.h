@@ -33,11 +33,24 @@ struct MissileMotionRow {
     }
 };
 
+/// What becomes of a kit or of a missile when the player asks for fewer effects of the others: SpellDensity.h.
+struct DensityFilter {
+    enum Type : uint32_t {
+        TYPE_NONE = 0,         ///< nothing changes
+        TYPE_LESS_VISIBLE = 1,
+        TYPE_LEFT_OUT = 2,
+        TYPE_OTHER_ROW = 3,    ///< the kit or the missile `param` plays in its place
+    };
+
+    uint32_t type = 0; ///< one that is not known counts as none
+    uint32_t param = 0;
+};
+
 /**
  * One missile of a set: its model, where it leaves and lands, how it flies.
  *
  * Not read: 7 and 8 the positioners of its start and its end, 15 a level of clutter, 16 how long it stays in its target, in milliseconds
- * (0: 5000), 17, of no known meaning, 18 to 21 two filters of density.
+ * (0: 5000), 17, of no known meaning.
  */
 struct SpellVisualMissileRow {
     static constexpr Formats::TableFiles FILES = { .newer = "SpellVisualMissile", .layout = 0xEC765EB2, .with = "SpellVisual" };
@@ -67,6 +80,9 @@ struct SpellVisualMissileRow {
     /// The motion it flies by: MissileMotions.h.
     uint32_t missileMotionId = 0;
     uint32_t animKitId = 0;
+    /// When the player asks for the fewest effects, and for fewer.
+    DensityFilter minimumFilter;
+    DensityFilter reducedFilter;
 
     static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
@@ -85,6 +101,10 @@ struct SpellVisualMissileRow {
             { offsetof(SpellVisualMissileRow, flags), 12, 1, U32 },
             { offsetof(SpellVisualMissileRow, missileMotionId), 13, 1, U32 },
             { offsetof(SpellVisualMissileRow, animKitId), 14, 1, U32 },
+            { offsetof(SpellVisualMissileRow, minimumFilter) + offsetof(DensityFilter, type), 18, 1, U32 },
+            { offsetof(SpellVisualMissileRow, minimumFilter) + offsetof(DensityFilter, param), 19, 1, U32 },
+            { offsetof(SpellVisualMissileRow, reducedFilter) + offsetof(DensityFilter, type), 20, 1, U32 },
+            { offsetof(SpellVisualMissileRow, reducedFilter) + offsetof(DensityFilter, param), 21, 1, U32 },
         };
         return COLUMNS;
     }

@@ -23,6 +23,7 @@ enum ChoiceNumber : uint32_t {
     PROJECTED_TEXTURES,
     TEXTURE_RESOLUTION,
     OUTLINE_MODE,
+    SPELL_DENSITY,
 };
 
 // The levels each choice has, and what the highest of them gives, are known. What graphicsQuality gives below 9 is a guess: 6 is taken for the
@@ -40,6 +41,7 @@ constexpr Choice CHOICES[] = {
     { "graphicsProjectedTextures", "The pictures that spells lay on the ground (0-1)", 2, { 0, 0, 0, 1, 1, 1, 1, 1, 1, 1 } },
     { "graphicsTextureResolution", "How large the textures are (0-2)", 3, { 0, 0, 1, 1, 1, 2, 2, 2, 2, 2 } },
     { "graphicsOutlineMode", "The lines around what the pointer is over, the target, and what can be looted or used (0-2), 0 for none", 3, { 0, 0, 1, 1, 1, 2, 2, 2, 2, 2 } },
+    { "graphicsSpellDensity", "How much is seen of the spells of the other players of the group or raid (0-2): the essential, less, everything", 3, { 0, 1, 1, 1, 1, 1, 1, 1, 1, 2 } },
 };
 
 constexpr const Choice* Of(ChoiceNumber number) {
@@ -116,6 +118,8 @@ constexpr Setting SETTINGS[] = {
     { "componentTextureLevel", Of(TEXTURE_RESOLUTION), { 8, 8, 9 } },
 
     { "OutlineEngineMode", Of(OUTLINE_MODE), { 0, 1, 2 } },
+
+    { "spellVisualDensityFilterSetting", Of(SPELL_DENSITY), { 1, 2, 4 } },
 
     // Ours: in no choice of the newer client. They are what a weak card needs at the lowest levels.
     { "localLights", BY_QUALITY, { 0, 1, 1, 1, 1, 1, 1, 1, 1, 1 } },

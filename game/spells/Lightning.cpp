@@ -345,6 +345,7 @@ CLightning::CLightning() {
     std::ranges::fill(this->mTexOffset, 0.0f);
     this->mFrame = 0;
     this->mFrameTimer = 0.0f;
+    this->mSeen = 1.0f;
     this->mFlags = RUNTIME_FLAGS::FLAG_NONE;
     this->mWaveAngle = 0.0f;
     this->mWaveSpin = 0.0f;
@@ -358,8 +359,24 @@ CLightning::CLightning() {
 
 CLightning::~CLightning() = default;
 
+void CLightning::SetSeen(float seen) {
+    const auto part = [seen](uint8_t value) { return static_cast<uint8_t>(std::lround(static_cast<float>(value) * seen)); };
+    this->mSeen = seen;
+    this->mColor.a = part(this->mColor.a);
+
+    // These add the colour without a look at its alpha.
+    if (this->mRec->blendMode == GxBlend_NoAlphaAdd || this->mRec->blendMode == GxBlend_Screen || this->mRec->blendMode == GxBlend_BlendAdd) {
+        this->mColor.r = part(this->mColor.r);
+        this->mColor.g = part(this->mColor.g);
+        this->mColor.b = part(this->mColor.b);
+    }
+
+    std::fill_n(this->mColors.m_data, this->mColors.Count(), this->mColor);
+}
+
 void CLightning::Init(const SpellChainRow* chainEffects) {
     this->mRec = chainEffects;
+    this->mSeen = 1.0f;
     this->mWidthCurve = chainEffects->widthCurveId ? Curves::Playable(chainEffects->widthCurveId) : Curves::Points();
     this->mColor.a = chainEffects->alpha;
     this->mColor.r = chainEffects->red;
@@ -923,7 +940,13 @@ void CLightning::DrawStrip(int32_t start, int32_t count, float length) {
     emissive.r = this->mColor.r;
     emissive.a = 0xFF;
     g_theGxDevicePtr->RsSet(GxRs_MatEmissive, *reinterpret_cast<int32_t*>(&emissive));
-    const uint32_t blend = std::min(this->mRec->blendMode, static_cast<uint32_t>(GxBlends_Last - 1));
+    uint32_t blend = std::min(this->mRec->blendMode, static_cast<uint32_t>(GxBlends_Last - 1));
+
+    // One that is whole, or whole but for its holes, is laid over what is behind it to be seen in part.
+    if (this->mSeen < 1.0f && blend < GxBlend_Alpha) {
+        blend = GxBlend_Alpha;
+    }
+
     g_theGxDevicePtr->RsSet(GxRs_DepthWrite, blend == GxBlend_Alpha);
     g_theGxDevicePtr->RsSet(GxRs_BlendingMode, static_cast<int32_t>(blend));
     GxRsDefault(GxRs_AlphaRef);

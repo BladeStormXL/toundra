@@ -55,6 +55,7 @@ struct Asked {
     WOWGUID from{};
     std::vector<WOWGUID> to; ///< in their order; none: to the place
     C3Vector place;
+    float seen = 1.0f; ///< how much of the chain is seen
 };
 
 /// Whether a kit asks for a chain by this procedure.

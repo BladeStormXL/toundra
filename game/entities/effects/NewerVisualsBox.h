@@ -6,6 +6,7 @@
 #include <vector>
 #include "engine/math/C3Vector.h"
 #include "game/entities/objects/WGUID.h"
+#include "game/spells/SpellDensity.h"
 
 class CM2Model;
 class CMissile;
@@ -30,6 +31,7 @@ struct RunningNewerVisuals {
         const SpellVisualRow* visual = nullptr; ///< null: the kit of an emote, on the unit itself
         const SpellVisualEventRow* event = nullptr;
         const SpellVisualKitModelAttachRow* attach = nullptr; ///< this model alone, null: the whole kit
+        SpellDensity::Played kit;                             ///< what plays for the kit of the event, for a start
         uint32_t spellId = 0;
         WOWGUID caster{};
         WOWGUID target{};
@@ -50,7 +52,7 @@ struct RunningNewerVisuals {
     /// A missile the unit holds while it casts: it shows on the unit, and is the one that flies then.
     struct Held {
         uint32_t spellId = 0;
-        const SpellVisualMissileRow* missile = nullptr;
+        const SpellVisualMissileRow* missile = nullptr; ///< the one that shows, which another may have asked for in its place
         std::shared_ptr<CM2Model> model; ///< on the model of the unit, which it leaves with the last who shares it
         bool castOver = false;           ///< the cast went: without a flight for it by the next frame, it goes
     };
@@ -60,6 +62,7 @@ struct RunningNewerVisuals {
         uint32_t tag = 0; ///< the tag of the effect that is its model, 0: it has none
         const SpellVisualRow* visual = nullptr;
         const SpellVisualMissileRow* missile = nullptr;
+        float seen = 1.0f; ///< how much of its model, 0: it flies without
         uint32_t spellId = 0;
         WOWGUID target{}; ///< whom it follows, none: it flies to a place
         C3Vector from;

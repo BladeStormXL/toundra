@@ -315,7 +315,7 @@ void CEffect::TakeNewerModel(const NewerModel& what) {
         this->m_model->SetEventCallback(&CEffect::EffectEvent, std::bit_cast<uintptr_t>(this));
         // Its fade, not its own alpha: the model multiplies it with what is seen of the model it is on, and fades its
         // particles and its ribbons by it too.
-        this->m_model->SetFadeAlpha(what.name ? CEffect::OpacityOf(*what.name) : 1.0f);
+        this->m_model->SetFadeAlpha((what.name ? CEffect::OpacityOf(*what.name) : 1.0f) * what.seen);
         // Last: a model whose file is in memory calls it here, and its animations put their own callback in place.
         this->m_model->SetLoadedCallback(&CEffect::CreateModelFromEffect, this);
     }

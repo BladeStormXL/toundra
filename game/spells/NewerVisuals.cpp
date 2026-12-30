@@ -58,6 +58,7 @@
 #include "game/spells/AnimKits.h"
 #include "game/spells/EffectModels.h"
 #include "game/spells/Positioners.h"
+#include "game/spells/SpellDensity.h"
 #include "game/spells/UnitAnimKits.h"
 #include "game/ui/framework/GameUI.h"
 #include "game/world/World.h"
@@ -66,6 +67,7 @@
 namespace {
 
 using Event = SpellVisualEventRow::Event;
+using SpellDensity::Played;
 using Struck = RunningNewerVisuals::Struck;
 
 // ---- The lists: the events of a visual, the effects of a kit, the missiles of a set.
@@ -686,7 +688,7 @@ void CoverModel(const CEffect& effect, const SpellVisualEffectNameRow& name) {
     }
 }
 
-void ShowModel(const NewerVisuals::Moment& moment, const SpellVisualEventRow& row, const SpellVisualKitModelAttachRow& attach, const Where& where) {
+void ShowModel(const NewerVisuals::Moment& moment, const SpellVisualEventRow& row, const SpellVisualKitModelAttachRow& attach, float seen, const Where& where) {
     const SpellVisualEffectNameRow* name = g_table<SpellVisualEffectNameRow>.Find(attach.effectNameId);
 
     if (!name) {
@@ -699,6 +701,7 @@ void ShowModel(const NewerVisuals::Moment& moment, const SpellVisualEventRow& ro
     what.attach = &attach;
     what.drawn = KitVariation::DrawPlacement(attach);
     what.name = name;
+    what.seen = seen;
     what.spellId = moment.spellId;
     what.starter = StarterOf(moment, row, where, false);
     what.caster = OwnerOf(row, moment.caster);
@@ -998,14 +1001,8 @@ const char* MissingTable(uint32_t type) {
     }
 }
 
-/**
- * Plays the kit of an event on what Resolve found.
- *
- * @param only  this model of the kit alone, after its own delay; null: the whole kit, whose delayed models are put off
- */
-void PlayKit(const NewerVisuals::Moment& moment, const SpellVisualEventRow& row, const SpellVisualKitModelAttachRow* only, const Where& where);
-
-bool PutOff(const NewerVisuals::Moment& moment, const SpellVisualEventRow& row, const SpellVisualKitModelAttachRow* only, uint32_t delayMs, bool end) {
+/// @param kit  what plays for the kit of the event, once the delay of a start is over
+bool PutOff(const NewerVisuals::Moment& moment, const SpellVisualEventRow& row, const SpellVisualKitModelAttachRow* only, const Played& kit, uint32_t delayMs, bool end) {
     CGObject_C* holder = OfAura(row.startEvent) ? nullptr : ObjectOf(moment.caster);
 
     if (!holder) {
@@ -1024,6 +1021,7 @@ bool PutOff(const NewerVisuals::Moment& moment, const SpellVisualEventRow& row, 
     later.visual = moment.visual;
     later.event = &row;
     later.attach = only;
+    later.kit = kit;
     later.spellId = moment.spellId;
     later.caster = moment.caster;
     later.target = moment.target;
@@ -1075,8 +1073,33 @@ void Drop(CGObject_C* holder, const SpellVisualEventRow& row, uint32_t spellId, 
     }
 }
 
+/// Ends what else this row started: the tints, the opacities and what is on the surface. A row that starts the same kit again takes its own
+/// back by itself; this is for one that starts less of it or another kit, which no row does as long as everything is seen.
+void DropOther(CGObject_C* holder, const SpellVisualEventRow& row, uint32_t spellId, WOWGUID caster) {
+    const WOWGUID owner = OwnerOf(row, caster);
+
+    if (Unit unit = UnitOf(holder)) {
+        NewerProcedures::End(unit, [&](const CEffect& effect) { return effect.m_newerEvent == &row && effect.m_spellId == spellId && effect.m_newerCaster == owner; });
+    }
+
+    MaterialEffects::End(holder, [&](const MaterialEffects::Origin& origin, bool) { return origin.event == &row && origin.spellId == spellId && origin.caster == owner; });
+}
+
+void PlaySoundsOfChain(const NewerVisuals::Moment& moment, const SpellVisualEventRow& row, uint32_t chainId, const Where& where) {
+    for (const uint32_t soundId : NewerChains::SoundsOf(chainId)) {
+        PlaySound(moment, row, soundId, where);
+    }
+}
+
 /// Ties the caster of the spell to others with a chain, which the object of the event holds, and plays its sounds.
-void PlayChain(const NewerVisuals::Moment& moment, const SpellVisualEventRow& row, NewerChains::Asked asked, const Where& where) {
+void PlayChain(const NewerVisuals::Moment& moment, const SpellVisualEventRow& row, NewerChains::Asked asked, const Played& kit, const Where& where) {
+    // Of one that is left out the sounds stay, where it would have shown.
+    if (kit.IsLeftOut()) {
+        PlaySoundsOfChain(moment, row, asked.chainId, where);
+        return;
+    }
+
+    asked.seen = kit.seen;
     // What nothing would end has the time of its own rows.
     asked.lasts = asked.lasts && (!OneShot(row) || Closing(row.startEvent));
     CEffect* effect = new (SMemAlloc(sizeof(CEffect), __FILE__, __LINE__, 0)) CEffect();
@@ -1104,10 +1127,7 @@ void PlayChain(const NewerVisuals::Moment& moment, const SpellVisualEventRow& ro
             effect->MoveToOrphanList();
         }
 
-        for (const uint32_t soundId : NewerChains::SoundsOf(asked.chainId)) {
-            PlaySound(moment, row, soundId, where);
-        }
-
+        PlaySoundsOfChain(moment, row, asked.chainId, where);
         s_counts.chains++;
     } else {
         LeftOut(NewerVisuals::REASON_CHAIN, asked.chainId, "the chain");
@@ -1116,15 +1136,28 @@ void PlayChain(const NewerVisuals::Moment& moment, const SpellVisualEventRow& ro
     effect->Release();
 }
 
-/// Shows a procedure of a kit on the unit the event is on. One at a place has no unit.
-void PlayProcedure(const NewerVisuals::Moment& moment, const SpellVisualEventRow& row, uint32_t procedureId, const Where& where) {
+/// Whether the procedure of a kit draws a chain.
+bool IsChain(const SpellVisualKitEffectRow& effect) {
+    const SpellProceduralEffectRow* procedure = effect.effectType == SpellVisualKitEffectRow::TYPE_PROCEDURE ? g_table<SpellProceduralEffectRow>.Find(effect.effect) : nullptr;
+    return procedure && NewerChains::IsChain(*procedure);
+}
+
+/// Shows a procedure of a kit on the unit the event is on. One at a place has no unit. Of a kit that is less visible only the chains are: the
+/// trails of the weapons, the tints, the flashes and the opacity of the unit keep their full strength.
+///
+/// @param chains  what plays for its chains (PlayKit): one that is of another kit does not start here
+void PlayProcedure(const NewerVisuals::Moment& moment, const SpellVisualEventRow& row, uint32_t procedureId, const Played& kit, const Played& chains, const Where& where) {
     const SpellProceduralEffectRow* procedure = g_table<SpellProceduralEffectRow>.Find(procedureId);
     Unit unit = where.inWorld ? nullptr : UnitOf(where.holder);
 
     if (!procedure) {
         LeftOut(NewerVisuals::REASON_ROW_MISSING, procedureId, "the procedure row");
     } else if (NewerChains::IsChain(*procedure)) {
-        PlayChain(moment, row, NewerChains::OfProcedure(moment, *procedure, where.inWorld), where);
+        if (chains.rowId == kit.rowId) {
+            PlayChain(moment, row, NewerChains::OfProcedure(moment, *procedure, where.inWorld), chains, where);
+        }
+    } else if (kit.IsLeftOut()) {
+        return;
     } else if (!unit || !NewerProcedures::Plays(*procedure)) {
         LeftOut(NewerVisuals::REASON_PROCEDURE, procedure->type, unit ? "the kind of procedure" : "at a place, the kind of procedure");
     } else if (NewerProcedures::Lasts(*procedure) && OneShot(row) && !Closing(row.startEvent)) {
@@ -1140,7 +1173,7 @@ void PlayProcedure(const NewerVisuals::Moment& moment, const SpellVisualEventRow
 }
 
 /// Shows what an effect of a kit does to the surface of the unit the event is on.
-void ShowOnSurface(const NewerVisuals::Moment& moment, const SpellVisualEventRow& row, const SpellVisualKitEffectRow& effect, const Where& where) {
+void ShowOnSurface(const NewerVisuals::Moment& moment, const SpellVisualEventRow& row, const SpellVisualKitEffectRow& effect, float seen, const Where& where) {
     if (where.inWorld || !UnitOf(where.holder)) {
         LeftOut(NewerVisuals::REASON_SURFACE, effect.effectType, "not on a unit, the type of effect");
         return;
@@ -1152,6 +1185,7 @@ void ShowOnSurface(const NewerVisuals::Moment& moment, const SpellVisualEventRow
     origin.caster = OwnerOf(row, moment.caster);
     origin.starter = StarterOf(moment, row, where, true);
     origin.isEnded = !OneShot(row) || Closing(row.startEvent);
+    origin.seen = seen;
 
     switch (MaterialEffects::Start(where.holder, effect.effectType, effect.effect, origin)) {
         case MaterialEffects::Answer::Started:
@@ -1172,41 +1206,79 @@ void ShowOnSurface(const NewerVisuals::Moment& moment, const SpellVisualEventRow
     }
 }
 
-void PlayKit(const NewerVisuals::Moment& moment, const SpellVisualEventRow& row, const SpellVisualKitModelAttachRow* only, const Where& where) {
+/// What an event starts when nobody asked for fewer effects.
+Played KitOf(const SpellVisualEventRow& row) {
+    return { static_cast<uint32_t>(row.kitId) };
+}
+
+/// Whether an effect is something to see: a kit that is left out keeps its sounds and the animation of its unit. A chain and the procedures
+/// say so themselves.
+bool IsSeen(uint32_t effectType) {
+    switch (effectType) {
+        case SpellVisualKitEffectRow::TYPE_SOUND:
+        case SpellVisualKitEffectRow::TYPE_UNIT_SOUND:
+        case SpellVisualKitEffectRow::TYPE_ANIMATION:
+        case SpellVisualKitEffectRow::TYPE_BEAM:
+        case SpellVisualKitEffectRow::TYPE_PROCEDURE:
+            return false;
+        default:
+            return true;
+    }
+}
+
+/**
+ * Plays the kit of an event on what Resolve found.
+ *
+ * All it starts is of the row of the event, whichever kit plays: the end finds it by that row. The animations are always those of the kit of
+ * the event. A cast, a channel and an aura read them from it for as long as they last, and would not know of another.
+ *
+ * @param only    this model of the kit alone, after its own delay; null: the whole kit, whose delayed models are put off
+ * @param kit     what plays for the kit of the event
+ * @param chains  the same for its chains, which are of the caster alone even where the unit shows the rest once for several
+ */
+void PlayKit(const NewerVisuals::Moment& moment, const SpellVisualEventRow& row, const SpellVisualKitModelAttachRow* only, const Played& kit, const Played& chains, const Where& where) {
     if (only) {
-        ShowModel(moment, row, *only, where);
+        ShowModel(moment, row, *only, kit.seen, where);
         return;
     }
 
-    const SpellVisualKitRow* kit = g_table<SpellVisualKitRow>.Find(static_cast<uint32_t>(row.kitId));
-
-    if (!kit) {
-        LeftOut(NewerVisuals::REASON_KIT_MISSING, static_cast<uint32_t>(row.kitId), "the kit");
+    if (!g_table<SpellVisualKitRow>.Find(kit.rowId)) {
+        LeftOut(NewerVisuals::REASON_KIT_MISSING, kit.rowId, "the kit");
         return;
     }
 
-    const std::span<const SpellVisualKitEffectRow* const> effects = EffectsOf(static_cast<uint32_t>(row.kitId));
+    const std::span<const SpellVisualKitEffectRow* const> effects = EffectsOf(kit.rowId);
+    const bool isOther = kit.rowId != static_cast<uint32_t>(row.kitId);
+    const bool hasItsChains = chains.rowId == kit.rowId;
 
-    if (effects.empty()) {
+    if (effects.empty() && !isOther) {
         s_counts.leftOut[NewerVisuals::REASON_KIT_EMPTY]++;
         return;
     }
 
     if (!OneShot(row)) {
         Drop(where.holder, row, moment.spellId, moment.caster);
+
+        if (!SpellDensity::IsEverything()) {
+            DropOther(where.holder, row, moment.spellId, moment.caster);
+        }
     }
 
     s_counts.events++;
 
     for (const SpellVisualKitEffectRow* effect : effects) {
+        if (kit.IsLeftOut() && IsSeen(effect->effectType)) {
+            continue;
+        }
+
         switch (effect->effectType) {
             case SpellVisualKitEffectRow::TYPE_MODEL_ATTACH: {
                 const SpellVisualKitModelAttachRow* attach = g_table<SpellVisualKitModelAttachRow>.Find(effect->effect);
 
                 if (!attach) {
                     LeftOut(NewerVisuals::REASON_ROW_MISSING, effect->effect, "the row of a model on a kit");
-                } else if (!Milliseconds(attach->startDelay) || !PutOff(moment, row, attach, Milliseconds(attach->startDelay), false)) {
-                    ShowModel(moment, row, *attach, where);
+                } else if (!Milliseconds(attach->startDelay) || !PutOff(moment, row, attach, kit, Milliseconds(attach->startDelay), false)) {
+                    ShowModel(moment, row, *attach, kit.seen, where);
                 }
 
                 break;
@@ -1217,7 +1289,10 @@ void PlayKit(const NewerVisuals::Moment& moment, const SpellVisualEventRow& row,
                 break;
 
             case SpellVisualKitEffectRow::TYPE_ANIMATION:
-                PlayAnimation(moment, row, effect->effect, where);
+                if (!isOther) {
+                    PlayAnimation(moment, row, effect->effect, where);
+                }
+
                 break;
 
             case SpellVisualKitEffectRow::TYPE_CAMERA:
@@ -1227,7 +1302,7 @@ void PlayKit(const NewerVisuals::Moment& moment, const SpellVisualEventRow& row,
             case SpellVisualKitEffectRow::TYPE_SHADOWY:
             case SpellVisualKitEffectRow::TYPE_DISSOLVE:
             case SpellVisualKitEffectRow::TYPE_EDGE_GLOW:
-                ShowOnSurface(moment, row, *effect, where);
+                ShowOnSurface(moment, row, *effect, kit.seen, where);
                 break;
 
             case SpellVisualKitEffectRow::TYPE_UNIT_SOUND:
@@ -1238,7 +1313,10 @@ void PlayKit(const NewerVisuals::Moment& moment, const SpellVisualEventRow& row,
                 break;
 
             case SpellVisualKitEffectRow::TYPE_BEAM:
-                PlayChain(moment, row, NewerChains::OfBeam(moment, effect->effect, where.inWorld), where);
+                if (hasItsChains) {
+                    PlayChain(moment, row, NewerChains::OfBeam(moment, effect->effect, where.inWorld), chains, where);
+                }
+
                 break;
 
             case SpellVisualKitEffectRow::TYPE_PROCEDURE:
@@ -1255,18 +1333,67 @@ void PlayKit(const NewerVisuals::Moment& moment, const SpellVisualEventRow& row,
         }
     }
 
+    for (const SpellVisualKitEffectRow* effect : isOther ? EffectsOf(static_cast<uint32_t>(row.kitId)) : std::span<const SpellVisualKitEffectRow* const>()) {
+        if (effect->effectType == SpellVisualKitEffectRow::TYPE_ANIMATION) {
+            PlayAnimation(moment, row, effect->effect, where);
+        }
+    }
+
     for (const SpellVisualKitEffectRow* effect : effects) {
         if (effect->effectType == SpellVisualKitEffectRow::TYPE_PROCEDURE) {
-            PlayProcedure(moment, row, effect->effect, where);
+            PlayProcedure(moment, row, effect->effect, kit, chains, where);
+        }
+    }
+
+    for (const SpellVisualKitEffectRow* effect : hasItsChains ? std::span<const SpellVisualKitEffectRow* const>() : EffectsOf(chains.rowId)) {
+        if (IsChain(*effect)) {
+            PlayProcedure(moment, row, effect->effect, chains, chains, where);
+        } else if (effect->effectType == SpellVisualKitEffectRow::TYPE_BEAM) {
+            PlayChain(moment, row, NewerChains::OfBeam(moment, effect->effect, where.inWorld), chains, where);
         }
     }
 }
 
-void StartRow(const NewerVisuals::Moment& moment, const SpellVisualEventRow& row, const SpellVisualKitModelAttachRow* only) {
+/// Who gave the unit the auras of this spell that it shows.
+std::vector<WOWGUID> GiversOf(Unit unit, uint32_t spellId) {
+    std::vector<WOWGUID> givers;
+
+    for (uint32_t index = 0; index < Units::GetAuraCount(unit); index++) {
+        if (unit.State().m_auras->m_handItemSpellIds[index] == spellId) {
+            const WOWGUID creator = unit.State().m_auras->m_shownCreators[index];
+            givers.push_back(creator ? creator : unit->m_obj->m_guid);
+        }
+    }
+
+    return givers;
+}
+
+/// What plays for the kit of an event once the time has come, from the answer for the caster alone. A unit shows an aura once for all who gave
+/// it: that of another of the group must not take away one's own, a stranger's or a creature's. Once these are gone, what shows stays whole
+/// until the aura ends or starts again.
+Played SharedOf(const NewerVisuals::Moment& moment, const SpellVisualEventRow& row, const Played& kit) {
+    const Played whole = KitOf(row);
+
+    if (row.startEvent != Event::EVENT_AURA_START || (kit.rowId == whole.rowId && kit.seen == whole.seen)) {
+        return kit;
+    }
+
+    const Unit bearer = UnitOf(ObjectOf(moment.target));
+    return bearer ? SpellDensity::Shared(whole.rowId, kit, GiversOf(bearer, moment.spellId), ClntObjMgrGetActivePlayer()) : kit;
+}
+
+void StartRow(const NewerVisuals::Moment& moment, const SpellVisualEventRow& row, const SpellVisualKitModelAttachRow* only, const Played& kit) {
+    const Played shown = SharedOf(moment, row, kit);
+
+    // The kit has started again since, whole, and has put off this model for itself.
+    if (only && (shown.rowId != kit.rowId || shown.seen != kit.seen)) {
+        return;
+    }
+
     Where where;
 
     if (Resolve(moment, row, where, true)) {
-        PlayKit(moment, row, only, where);
+        PlayKit(moment, row, only, shown, kit, where);
     }
 }
 
@@ -1327,15 +1454,8 @@ void EndChainsOfAura(CGObject_C* bearer, const SpellVisualRow& visual, uint32_t 
 
 /// Whether the unit still shows an aura of this spell that this caster gave.
 bool HasAuraOf(Unit unit, uint32_t spellId, WOWGUID caster) {
-    for (uint32_t index = 0; index < Units::GetAuraCount(unit); index++) {
-        const WOWGUID creator = unit.State().m_auras->m_shownCreators[index];
-
-        if (unit.State().m_auras->m_handItemSpellIds[index] == spellId && (creator ? creator : unit->m_obj->m_guid) == caster) {
-            return true;
-        }
-    }
-
-    return false;
+    const std::vector<WOWGUID> givers = GiversOf(unit, spellId);
+    return std::find(givers.begin(), givers.end(), caster) != givers.end();
 }
 
 /// Of an aura the unit has of another caster too, forgets what waited to start for the caster whose aura goes.
@@ -1431,11 +1551,23 @@ int32_t LeavesFrom(const SpellVisualRow& visual, const SpellVisualMissileRow& mi
     return missile.attachment >= 0 ? missile.attachment : visual.missileAttachment;
 }
 
+/// The row that plays for one of a set.
+const SpellVisualMissileRow* RowOf(const SpellVisualMissileRow& missile, const Played& played) {
+    return played.rowId == missile.id ? &missile : g_table<SpellVisualMissileRow>.Find(played.rowId);
+}
+
 /// The caster shows the missiles of the visual while it casts.
 void HoldMissiles(Unit caster, const SpellVisualRow& visual, uint32_t spellId) {
-    for (const SpellVisualMissileRow* missile : MissilesOf(visual.missileSetId)) {
+    for (const SpellVisualMissileRow* own : MissilesOf(visual.missileSetId)) {
+        const Played played = SpellDensity::OfMissile(*own, caster->m_obj->m_guid);
+
+        if (played.IsLeftOut()) {
+            continue;
+        }
+
+        const SpellVisualMissileRow* missile = RowOf(*own, played);
         const SpellVisualEffectNameRow* name = g_table<SpellVisualEffectNameRow>.Find(missile->effectNameId);
-        std::shared_ptr<CM2Model> model = name && !OfCaster(*name) && !EffectModels::IsNamed(*name) ? NewerMissiles::Hold(caster, LeavesFrom(visual, *missile), *name, FileOf(*name)) : nullptr;
+        std::shared_ptr<CM2Model> model = name && !OfCaster(*name) && !EffectModels::IsNamed(*name) ? NewerMissiles::Hold(caster, LeavesFrom(visual, *missile), *name, FileOf(*name), played.seen) : nullptr;
 
         if (RunningNewerVisuals* box = model ? BoxOf(caster.Object(), true) : nullptr) {
             box->held.push_back({ spellId, missile, std::move(model) });
@@ -1448,18 +1580,13 @@ int32_t CountOf(const SpellVisualMissileRow* missile) {
     return missile && missile->missileMotionId ? MissileMotions::CountOf(static_cast<int32_t>(missile->missileMotionId)) : 1;
 }
 
-/**
- * Shows the model of a missile that leaves, with its sound and the path it flies.
- *
- * @param index  which of the `count` missiles of its motion it is
- */
-void ShowMissile(Unit caster, RunningNewerVisuals::Flight& flight, const NewerVisuals::GoTargets& targets, int32_t index, int32_t count) {
-    const SpellVisualMissileRow& missile = *flight.missile;
-    const SpellVisualEffectNameRow* name = g_table<SpellVisualEffectNameRow>.Find(missile.effectNameId);
+/// The effect that shows the model of a missile that leaves, for the caller to release; null when it cannot be shown, which is counted.
+CEffect* ShowMissileModel(Unit caster, RunningNewerVisuals::Flight& flight, const NewerVisuals::GoTargets& targets) {
+    const SpellVisualEffectNameRow* name = g_table<SpellVisualEffectNameRow>.Find(flight.missile->effectNameId);
 
     if (!name) {
-        LeftOut(NewerVisuals::REASON_MISSILE_MODEL, missile.effectNameId, "the model row of a missile");
-        return;
+        LeftOut(NewerVisuals::REASON_MISSILE_MODEL, flight.missile->effectNameId, "the model row of a missile");
+        return nullptr;
     }
 
     NewerModel what;
@@ -1469,14 +1596,15 @@ void ShowMissile(Unit caster, RunningNewerVisuals::Flight& flight, const NewerVi
 
         if (!what.model) {
             LeftOut(NewerVisuals::REASON_MISSILE_MODEL, name->id, "what the caster does not have, of the model row");
-            return;
+            return nullptr;
         }
     } else if (what.model = NewerMissiles::LetGo(flight.held); !what.model && !GiveModel(*name, what)) {
         s_counts.leftOut[NewerVisuals::REASON_MISSILE_MODEL]++;
-        return;
+        return nullptr;
     }
 
     what.name = name;
+    what.seen = flight.seen;
     what.spellId = flight.spellId;
     what.callback = &CGObject_C::LoopEffectHandler;
     what.tag = flight.tag = s_nextTag++;
@@ -1489,6 +1617,22 @@ void ShowMissile(Unit caster, RunningNewerVisuals::Flight& flight, const NewerVi
     effect->AddNewerInWorld(caster.Object(), what, flight.from, Heading(flight.from, flight.to), WOWGUID());
     CoverModel(*effect, *name);
     s_counts.missiles++;
+    return effect;
+}
+
+/**
+ * Sends a missile that leaves: its model, its sound and the path it flies. One that is left out has the two others all the same: the script of
+ * its motion may change its speed, and it arrives when it would have.
+ *
+ * @param index  which of the `count` missiles of its motion it is
+ */
+void ShowMissile(Unit caster, RunningNewerVisuals::Flight& flight, const NewerVisuals::GoTargets& targets, int32_t index, int32_t count) {
+    const SpellVisualMissileRow& missile = *flight.missile;
+    CEffect* const effect = flight.seen > 0.0f ? ShowMissileModel(caster, flight, targets) : nullptr;
+
+    if (!effect && flight.seen > 0.0f) {
+        return;
+    }
 
     const int32_t soundId = static_cast<int32_t>(missile.soundId);
     const bool sounds = soundId && SI2::SoundKitExists(soundId);
@@ -1501,11 +1645,14 @@ void ShowMissile(Unit caster, RunningNewerVisuals::Flight& flight, const NewerVi
         led.m_targetGuid = flight.target;
         led.m_spellID = flight.spellId;
         led.m_speed = led.m_baseSpeed = (flight.to - flight.from).Mag() * 1000.0f / static_cast<float>(flight.duration);
-        led.m_scale = effect->NewerScale(1.0f, 1.0f);
         led.m_missileIndex = index;
         led.m_missileCount = count;
         led.m_soundKitID = sounds ? soundId : 0;
-        led.m_model = effect->m_model;
+
+        if (effect) {
+            led.m_scale = effect->NewerScale(1.0f, 1.0f);
+            led.m_model = effect->m_model;
+        }
 
         if (led.m_model) {
             led.m_model->m_refCount++;
@@ -1516,7 +1663,7 @@ void ShowMissile(Unit caster, RunningNewerVisuals::Flight& flight, const NewerVi
 
         const C44Matrix placed = led.MoveLed(flight.to, 0.0f);
 
-        if (led.HasPath()) {
+        if (effect && led.HasPath()) {
             effect->MoveInWorld(placed);
         }
 
@@ -1525,7 +1672,9 @@ void ShowMissile(Unit caster, RunningNewerVisuals::Flight& flight, const NewerVi
         }
     }
 
-    effect->Release();
+    if (effect) {
+        effect->Release();
+    }
 
     if (sounds) {
         s_counts.sounds++;
@@ -1554,14 +1703,18 @@ void Launch(Unit caster, const SpellVisualRow& visual, const SpellRec& spell, co
     const uint32_t now = OsGetAsyncTimeMs();
 
     for (size_t index = 0; index < std::max<size_t>(missiles.size(), 1); index++) {
-        const SpellVisualMissileRow* missile = missiles.empty() ? nullptr : missiles[index];
+        const SpellVisualMissileRow* const own = missiles.empty() ? nullptr : missiles[index];
+        const Played played = own ? SpellDensity::OfMissile(*own, caster->m_obj->m_guid) : Played();
+        const SpellVisualMissileRow* const missile = own ? RowOf(*own, played) : nullptr;
         RunningNewerVisuals::Flight flight = plan;
         flight.visual = &visual;
         flight.missile = missile;
+        flight.seen = played.seen;
         flight.spellId = static_cast<uint32_t>(spell.m_ID);
         flight.from = PointOf(caster.Object(), missile ? LeavesFrom(visual, *missile) : -1, missile ? missile->castOffset : none);
 
-        if (missile && box) {
+        // The caster still holds one that is left out only since: it goes with the end of the cast.
+        if (missile && box && !played.IsLeftOut()) {
             flight.held = NewerMissiles::Take(*box, flight.spellId, *missile, flight.from);
         }
 
@@ -1706,12 +1859,13 @@ const SpellVisualEventRow& EmoteEvent(uint32_t kitId) {
     return row;
 }
 
+/// Nobody casts an emote: it is always whole.
 void StartOfEmote(CGObject_C* holder, const SpellVisualEventRow& row, const SpellVisualKitModelAttachRow* only) {
     NewerVisuals::Moment moment = MomentOf(nullptr, 0, Event::EVENT_AURA_START, holder->m_obj->m_guid, holder->m_obj->m_guid);
     moment.ofEmote = true;
     Where where;
     where.holder = holder;
-    PlayKit(moment, row, only, where);
+    PlayKit(moment, row, only, KitOf(row), KitOf(row), where);
 }
 
 void EndOfEmote(CGObject_C* holder, const SpellVisualEventRow& row) {
@@ -1840,8 +1994,8 @@ const SpellVisualRow* NewerVisuals::Of(const SpellRec* spell) {
 }
 
 /// How long an event waits before its kit plays: its own delay, then that of the kit, drawn here once.
-static uint32_t DelayOf(const SpellVisualEventRow& row) {
-    const SpellVisualKitRow* kit = g_table<SpellVisualKitRow>.Find(static_cast<uint32_t>(row.kitId));
+static uint32_t DelayOf(const SpellVisualEventRow& row, const Played& played) {
+    const SpellVisualKitRow* kit = g_table<SpellVisualKitRow>.Find(played.rowId);
     return static_cast<uint32_t>(std::max(row.startMinOffsetMs, 0)) + (kit ? KitVariation::DrawDelay(*kit) : 0);
 }
 
@@ -1855,11 +2009,13 @@ void NewerVisuals::Start(const Moment& moment) {
             continue;
         }
 
-        if (const uint32_t delay = DelayOf(*row); delay && PutOff(moment, *row, nullptr, delay, false)) {
+        const Played kit = SpellDensity::OfKit(static_cast<uint32_t>(row->kitId), moment.caster);
+
+        if (const uint32_t delay = DelayOf(*row, kit); delay && PutOff(moment, *row, nullptr, kit, delay, false)) {
             continue;
         }
 
-        StartRow(moment, *row, nullptr);
+        StartRow(moment, *row, nullptr, kit);
     }
 }
 
@@ -1874,7 +2030,7 @@ void NewerVisuals::End(const Moment& moment) {
 
     // An end that has its own delay comes later, for its row alone.
     for (const SpellVisualEventRow* row : EventsOf(*visual)) {
-        if (row->endEvent == moment.event && row->endMinOffsetMs > 0 && !moment.failed && PutOff(moment, *row, nullptr, static_cast<uint32_t>(row->endMinOffsetMs), true)) {
+        if (row->endEvent == moment.event && row->endMinOffsetMs > 0 && !moment.failed && PutOff(moment, *row, nullptr, Played(), static_cast<uint32_t>(row->endMinOffsetMs), true)) {
             delayed.push_back(row);
         }
     }
@@ -2354,7 +2510,7 @@ void NewerVisuals::Tick() {
                     EndOn(on, later.spellId, later.caster, [&](const SpellVisualEventRow& row, bool) { return &row == later.event; });
                 }
             } else {
-                StartRow(moment, *later.event, later.attach);
+                StartRow(moment, *later.event, later.attach, later.kit);
             }
         }
 

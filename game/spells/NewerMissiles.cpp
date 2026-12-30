@@ -12,7 +12,7 @@
 #include "game/entities/units/UnitWeapons.h"
 #include "game/world/World.h"
 
-std::shared_ptr<CM2Model> NewerMissiles::Hold(Unit caster, int32_t attachment, const SpellVisualEffectNameRow& name, FileKey file) {
+std::shared_ptr<CM2Model> NewerMissiles::Hold(Unit caster, int32_t attachment, const SpellVisualEffectNameRow& name, FileKey file, float seen) {
     CM2Model* const body = caster->GetObjectModel();
 
     if (attachment < 0 || file.IsEmpty() || !body || !body->IsLoaded(0, 0) || !body->HasAttachment(static_cast<uint32_t>(attachment))) {
@@ -29,7 +29,7 @@ std::shared_ptr<CM2Model> NewerMissiles::Hold(Unit caster, int32_t attachment, c
     const float bodySize = CMath::sqrt_(world.a0 * world.a0 + world.a1 * world.a1 + world.a2 * world.a2);
     const float size = CEffect::MissileScaleOf(name);
     model->SetWorldTransform(C3Vector(0.0f, 0.0f, 0.0f), -HALF_PI, bodySize > 0.0f ? size / bodySize : size);
-    model->SetFadeAlpha(CEffect::OpacityOf(name));
+    model->SetFadeAlpha(CEffect::OpacityOf(name) * seen);
     model->AttachToParent(body, static_cast<uint32_t>(attachment), nullptr, 0);
 
     return std::shared_ptr<CM2Model>(model, [](CM2Model* held) {
