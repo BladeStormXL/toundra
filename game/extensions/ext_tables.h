@@ -11,14 +11,14 @@ extern "C" {
 /*
  * The tables the client gives to its extension host DLL behind get(name, version) of ext_host_api.h: "lua",
  * "interface", "net", "files", "widgets", "objects", "xml", "progress", "shaders", "looks", "rows", "drawing",
- * "characters", "variables", "spells", "amounts", "items", "sound", "stages", "addons", "hooks" and "speaker", each with the version
- * its section names. This header stands alone.
+ * "characters", "variables", "spells", "amounts", "items", "sound", "stages", "addons", "hooks", "speaker", "models" and "tables", each
+ * with the version its section names. This header stands alone.
  *
  * Every function of "lua", "interface", "net", "files", "widgets", "objects", "xml", "looks", "drawing", "characters",
  * "variables", "spells", "amounts", "items", "sound", "stages", "addons", "hooks" and "speaker" is called on the main thread, the one
  * that calls ext_host_start; from another thread it does nothing and answers 0, null or -1. The few exceptions say so.
- * The functions of "progress", "shaders" and "rows" may be called from any thread, but the three of "rows" about what the
- * client reads.
+ * The functions of "progress", "shaders", "rows" and "tables" may be called from any thread, but the three of "rows" about what the
+ * client reads and `set_giver` of "tables".
  *
  * Strings are the client's own bytes, zero-terminated unless a length is given. A function pointer given to the client
  * is null to remove it. When the DLL is unloaded the client forgets every function it was given: a script that still
@@ -55,6 +55,7 @@ extern "C" {
 #define EXT_HOOKS_VERSION 1u
 #define EXT_SPEAKER_VERSION 1u
 #define EXT_MODELS_VERSION 1u
+#define EXT_TABLES_VERSION 1u
 
 /* ---- "lua", version 1: the Lua of the client as it is, and the things a DLL cannot do by itself. */
 
@@ -3719,6 +3720,139 @@ typedef struct ext_models_api {
     int (*set_frame)(void (*fn)(void* user), void* user);
 } ext_models_api;
 
+/* ---- "tables", version 1: the newer tables (.db2). The client asks for them by name, an extension gives their rows. */
+
+/*
+ * The client reads no .db2 itself: it does not know where such a file is, how it is made, nor what it says. It has a list of
+ * tables it can use, each with the fields it wants and where it keeps them in a row of its own. Without a giver there are no
+ * newer rows, and the client is the one of the 3.3.5 files.
+ *
+ * A table is given in two steps:
+ *   open  finds it, checks that it has every field that is wanted, and says how many rows it gives and how many bytes of texts;
+ *   fill  writes them, all in one call, into memory the client made for them.
+ *
+ * When: the client asks once, when it reads all its tables, after EXT_HOST_STAGE_ENGINE and before the function of set_giver of
+ * "rows". It asks on several threads at once, the main one among them, each table on one thread, its `fill` on the thread of its
+ * `open`: neither may count on another table that is being given. The table "files" answers on all of them, and its `read` waits
+ * for a file that a server has still to send. Read each file once, and keep nothing nobody asked for: the player waits.
+ *
+ * What the rows are is for the giver to say, with these rules:
+ * - each number of a row once. When it is there twice the first one counts, and of two files that of the language of the client
+ *   comes before the one without a language, which adds the rows the other does not have;
+ * - a row in a part of a file there is no key for is left out, and `note` says how many are;
+ * - the rows stay in the order of their files.
+ */
+
+/* ext_table_field::kind */
+#define EXT_FIELD_NUMBER 1u /* a whole number without sign */
+#define EXT_FIELD_SIGNED 2u /* a whole number with a sign, which is that of the width the file gives the field */
+#define EXT_FIELD_FLOAT 3u  /* 32 bits; `size` is 4 */
+#define EXT_FIELD_TEXT 4u   /* a const char*; `size` is 8 */
+
+/*
+ * One field of a table, and where the client keeps it.
+ *
+ * `name` is the one of the public definitions of these tables (WoWDBDefs), letter for letter: "StartEvent". "ID" is the number of
+ * the row, in the row of the file or beside it, and a field that ties a row to its parent has its name there as any other.
+ *
+ * `count` is how many elements the field has, 1 when it is no array. A field of 64 bits is asked for as two numbers of 4 bytes for
+ * each element, the low one first.
+ *
+ * A number is read with the width its layout gives the field, whatever lies in the bits above, and with the sign that is asked for,
+ * whatever the definitions say of it. One that has no room in `size` bytes becomes the nearest that has.
+ *
+ * A field that is not there, that has another count, or that is of another kind, text, float or whole number, is a reason to
+ * refuse the table. Never a 0 in its place.
+ */
+typedef struct ext_table_field {
+    const char* name;
+    uint32_t place; /* of its first element, in bytes from the start of the row. The others follow, `size` bytes apart */
+    uint32_t count;
+    uint32_t kind; /* EXT_FIELD_ */
+    uint32_t size; /* of one element, in bytes: 1, 2 or 4 for a whole number */
+} ext_table_field;
+
+/* A table the client can use. It stays where it is until the client closes, and so does all it points to. */
+typedef struct ext_wanted_table {
+    uint32_t struct_size;
+    uint32_t row_size;      /* from one row to the next */
+    const char* name;       /* of its file, without folder and ending: "SpellVisualEvent". Each once in the list */
+    const char* stands_for; /* the 3.3.5 table (.dbc) whose rows these stand in the place of; null when that client has none */
+    const char* needs;      /* another table of the list: this one is not asked for when that one gave no row. Null for none */
+    const ext_table_field* fields;
+    uint32_t field_count;
+    uint32_t place; /* in the list */
+} ext_wanted_table;
+
+/* What `open` and `fill` answer. */
+#define EXT_TABLE_NONE 0    /* there is no such table: nothing is told */
+#define EXT_TABLE_GIVEN 1
+#define EXT_TABLE_REFUSED 2 /* it is there and cannot be given: `note` says why */
+
+#define EXT_TABLE_NOTE_SIZE 256u /* the ending zero counted */
+
+/* What `open` says of a table. The client sets struct_size and the rest to 0 before the call, and gives the same one to `fill`. */
+typedef struct ext_table_answer {
+    uint32_t struct_size;
+    uint32_t rows;
+    uint64_t text_size; /* the bytes of all the texts, their ending zeros counted; 0 without any */
+    void* held;         /* yours: what `fill` needs to find the table again */
+    /*
+     * One line of UTF-8 for the console of the client and for Logs\Extensions.log, where the name of the table comes before it. Of a
+     * table that is refused, why; of one that is given, what the player should know, as the rows left out. Empty: nothing to say.
+     */
+    char note[EXT_TABLE_NOTE_SIZE];
+} ext_table_answer;
+
+/* One of EXT_TABLE_. Several threads at once. It must not raise, nor call a function of a table but those any thread may call. */
+typedef int (*ext_table_open)(void* user, const ext_wanted_table* wanted, ext_table_answer* answer);
+
+/*
+ * Called once after each `open` that answered EXT_TABLE_GIVEN, without rows too, on the same thread and right after it: let go
+ * there of what `held` keeps.
+ *
+ * `rows` is answer->rows times row_size bytes, aligned as a pointer is. Every row holds its defaults already: write the fields that
+ * are wanted and nothing else. `texts` is answer->text_size bytes of 0, and stays where it is until the client closes: a field of
+ * text is the address of its first letter in there, and each text ends with a zero. An empty one may be left as it is. Texts may
+ * share their bytes.
+ *
+ * Null `rows`: the client does not want them any more, for want of memory. Only let go of what is held.
+ *
+ * EXT_TABLE_GIVEN, or EXT_TABLE_REFUSED: then nothing of what was written counts. So it is for a text outside `texts`.
+ */
+typedef int (*ext_table_fill)(void* user, const ext_wanted_table* wanted, ext_table_answer* answer, void* rows, char* texts);
+
+typedef struct ext_tables_api {
+    uint32_t struct_size;
+    uint32_t version;
+
+    /*
+     * The table at a place of the list, from 0; null past the last. The list is the same from ext_host_start on. One of a later client
+     * may have more tables, and more fields in one. Any thread.
+     */
+    const ext_wanted_table* (*wanted)(uint32_t place);
+
+    /*
+     * Who gives the tables: one for all of them; null for both functions takes it back. From ext_host_start on, EXT_HOST_STAGE_ARCHIVES
+     * and EXT_HOST_STAGE_ENGINE included. 1; 0 for one function without the other, and once the client has begun to read its tables.
+     * Main thread. A table `use_newer` of "rows" said no to is not asked for.
+     */
+    int (*set_giver)(ext_table_open open, ext_table_fill fill, void* user);
+
+    /*
+     * The rows the client holds of a table that was given, one after another, row_size bytes each, as the list describes them: no need
+     * for a second copy. Read only, and there until the client closes. It may hold fewer than it was given, only those it uses: of the
+     * points of curves those of the curves it plays, of the additions to the sounds those with a delay.
+     *
+     * Null, and 0 in `count`, for a table without newer rows, for what is no table of the list, before the client has read all its
+     * tables, and once it closes. `count` may be null. Any thread, without a lock.
+     */
+    const void* (*rows)(const ext_wanted_table* table, uint32_t* count);
+
+    /* The row of a number among these; null when none has it. Any thread, without a lock. */
+    const void* (*row)(const ext_wanted_table* table, int32_t id);
+} ext_tables_api;
+
 /* ---- Sizes, x64. A packing option of your compiler that changes one of them stops the build here. */
 
 #define EXT_TABLE_SIZE_IS(type, size) typedef char type##_size_is_##size[sizeof(type) == (size) ? 1 : -1]
@@ -3974,6 +4108,17 @@ EXT_TABLE_PLACE_IS(ext_models_api, state, 64);
 EXT_TABLE_PLACE_IS(ext_models_api, point, 72);
 EXT_TABLE_PLACE_IS(ext_models_api, unit, 80);
 EXT_TABLE_PLACE_IS(ext_models_api, set_frame, 88);
+EXT_TABLE_SIZE_IS(ext_table_field, 24);
+EXT_TABLE_PLACE_IS(ext_table_field, kind, 16);
+EXT_TABLE_SIZE_IS(ext_wanted_table, 48);
+EXT_TABLE_PLACE_IS(ext_wanted_table, needs, 24);
+EXT_TABLE_PLACE_IS(ext_wanted_table, field_count, 40);
+EXT_TABLE_SIZE_IS(ext_table_answer, 280);
+EXT_TABLE_PLACE_IS(ext_table_answer, held, 16);
+EXT_TABLE_PLACE_IS(ext_table_answer, note, 24);
+EXT_TABLE_SIZE_IS(ext_tables_api, 40);
+EXT_TABLE_PLACE_IS(ext_tables_api, set_giver, 16);
+EXT_TABLE_PLACE_IS(ext_tables_api, row, 32);
 
 /* The size of a table whose last used function is `member`: test it against struct_size. */
 #define EXT_TABLE_NEEDS(type, member) ((uint32_t)(offsetof(type, member) + sizeof(((type*)0)->member)))
