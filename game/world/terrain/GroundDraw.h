@@ -87,6 +87,12 @@ void DrawMirrored(std::span<CMapChunk* const> chunks, CoarseGroundDraw::View& fa
  */
 void DrawWaiting(bool afterPrepass);
 
+/**
+ * Draws the coarse ground past World::farClip, in the view of the screen, once the ground and the buildings before it are drawn. What it cannot
+ * draw CoarseGroundDraw::View::Covers does not say it has.
+ */
+void DrawHorizon();
+
 /** What became of the chunks of the last view. */
 struct Counts {
     uint32_t visible = 0;

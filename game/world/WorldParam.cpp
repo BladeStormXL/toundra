@@ -353,11 +353,13 @@ bool CWorldParam::HWPCFCallback(CVar* var, const char* oldValue, const char* val
     return true;
 }
 
-/// In yards: the nearest and the farthest World::ValidateFarClip lets the world be seen. The whole number is the end of a slider.
+/// In yards: the nearest World::ValidateFarClip lets the world be seen, and the farthest the ground is drawn (World::viewDistance).
 static constexpr float LEAST_FAR_CLIP = 550.0f / 3.0f;
+static constexpr float MOST_VIEW_DISTANCE = 10000.0f;
+/// The farthest the full ground is there: that of World::ValidateFarClip, as a whole number.
 static constexpr float MOST_FAR_CLIP = 1583.0f;
 
-/// Half of the way the world is seen. Less is drawn while it is seen less far (GroundPlantsReach), and the grass of the game stops nearer:
+/// Half of the way there is full ground. Less is drawn while it is seen less far (GroundPlantsReach), and the grass of the game stops nearer:
 /// CDetailDoodad::MOST_DIST.
 static constexpr float MOST_GROUND_EFFECT_DIST = MOST_FAR_CLIP / 2.0f;
 
@@ -366,7 +368,7 @@ void CWorldParam::Initialize() {
     CWorldParam::cvar_farClipOverride = CVar::Register("farClipOverride", "Override old world graphic settings", CVAR_FLAGS::CVAR_ARCHIVE, "0", nullptr, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Switch());
     CWorldParam::cvar_mapShadows = CVar::Register("mapShadows", "Video option: Toggle map shadows", CVAR_FLAGS::CVAR_ARCHIVE, "1", CWorldParam::MapShadowsCallback, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Switch());
     CWorldParam::cvar_shadowLevel = CVar::Register("shadowLevel", "How small the shadows drawn on the ground of the older maps are (0-1), from the next start on", CVAR_FLAGS::CVAR_ARCHIVE, "1", nullptr, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Whole(0, 1));
-    CWorldParam::cvar_farClip = CVar::Register("farclip", "Far clip plane distance", CVAR_FLAGS::CVAR_ARCHIVE, "350", CWorldParam::FarClipCallback, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Between(LEAST_FAR_CLIP, MOST_FAR_CLIP));
+    CWorldParam::cvar_farClip = CVar::Register("farclip", "How far the world is seen, in yards (184-10000). Past 1583 it is the ground alone, on the maps that have it at a low detail", CVAR_FLAGS::CVAR_ARCHIVE, "350", CWorldParam::FarClipCallback, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Between(LEAST_FAR_CLIP, MOST_VIEW_DISTANCE));
     CWorldParam::cvar_specular = CVar::Register("specular", "Specularity", CVAR_FLAGS::CVAR_ARCHIVE, "0", CWorldParam::SpecularCallback, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Switch());
     CWorldParam::cvar_particleDensity = CVar::Register("particleDensity", "Video option: Particle density", CVAR_FLAGS::CVAR_ARCHIVE, "1.0", CWorldParam::ParticleDensityCallback, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Between(0.1f, 1.0f));
     CWorldParam::cvar_baseMip = CVar::Register("baseMip", "base mipmap level", CVAR_FLAGS::CVAR_ARCHIVE, "0", CWorldParam::BaseMipCallback, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Whole(0, 1));
@@ -412,7 +414,7 @@ void CWorldParam::Initialize() {
     SpellDensity::Register();
     CWorldParam::cvar_playerLamp = CVar::Register("playerLamp", "Where the programs of the newer client draw the map, the character of the player carries a light, as in that client (0-1), whatever localLights says", CVAR_FLAGS::CVAR_ARCHIVE, "1", nullptr, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Switch());
     CWorldParam::cvar_modernSoftParticles = CVar::Register("modernSoftParticles", "How the particles of the newer models fade near what is behind them: 0 all of them over one yard, 1 as their files ask, 2 also near the eye and far away", CVAR_FLAGS::CVAR_ARCHIVE, ParticleEdges::DEFAULT_RULE, nullptr, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Whole(0, static_cast<int32_t>(ParticleEdges::Rule::ByFileAndDistance)));
-    CWorldParam::cvar_particleFarDistance = CVar::Register("particleFarDistance", "With modernSoftParticles 2: how far away the particles of the newer models are gone, in yards (200-1583). Where farclip is more, it is farclip. At once", CVAR_FLAGS::CVAR_ARCHIVE, "1000", nullptr, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Between(200.0f, 1583.0f));
+    CWorldParam::cvar_particleFarDistance = CVar::Register("particleFarDistance", "With modernSoftParticles 2: how far away the particles of the newer models are gone, in yards (200-1583). Where the full ground goes farther, it is as far as that. At once", CVAR_FLAGS::CVAR_ARCHIVE, "1000", nullptr, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Between(200.0f, 1583.0f));
     ModelFileParticles::SetEdges([] {
         return ParticleEdges::Settings{ static_cast<ParticleEdges::Rule>(CWorldParam::cvar_modernSoftParticles->m_intValue), World::farClip, CWorldParam::cvar_particleFarDistance->m_floatValue };
     });

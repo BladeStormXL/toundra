@@ -600,7 +600,10 @@ extern int32_t lodMax;
 void SetFrameCntCallback(void (*callback)());
 extern int32_t lodMin;
 extern C44Matrix idMat;
+/// How far the world is there, in yards: its full tiles, what stands and moves on them, collision, sounds, shadows, the older fogs.
 extern float farClip;
+/// How far the ground is drawn, by its coarse files past farClip (CoarseGroundDraw.h): the setting farclip where the map has them, else farClip.
+extern float viewDistance;
 extern float s_horizonFarClipScale;
 extern int32_t s_detailDoodadDensity;
 extern float s_nearClip;
@@ -616,6 +619,10 @@ void ObjectSetUpdateCallback(CMapEntity* entity, int32_t (*func)(void*, uint32_t
 void SetDetailDoodadDensity(int32_t density);
 void SetDetailDoodadDist(float dist);
 void SetFarClip(float farClip);
+/// Once a frame, before the coarse ground is asked for.
+void UpdateViewDistance();
+/// Where the projection of what is past farClip ends.
+float HorizonEnd();
 void SetHorizonFarClipScale(float scale);
 float ValidateFarClip(float farClip, int32_t mapID);
     bool NDCClip(C3Vector* verts, uint32_t p_inCount, C3Vector*** outVerts, uint32_t* outCount);

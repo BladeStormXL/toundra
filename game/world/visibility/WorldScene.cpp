@@ -115,6 +115,7 @@
 #include "game/world/liquid/WaterDraw.h"
 #include "game/world/shadows/ShadowQuery.h"
 #include "game/world/visibility/MirrorDraw.h"
+#include "game/world/visibility/HorizonPart.h"
 #include "game/world/visibility/PlaceFogDraw.h"
 #include "game/world/visibility/RoundView.h"
 #include "game/world/visibility/ScreenFogDraw.h"
@@ -180,10 +181,6 @@ static char s_debugMapChunk[64];
 static C3Vector* s_clipInVerts[32];
 
 static C3Vector* s_clipOutVerts[32];
-
-static float s_horizonMinZ = 0.998046875f;
-
-static float s_horizonMaxZ = 0.9990234375f;
 
 
 TSExplicitList<CWFrustum, &CWFrustum::link> CWorldScene::frustumFreeList;
@@ -423,7 +420,7 @@ void CWorldScene::BuildHorizonProjection(C44Matrix* projection) {
     CGCamera* camera = CGWorldFrame::GetActiveCamera();
     float farZ = camera->m_clipRange.h;
     float fov = camera->FOV();
-    GxuXformCreateProjection_Exact(fov * 0.6f, camera->m_aspect, farZ - 50.0f, World::s_horizonFarClipScale * World::farClip, *projection);
+    GxuXformCreateProjection_Exact(fov * 0.6f, camera->m_aspect, farZ - 50.0f, World::HorizonEnd(), *projection);
 }
 
 void CWorldScene::CullModelRecursive(CM2Model* model) {
@@ -641,6 +638,7 @@ void CWorldScene::CullHorizon(CRect* rect) {
     CWorldScene::frustumStack[CWorldScene::frustumIndex] = CWorldScene::frustumStack[CWorldScene::frustumIndex - 1];
     CWorldScene::FrustumSet(corners, *rect);
     CMap::s_lowDetail.CullHorizonAreas(&CWorldScene::s_activeWorldView);
+    CoarseGroundDraw::Main().CullHorizon();
     STORM_ASSERT(frustumIndex > 0);
     CWorldScene::frustumIndex--;
 
@@ -1944,6 +1942,8 @@ void CWorldScene::RenderHorizon() {
     s_far.buildings.clear();
     // The coarse ground was to cover one, and could not be made ready.
     bool isBack = false;
+    // First: what it does not draw has the low detail.
+    GroundDraw::DrawHorizon();
 
     while (CMapAreaLow* const area = CWorldScene::sortTable.visLowDetailAreaList.Head()) {
         if (!CoarseGroundDraw::Main().Covers(*area)) {
@@ -2011,18 +2011,7 @@ void CWorldScene::DrawFarGround(const CRect& part, const CoarseGroundDraw::View&
 }
 
 void DrawFarThings(const FarThings& things) {
-    C44Matrix savedProjection;
-    C44Matrix projection;
-    CWorldScene::BuildHorizonProjection(&projection);
-    savedProjection = g_theGxDevicePtr->m_projection;
-    g_theGxDevicePtr->XformSetProjection(projection);
-    float minX = g_theGxDevicePtr->m_viewport.x.l;
-    float maxX = g_theGxDevicePtr->m_viewport.x.h;
-    float minY = g_theGxDevicePtr->m_viewport.y.l;
-    float maxY = g_theGxDevicePtr->m_viewport.y.h;
-    float minZ = g_theGxDevicePtr->m_viewport.z.l;
-    float maxZ = g_theGxDevicePtr->m_viewport.z.h;
-    GxXformSetViewport(minX, maxX, minY, maxY, s_horizonMinZ, s_horizonMaxZ);
+    const HorizonPart part;
     g_theGxDevicePtr->RsPush();
     C44Matrix world;
     world.Translate(C3Vector(-CWorldScene::s_activeWorldView.x, -CWorldScene::s_activeWorldView.y, -CWorldScene::s_activeWorldView.z));
@@ -2061,8 +2050,6 @@ void DrawFarThings(const FarThings& things) {
 
     GxXformPop(GxXform_World);
     g_theGxDevicePtr->RsPop();
-    GxXformSetViewport(minX, maxX, minY, maxY, minZ, maxZ);
-    g_theGxDevicePtr->XformSetProjection(savedProjection);
 }
 
 void CWorldScene::RenderFarBuildings(CMapObjGroup** groups, uint32_t count, C44Matrix** matrices, const C44Matrix& world) {

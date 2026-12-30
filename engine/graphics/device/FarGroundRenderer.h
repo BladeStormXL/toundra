@@ -4,8 +4,8 @@
 #include <span>
 #include "engine/graphics/device/GroundRenderer.h"
 
-/// The most tiles a view shows: more than the farthest one has around it.
-constexpr uint32_t FAR_GROUND_MOST_TILES = 128;
+/// The most tiles a view shows: all those of a map. The memory is for those that are shown.
+constexpr uint32_t FAR_GROUND_MOST_TILES = 64 * 64;
 
 /** A part of a tile a view shows: a range of its indices. */
 struct FarGroundPiece {

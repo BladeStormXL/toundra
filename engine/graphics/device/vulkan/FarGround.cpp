@@ -30,16 +30,10 @@ constexpr uint32_t LIGHT = After(EXTRA_LIGHT, Modern::GROUND_EXTRA_LIGHT_BYTES);
 constexpr uint32_t SCREEN = After(LIGHT, Modern::FAR_GROUND_LIGHT_BYTES);
 constexpr uint32_t TURN = After(SCREEN, Modern::FAR_GROUND_SCREEN_BYTES);
 constexpr uint32_t PROJECTION = After(TURN, Modern::FAR_GROUND_TURN_BYTES);
-/// One a tile.
-constexpr uint32_t TILE_PLACES = After(PROJECTION, Modern::GROUND_PROJECTION_BYTES);
-constexpr uint32_t TILE_PLACE_BYTES = After(0, Modern::FAR_GROUND_PLACE_BYTES);
-constexpr uint32_t VIEW_BYTES = TILE_PLACES + FAR_GROUND_MOST_TILES * TILE_PLACE_BYTES;
+constexpr uint32_t VIEW_BYTES = After(PROJECTION, Modern::GROUND_PROJECTION_BYTES);
 
-/// The passes a tile has records for.
-constexpr uint32_t COLOURS = 0;
-constexpr uint32_t PREPASS = 1;
-constexpr uint32_t PASSES = 2;
-constexpr uint32_t VIEW_RECORDS = FAR_GROUND_MOST_TILES * PASSES;
+/// One for each time the records grow, which doubles them: more than may be in use together. They are used again.
+constexpr uint32_t SETS = 32;
 
 static_assert(Modern::RECORD_NUMBER_PUSH_OFFSET == 0);
 
@@ -89,6 +83,9 @@ void FarGround::Create(Context& context, Frames& frames, Bindless& bindless, Pip
     this->m_findParam = param;
     this->m_pipelines.Create(pipelines);
     this->m_folded.Create(pipelines, this->m_pipelines, "far ground");
+    // 0 is no place.
+    this->m_places.Create(1, PLACES);
+    this->m_slots.Create(1, PLACES * FAR_GROUND_MOST_TILES);
     this->m_programs = FarGroundRenderer::Programs::Later;
     this->m_colours = this->m_prepass = {};
     this->m_lacks = 0;
@@ -108,12 +105,15 @@ void FarGround::Destroy() {
     this->m_views.clear();
     this->m_calls.clear();
     this->m_context->DestroyBuffer(this->m_blocks);
-    this->m_context->DestroyBuffer(this->m_pixelRecords);
-    this->m_context->DestroyBuffer(this->m_vertexRecords);
+    this->m_tilePlaces.Destroy(*this->m_context);
+    this->m_pixelRecords.Destroy(*this->m_context);
+    this->m_vertexRecords.Destroy(*this->m_context);
     vkDestroyDescriptorPool(this->m_context->m_device, this->m_pool, nullptr);
     this->m_pool = VK_NULL_HANDLE;
     this->m_set = VK_NULL_HANDLE;
+    this->m_oldSets.clear();
     this->m_places = {};
+    this->m_slots = {};
     this->m_prepassTargets.reset();
     this->m_context = nullptr;
 }
@@ -121,6 +121,7 @@ void FarGround::Destroy() {
 void FarGround::Update() {
     for (const View& view : this->m_views) {
         this->m_places.Free(view.place, 1, *this->m_frames);
+        this->m_slots.Free(view.slots, view.prepared, *this->m_frames);
     }
 
     this->m_views.clear();
@@ -150,36 +151,26 @@ FarGroundRenderer::Programs FarGround::FindPrograms() {
     return this->m_programs;
 }
 
-bool FarGround::MakeMemory() {
-    if (this->m_set || this->m_lacks) {
-        return this->m_set != VK_NULL_HANDLE;
+bool FarGround::MakeMemory(uint32_t slots) {
+    if (this->m_set && std::min({ this->m_tilePlaces.Capacity(), this->m_pixelRecords.Capacity(), this->m_vertexRecords.Capacity() }) >= slots) {
+        return true;
+    }
+
+    if (this->m_lacks) {
+        return false;
     }
 
     // Until all of it is there.
     this->m_lacks = LACK_FRAMES;
-    constexpr VkBufferUsageFlags USAGE = VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
-    constexpr VkDeviceSize RECORDS = static_cast<VkDeviceSize>(PLACES) * VIEW_RECORDS * Modern::RECORD_BYTES;
 
     if (!this->m_blocks.handle) {
-        this->m_blocks = this->m_context->CreateBuffer(static_cast<VkDeviceSize>(PLACES) * VIEW_BYTES, USAGE, BufferMemory::Device, "Far ground blocks");
-    }
-
-    if (!this->m_pixelRecords.handle) {
-        this->m_pixelRecords = this->m_context->CreateBuffer(RECORDS, USAGE, BufferMemory::Device, "Far ground pixel records");
-    }
-
-    if (!this->m_vertexRecords.handle) {
-        this->m_vertexRecords = this->m_context->CreateBuffer(RECORDS, USAGE, BufferMemory::Device, "Far ground vertex records");
-    }
-
-    if (!this->m_blocks.handle || !this->m_pixelRecords.handle || !this->m_vertexRecords.handle) {
-        return false;
+        this->m_blocks = this->m_context->CreateBuffer(static_cast<VkDeviceSize>(PLACES) * VIEW_BYTES, RECORDS_USAGE | VK_BUFFER_USAGE_TRANSFER_DST_BIT, BufferMemory::Device, "Far ground blocks");
     }
 
     if (!this->m_pool) {
-        constexpr std::array<VkDescriptorPoolSize, 2> SIZES = Bindless::RecordsPoolSizes(1);
+        constexpr std::array<VkDescriptorPoolSize, 2> SIZES = Bindless::RecordsPoolSizes(SETS);
         VkDescriptorPoolCreateInfo info = { VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO };
-        info.maxSets = 1;
+        info.maxSets = SETS;
         info.poolSizeCount = static_cast<uint32_t>(SIZES.size());
         info.pPoolSizes = SIZES.data();
 
@@ -187,23 +178,56 @@ bool FarGround::MakeMemory() {
             this->m_pool = VK_NULL_HANDLE;
             return false;
         }
-
-        // 0 is no place.
-        this->m_places.Create(1, PLACES);
     }
 
-    const VkDescriptorSetLayout layout = this->m_bindless->RecordsSetLayout();
-    VkDescriptorSetAllocateInfo info = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO };
-    info.descriptorPool = this->m_pool;
-    info.descriptorSetCount = 1;
-    info.pSetLayouts = &layout;
-    VkDescriptorSet set = VK_NULL_HANDLE;
+    const VkBuffer pixelsBefore = this->m_pixelRecords.Memory().handle;
+    const VkBuffer verticesBefore = this->m_vertexRecords.Memory().handle;
+    constexpr uint32_t MOST = PLACES * FAR_GROUND_MOST_TILES;
+    bool isThere = this->m_blocks.handle != VK_NULL_HANDLE;
 
-    if (!Check(vkAllocateDescriptorSets(this->m_context->m_device, &info, &set), "vkAllocateDescriptorSets")) {
+    for (CardArray* const array : { &this->m_tilePlaces, &this->m_pixelRecords, &this->m_vertexRecords }) {
+        isThere = isThere && array->Reserve(*this->m_context, *this->m_frames, slots, MOST);
+    }
+
+    // One of the two may have grown alone.
+    if (this->m_pixelRecords.Memory().handle != pixelsBefore || this->m_vertexRecords.Memory().handle != verticesBefore) {
+        if (this->m_set) {
+            this->m_oldSets.push_back({ this->m_frames->Current(), this->m_set });
+            this->m_set = VK_NULL_HANDLE;
+        }
+    }
+
+    if ((!this->m_set && !this->RenewSet()) || !isThere) {
         return false;
     }
 
-    const VkDescriptorBufferInfo buffers[] = { { this->m_pixelRecords.handle, 0, VK_WHOLE_SIZE }, { this->m_vertexRecords.handle, 0, VK_WHOLE_SIZE } };
+    this->m_lacks = 0;
+    return true;
+}
+
+bool FarGround::RenewSet() {
+    if (!this->m_pixelRecords.Memory().handle || !this->m_vertexRecords.Memory().handle) {
+        return false;
+    }
+
+    VkDescriptorSet set = VK_NULL_HANDLE;
+
+    if (!this->m_oldSets.empty() && this->m_frames->Done(this->m_oldSets.front().submission)) {
+        set = this->m_oldSets.front().set;
+        this->m_oldSets.pop_front();
+    } else {
+        const VkDescriptorSetLayout layout = this->m_bindless->RecordsSetLayout();
+        VkDescriptorSetAllocateInfo info = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO };
+        info.descriptorPool = this->m_pool;
+        info.descriptorSetCount = 1;
+        info.pSetLayouts = &layout;
+
+        if (!Check(vkAllocateDescriptorSets(this->m_context->m_device, &info, &set), "vkAllocateDescriptorSets")) {
+            return false;
+        }
+    }
+
+    const VkDescriptorBufferInfo buffers[] = { { this->m_pixelRecords.Memory().handle, 0, VK_WHOLE_SIZE }, { this->m_vertexRecords.Memory().handle, 0, VK_WHOLE_SIZE } };
     constexpr uint32_t BINDINGS[] = { GXVK_PIXEL_RECORDS_BINDING, GXVK_VERTEX_RECORDS_BINDING };
     VkWriteDescriptorSet writes[2] = {};
 
@@ -218,7 +242,6 @@ bool FarGround::MakeMemory() {
 
     vkUpdateDescriptorSets(this->m_context->m_device, 2, writes, 0, nullptr);
     this->m_set = set;
-    this->m_lacks = 0;
     return true;
 }
 
@@ -362,17 +385,17 @@ VkPipeline FarGround::FindPipeline(const FoundPrograms& programs, const TargetFo
     return pipeline;
 }
 
-bool FarGround::Write(const Modern::Frame& frame, uint32_t place, std::span<const Tile* const> tiles, DrawFields& fields) {
-    const VkCommandBuffer uploads = this->m_frames->Uploads();
+bool FarGround::Write(const Modern::Frame& frame, const View& view, std::span<const Tile* const> tiles, DrawFields& fields) {
+    static_assert(TILE_PLACE_BYTES >= Modern::FAR_GROUND_PLACE_BYTES && TILE_PLACE_BYTES % PART_ALIGNMENT == 0);
     const uint32_t count = static_cast<uint32_t>(tiles.size());
-    const VkDeviceSize blocksAt = static_cast<VkDeviceSize>(place - 1) * VIEW_BYTES;
-    const VkDeviceSize recordsAt = static_cast<VkDeviceSize>(place - 1) * VIEW_RECORDS * Modern::RECORD_BYTES;
     const uint32_t recordBytes = count * PASSES * Modern::RECORD_BYTES;
-    const std::span<uint8_t> blockBytes = CopyTo(*this->m_frames, uploads, this->m_blocks, blocksAt, TILE_PLACES + count * TILE_PLACE_BYTES);
-    const std::span<uint8_t> pixelBytes = CopyTo(*this->m_frames, uploads, this->m_pixelRecords, recordsAt, recordBytes);
-    const std::span<uint8_t> vertexBytes = CopyTo(*this->m_frames, uploads, this->m_vertexRecords, recordsAt, recordBytes);
+    const VkDeviceSize blocksAt = static_cast<VkDeviceSize>(view.place - 1) * VIEW_BYTES;
+    const std::span<uint8_t> blockBytes = CopyTo(*this->m_frames, this->m_frames->Uploads(), this->m_blocks, blocksAt, VIEW_BYTES);
+    const std::span<uint8_t> placeBytes = this->m_tilePlaces.Write(*this->m_frames, view.slots - 1, count * TILE_PLACE_BYTES);
+    const std::span<uint8_t> pixelBytes = this->m_pixelRecords.Write(*this->m_frames, view.slots - 1, recordBytes);
+    const std::span<uint8_t> vertexBytes = this->m_vertexRecords.Write(*this->m_frames, view.slots - 1, recordBytes);
 
-    if (blockBytes.empty() || pixelBytes.empty() || vertexBytes.empty()) {
+    if (blockBytes.empty() || placeBytes.empty() || pixelBytes.empty() || vertexBytes.empty()) {
         return false;
     }
 
@@ -398,6 +421,7 @@ bool FarGround::Write(const Modern::Frame& frame, uint32_t place, std::span<cons
     Modern::FarGroundVertexBlocks vertex;
     vertex.projection = address + PROJECTION;
     vertex.unread = address + UNREAD;
+    const VkDeviceAddress placesAddress = this->m_tilePlaces.Memory().address + static_cast<VkDeviceAddress>(view.slots - 1) * TILE_PLACE_BYTES;
 
     for (uint32_t i = 0; i < count; i++) {
         const Tile& from = *tiles[i];
@@ -405,9 +429,9 @@ bool FarGround::Write(const Modern::Frame& frame, uint32_t place, std::span<cons
         tile.corner = { from.corner.x, from.corner.y, from.corner.z };
         tile.colours = from.colours.slot;
         tile.normals = from.normals.slot;
-        const uint32_t tilePlace = TILE_PLACES + i * TILE_PLACE_BYTES;
-        isWritten &= Modern::FillFarGroundPlace(frame, tile, blocks.subspan(tilePlace, Modern::FAR_GROUND_PLACE_BYTES));
-        vertex.place = address + tilePlace;
+        const size_t tilePlace = static_cast<size_t>(i) * TILE_PLACE_BYTES;
+        isWritten &= Modern::FillFarGroundPlace(frame, tile, std::as_writable_bytes(placeBytes.subspan(tilePlace, Modern::FAR_GROUND_PLACE_BYTES)));
+        vertex.place = placesAddress + tilePlace;
 
         for (uint32_t pass = 0; pass < PASSES; pass++) {
             const size_t record = static_cast<size_t>(i * PASSES + pass) * Modern::RECORD_BYTES;
@@ -445,7 +469,7 @@ uint32_t FarGround::Prepare(const GroundView& view, const FarGroundTables& table
     }
 
     // The passes would lack its depth. The prepass alone does without it until its pipeline is there: the colours then write the depth.
-    if (!made.colours || (view.screenPasses && !made.prepass) || !this->MakeMemory()) {
+    if (!made.colours || (view.screenPasses && !made.prepass)) {
         return 0;
     }
 
@@ -485,28 +509,25 @@ uint32_t FarGround::Prepare(const GroundView& view, const FarGroundTables& table
             continue;
         }
 
-        this->m_calls.push_back({ piece.tile, static_cast<uint32_t>(tiles.size() - 1) * PASSES, tile.buffer.handle, tile.indexOffset, piece.firstIndex, piece.indexCount });
+        this->m_calls.push_back({ piece.tile, static_cast<uint32_t>(tiles.size() - 1), tile.buffer.handle, tile.indexOffset, piece.firstIndex, piece.indexCount });
     }
 
+    made.tiles = made.prepared = static_cast<uint32_t>(tiles.size());
     made.place = this->m_places.Take(1, *this->m_frames);
+    // The lowest there are: the memory goes as far as the last one in use.
+    made.slots = this->m_slots.Take(made.prepared, *this->m_frames);
+    DrawFields fields;
 
-    if (!made.place) {
+    if (!made.place || !made.slots || !this->MakeMemory(made.slots - 1 + made.prepared) || !this->Write(FrameOf(view, tables), made, tiles, fields)) {
+        this->m_places.Free(made.place, 1, *this->m_frames);
+        this->m_slots.Free(made.slots, made.prepared, *this->m_frames);
         return 0;
     }
 
     made.callCount = static_cast<uint32_t>(this->m_calls.size()) - made.firstCall;
 
     for (Call& call : this->CallsOf(made)) {
-        call.record += (made.place - 1) * VIEW_RECORDS;
-    }
-
-    made.tiles = static_cast<uint32_t>(tiles.size());
-
-    DrawFields fields;
-
-    if (!this->Write(FrameOf(view, tables), made.place, tiles, fields)) {
-        this->m_places.Free(made.place, 1, *this->m_frames);
-        return 0;
+        call.slot += made.slots - 1;
     }
 
     made.colours = this->m_folded.Choose(folds, made.colours, fields);
@@ -520,7 +541,8 @@ FarGround::View* FarGround::Find(uint32_t view) {
 }
 
 uint32_t FarGround::Record(VkCommandBuffer commands, const View& view, VkPipeline pipeline, uint32_t pass) {
-    if (!view.tiles) {
+    // Without a set the records could not grow for a later view, and the ones of this view are lost.
+    if (!view.tiles || !this->m_set) {
         return 0;
     }
 
@@ -534,16 +556,16 @@ uint32_t FarGround::Record(VkCommandBuffer commands, const View& view, VkPipelin
             continue;
         }
 
-        if (call.record != bound) {
-            bound = call.record;
+        if (call.slot != bound) {
+            bound = call.slot;
             const VkDeviceSize offset = 0;
             const VkDeviceSize stride = VERTEX_BYTES;
-            const uint32_t record = call.record + pass;
+            const uint32_t record = call.slot * PASSES + pass;
             vkCmdBindVertexBuffers2(commands, 0, 1, &call.buffer, &offset, nullptr, &stride);
             vkCmdBindIndexBuffer(commands, call.buffer, call.indexOffset, VK_INDEX_TYPE_UINT16);
             vkCmdPushConstants(commands, layout, Bindless::PUSH_STAGES, Modern::RECORD_NUMBER_PUSH_OFFSET, sizeof(record), &record);
 #ifdef TOUNDRA_DEBUG_FEATURES
-            FoldCheck::Get().NoteDraw(pipeline, this->m_pixelRecords.address + static_cast<VkDeviceAddress>(record) * Modern::RECORD_BYTES, false);
+            FoldCheck::Get().NoteDraw(pipeline, this->m_pixelRecords.Memory().address + static_cast<VkDeviceAddress>(record) * Modern::RECORD_BYTES, false);
 #endif
         }
 
@@ -578,7 +600,7 @@ const TargetFormats* FarGround::TargetsOf(uint32_t view) const {
 }
 
 uint64_t FarGround::Bytes() const {
-    uint64_t bytes = this->m_blocks.size + this->m_pixelRecords.size + this->m_vertexRecords.size;
+    uint64_t bytes = this->m_blocks.size + this->m_tilePlaces.Memory().size + this->m_pixelRecords.Memory().size + this->m_vertexRecords.Memory().size;
 
     for (const auto& [number, tile] : this->m_tiles) {
         bytes += tile.buffer.size;
