@@ -3,6 +3,7 @@
 #include <array>
 #include <cfloat>
 #include <cmath>
+#include <functional>
 #include <optional>
 #include <span>
 #include <unordered_map>
@@ -36,6 +37,7 @@
 #include "game/world/doodads/MapDoodadDef.h"
 #include "game/world/far-objects/FarBuildings.h"
 #include "game/world/far-objects/FarObjectKeep.h"
+#include "game/world/far-objects/FarObjectReach.h"
 #include "game/world/far-objects/FarObjectRule.h"
 #include "game/world/map/CMap.h"
 #include "game/world/map/Types.h"
@@ -73,13 +75,14 @@ constexpr uint32_t MOST_MODELS_WAITING = 8;
 /// How long a file is kept that nothing is drawn of, in milliseconds, and while video memory is short.
 constexpr uint32_t KEEP = 10000;
 constexpr uint32_t KEEP_SHORT = 1000;
-/// Each time the memory is looked at: what the reach keeps while it is short, and by how much it comes back.
-constexpr float SHORT_SHARE = 0.85f;
-constexpr float BACK_SHARE = 1.05f;
+/// How often all that is within the reach is gone through, in milliseconds: less than KEEP_SHORT.
+constexpr uint32_t SURVEY = 500;
+/// Of the distance at which an object of the full tiles is given up: from there on the far one is made ready behind it.
+constexpr float AHEAD = 0.8f;
 /// The box of a model may be a little smaller than the ball the full tiles measure it by.
 constexpr float BALL_OVER_BOX = 1.25f;
-/// The most levels of a file, the whole model included.
-constexpr uint32_t MOST_LEVELS = 8;
+/// The most levels of a file that are told apart, the whole model included.
+constexpr uint32_t MOST_LEVELS = 16;
 /// Of the smallest class of the full tiles that goes on here: a model of FarObjects is not of a smaller one.
 constexpr uint32_t FIRST_CLASS = 3;
 /// Objects looked at in one go.
@@ -92,6 +95,23 @@ struct Seen {
     float distance = 0.0f;
     bool isBuilding = false;
     std::array<bool, SIDES> sides = {};
+};
+
+/** A file with an object within the reach, on whichever side of the camera. */
+struct Wish {
+    uint32_t file = 0;
+    /// Of its largest object on the screen.
+    float size = 0.0f;
+    bool isBuilding = false;
+    /// One of them is past AHEAD, or will be soon.
+    bool isAhead = false;
+};
+
+/** What was found in a Block. */
+struct Found {
+    std::vector<Seen> seen;
+    /// Once in each SURVEY.
+    std::vector<Wish> wishes;
 };
 
 /** A part of the list of a tile. */
@@ -125,7 +145,9 @@ struct SeenModel {
 
 struct SeenBuilding {
     const FarObject* object = nullptr;
-    float share = 1.0f;
+    FarBuildings::Ready* file = nullptr;
+    /// FarModels::StepOf.
+    uint32_t step = 0;
 };
 
 /** A file that is seen and not there, and how large its largest object is on the screen. */
@@ -144,20 +166,29 @@ struct Question {
     float reach = 0.0f;
     float linesPerYard = 0.0f;
     const DetailLevels::Values* details = nullptr;
+    /// All files within the reach are asked about too.
+    bool isSurvey = false;
+    /// Where AHEAD begins for the smallest models and for the buildings.
+    float modelsAhead = 0.0f;
+    float buildingsAhead = 0.0f;
 };
 
 bool s_isEnabled = true;
 bool s_isDrawn = false;
 float s_reach = 0.0f;
 float s_fogReach = 0.0f;
-float s_memoryReach = FLT_MAX;
+FarObjectReach s_memoryReach;
 uint32_t s_memoryLooks = 0;
-std::vector<std::vector<Seen>> s_seen;
+std::vector<Found> s_found;
 std::vector<SeenModel> s_models[SIDES];
 std::vector<SeenBuilding> s_buildings[SIDES];
 std::vector<const CMapObjDef*> s_stoodFor;
 std::unordered_map<uint32_t, ModelFile> s_modelFiles;
 std::unordered_map<uint32_t, Missing> s_missing;
+/// Of the last survey: what is not there, the largest first, and the first of them that was not asked for.
+std::vector<Wish> s_wishes;
+size_t s_nextWish = 0;
+uint32_t s_surveyedAt = 0;
 FarBuildings s_buildingFiles;
 FarObjectsDraw::Counts s_counts;
 
@@ -185,8 +216,13 @@ float ShareOf(const Question& question, float size, float distance) {
     return CWorld::enables & Enables::Enable_ObjectFade ? DetailLevels::ShareSeen(*question.details, size, distance, question.linesPerYard) : 1.0f;
 }
 
+/// Measured flat, as RoundView does.
+float NearestTo(const C3Vector& eye, const CAaBox& box) {
+    return std::hypot(std::max({ box.b.x - eye.x, eye.x - box.t.x, 0.0f }), std::max({ box.b.y - eye.y, eye.y - box.t.y, 0.0f }));
+}
+
 /// Any thread: it reads what the frame has made before.
-void Look(const Question& question, const Block& block, std::vector<Seen>& seen) {
+void Look(const Question& question, const Block& block, Found& found) {
     const auto across = [&](const CAaBox& box) {
         const C3Vector half = (box.t - box.b) * 0.5f;
         return std::fabs(half.x * question.forward.x) + std::fabs(half.y * question.forward.y) + std::fabs(half.z * question.forward.z);
@@ -203,18 +239,39 @@ void Look(const Question& question, const Block& block, std::vector<Seen>& seen)
         }
 
         const CAaBox box = object.Box();
+
+        if (question.isSurvey) {
+            const bool isAhead = block.isBuilding ? NearestTo(question.eye, box) >= question.buildingsAhead : distance >= question.modelsAhead;
+            found.wishes.push_back({ object.file, size / std::max(distance, 1.0f), block.isBuilding, isAhead });
+        }
+
         const float middle = way.x * question.forward.x + way.y * question.forward.y + way.z * question.forward.z;
         const float reach = across(box);
         // Whether the full tiles have it is for the main thread to say.
         const FarObjectSides sides = FarObjectSides::Of(middle - reach, middle + reach, question.end, false);
-        Seen found = { &object, distance, block.isBuilding };
-        found.sides[NEARER] = sides.main && question.frusta[NEARER]->Cull(box) != WorldCull_outside;
-        found.sides[BEYOND] = sides.horizon && question.frusta[BEYOND]->Cull(box) != WorldCull_outside;
+        Seen seen = { &object, distance, block.isBuilding };
+        seen.sides[NEARER] = sides.main && question.frusta[NEARER]->Cull(box) != WorldCull_outside;
+        seen.sides[BEYOND] = sides.horizon && question.frusta[BEYOND]->Cull(box) != WorldCull_outside;
 
-        if ((found.sides[NEARER] || found.sides[BEYOND]) && !IsHidden(box)) {
-            seen.push_back(found);
+        if ((seen.sides[NEARER] || seen.sides[BEYOND]) && !IsHidden(box)) {
+            found.seen.push_back(seen);
         }
     }
+
+    // Each file once: a wood has hundreds of the same tree.
+    std::ranges::sort(found.wishes, {}, &Wish::file);
+    size_t count = 0;
+
+    for (const Wish& wish : found.wishes) {
+        if (count && found.wishes[count - 1].file == wish.file) {
+            found.wishes[count - 1].size = std::max(found.wishes[count - 1].size, wish.size);
+            found.wishes[count - 1].isAhead |= wish.isAhead;
+        } else {
+            found.wishes[count++] = wish;
+        }
+    }
+
+    found.wishes.resize(count);
 }
 
 /// How many of a list, which is sorted by falling size, are large enough at the nearest place of their tile.
@@ -223,7 +280,7 @@ uint32_t LargeEnough(const Question& question, std::span<const FarObject> object
     return static_cast<uint32_t>(end - objects.begin());
 }
 
-/// Fills s_seen, a list for each block.
+/// Fills s_found, one for each block.
 size_t LookAtTiles(const Question& question) {
     static std::vector<Block> s_blocks;
     s_blocks.clear();
@@ -255,22 +312,28 @@ size_t LookAtTiles(const Question& question) {
         }
     }
 
-    if (s_seen.size() < s_blocks.size()) {
-        s_seen.resize(s_blocks.size());
+    if (s_found.size() < s_blocks.size()) {
+        s_found.resize(s_blocks.size());
     }
 
     Jobs::For(static_cast<uint32_t>(s_blocks.size()), 1, [&](uint32_t begin, uint32_t end) {
         for (uint32_t i = begin; i < end; i++) {
-            s_seen[i].clear();
-            Look(question, s_blocks[i], s_seen[i]);
+            s_found[i].seen.clear();
+            s_found[i].wishes.clear();
+            Look(question, s_blocks[i], s_found[i]);
         }
     });
 
     return s_blocks.size();
 }
 
-/// Whether the full tiles draw a model in the main projection, or would were it not for the frustum: CWorldScene::AddDoodadDefModelToModelScene.
-bool IsNearDrawn(const FarObject& object) {
+/**
+ * Whether the full tiles draw a model in the main projection, or would were it not for the frustum: CWorldScene::AddDoodadDefModelToModelScene.
+ *
+ * @param[out] isAhead  they do, and will soon give it up
+ */
+bool IsNearDrawn(const FarObject& object, bool& isAhead) {
+    isAhead = false;
     CMapDoodadDef* const doodad = CMap::FindDoodadDef(object.uniqueId);
 
     if (!doodad || !doodad->model || !(doodad->flags & MAPOBJ_FLAG_PREPARED)) {
@@ -282,8 +345,10 @@ bool IsNearDrawn(const FarObject& object) {
         return true;
     }
 
-    const bool isWithin = (doodad->sphere.c - CWorldScene::s_activeWorldView).SquaredMag() <= CWorldView::s_fadeDistSqr[doodad->fadeLevel];
-    return isWithin && !RoundView::IsPast(doodad->sphere.c, doodad->sphere.r) && doodad->model->IsDrawable(0, 0);
+    const float distance = (doodad->sphere.c - CWorldScene::s_activeWorldView).SquaredMag();
+    const float end = std::min(CWorldView::s_fadeDistSqr[doodad->fadeLevel], World::farClip * World::farClip);
+    isAhead = distance > end * AHEAD * AHEAD;
+    return distance <= CWorldView::s_fadeDistSqr[doodad->fadeLevel] && !RoundView::IsPast(doodad->sphere.c, doodad->sphere.r) && doodad->model->IsDrawable(0, 0);
 }
 
 /// The same for a building. @param[out] def  that of the full tiles, null when they have none
@@ -298,7 +363,10 @@ bool IsNearDrawn(const FarObject& object, const CMapObjDef*& def) {
     CMapObj& building = *found->mapObj;
 
     for (uint32_t i = 0; i < building.root->groups.size(); i++) {
-        if (building.root->groups[i].flags & BuildingGroup::F_EXTERIOR && (!building.IsGroupLoaded(static_cast<int32_t>(i)) || !building.HasPartTextures(*building.groups[i]))) {
+        // One that is past what the full tiles read is never there, however near the rest is.
+        const bool isAsked = building.root->groups[i].flags & BuildingGroup::F_EXTERIOR && i < found->defGroups.Count() && CWorld::s_objectAreaOfInterest.Intersects(found->defGroups[i]->aaBox);
+
+        if (isAsked && (!building.IsGroupLoaded(static_cast<int32_t>(i)) || !building.HasPartTextures(*building.groups[i]))) {
             return false;
         }
     }
@@ -348,9 +416,14 @@ CM2Shared* LevelOf(const Question& question, ModelFile& known, float size, float
     return nullptr;
 }
 
-/// How much is left of an object near the end of the reach, past the full tiles.
+/// Where objects begin to go away before the end of the reach, past the full tiles.
+float EdgeOf(float reach) {
+    return std::max(reach * (1.0f - EDGE), World::farClip);
+}
+
+/// How much is left of an object there.
 float ShareAtEdge(const Question& question, float distance) {
-    const float start = std::max(question.reach * (1.0f - EDGE), World::farClip);
+    const float start = EdgeOf(question.reach);
     return distance <= start ? 1.0f : distance >= question.reach ? 0.0f : (question.reach - distance) / (question.reach - start);
 }
 
@@ -358,9 +431,12 @@ void KeepModel(const Question& question, const Seen& seen) {
     const FarObject& object = *seen.object;
     std::array<bool, SIDES> sides = seen.sides;
     const float roughSize = object.Size();
-    sides[NEARER] = sides[NEARER] && !IsNearDrawn(object);
+    bool isAhead = false;
+    sides[NEARER] = sides[NEARER] && !IsNearDrawn(object, isAhead);
+    const bool isDrawn = sides[NEARER] || sides[BEYOND];
 
-    if (!sides[NEARER] && !sides[BEYOND]) {
+    // One that is ahead is made ready, and not drawn.
+    if (!isDrawn && !isAhead) {
         return;
     }
 
@@ -376,7 +452,7 @@ void KeepModel(const Question& question, const Seen& seen) {
 
     // One that was refused is there, and has nothing to draw.
     if (!known.file || known.file->GetLoadState() != ModelLoadState::Ready) {
-        s_counts.missing += IsLoading(known);
+        s_counts.missing += isDrawn && IsLoading(known);
         return;
     }
 
@@ -388,6 +464,10 @@ void KeepModel(const Question& question, const Seen& seen) {
     }
 
     CM2Shared* const level = LevelOf(question, known, size, seen.distance);
+
+    if (!isDrawn) {
+        return;
+    }
 
     if (!level) {
         s_counts.missing++;
@@ -411,15 +491,15 @@ void KeepBuilding(const Question& question, const Seen& seen) {
         return;
     }
 
-    if (!s_buildingFiles.Knows(object.file)) {
-        Miss(seen, object.Size());
-        return;
-    }
+    FarBuildings::Ready* const file = s_buildingFiles.Find(object.file, FrameTime::s_curTimeMs);
 
-    const FarBuildings::Parts* const parts = s_buildingFiles.Find(object.file, FrameTime::s_curTimeMs);
+    if (!file || file->parts.empty()) {
+        if (!file && !s_buildingFiles.Knows(object.file)) {
+            Miss(seen, object.Size());
+        } else {
+            s_counts.missing += !file;
+        }
 
-    if (!parts || parts->empty()) {
-        s_counts.missing += !parts;
         return;
     }
 
@@ -437,12 +517,62 @@ void KeepBuilding(const Question& question, const Seen& seen) {
 
     for (uint32_t side = 0; side < SIDES; side++) {
         if (sides[side]) {
-            s_buildings[side].push_back({ &object, share });
+            s_buildings[side].push_back({ &object, file, FarModels::StepOf(share) });
         }
     }
 }
 
-/// The files that lack most on the screen first, a few at a time.
+/// Keeps all files within the reach, and notes those that are not there.
+void TakeWishes(size_t blocks, bool isShort) {
+    const uint32_t now = FrameTime::s_curTimeMs;
+    s_surveyedAt = now;
+    s_wishes.clear();
+    s_nextWish = 0;
+
+    for (size_t i = 0; i < blocks; i++) {
+        for (const Wish& wish : s_found[i].wishes) {
+            bool isKnown = false;
+
+            if (wish.isBuilding) {
+                isKnown = s_buildingFiles.Keep(wish.file, now);
+            } else if (const auto found = s_modelFiles.find(wish.file); found != s_modelFiles.end()) {
+                found->second.askedAt = now;
+                isKnown = true;
+            }
+
+            // While the memory is short only what is seen is read.
+            if (!isKnown && wish.isAhead && !isShort) {
+                s_wishes.push_back(wish);
+            }
+        }
+    }
+
+    std::ranges::sort(s_wishes, std::greater(), &Wish::size);
+}
+
+/// @return false when enough files are on their way
+bool AskFor(uint32_t number, bool isBuilding, uint32_t now, uint32_t& waiting) {
+    if (isBuilding) {
+        return s_buildingFiles.Ask(number, now);
+    }
+
+    if (s_modelFiles.contains(number)) {
+        return true;
+    }
+
+    if (waiting >= MOST_MODELS_WAITING) {
+        return false;
+    }
+
+    ModelFile& added = s_modelFiles[number];
+    added.file = CMap::ModelIsThere(number) ? World::s_m2Scene->m_cache->CreateShared(FileKey(number), 0) : nullptr;
+    added.askedAt = now;
+    added.lookedAt.fill(-1);
+    waiting += IsLoading(added);
+    return true;
+}
+
+/// The files that lack most on the screen first, a few at a time, then those that will be seen when the camera turns or goes on.
 void AskForMissing() {
     static std::vector<std::pair<uint32_t, Missing>> s_order;
     s_order.assign(s_missing.begin(), s_missing.end());
@@ -451,15 +581,11 @@ void AskForMissing() {
     uint32_t waiting = static_cast<uint32_t>(std::ranges::count_if(s_modelFiles, [](const auto& entry) { return IsLoading(entry.second); }));
 
     for (const auto& [number, missing] : s_order) {
-        if (missing.isBuilding) {
-            s_buildingFiles.Ask(number, now);
-        } else if (waiting < MOST_MODELS_WAITING) {
-            ModelFile& added = s_modelFiles[number];
-            added.file = CMap::ModelIsThere(number) ? World::s_m2Scene->m_cache->CreateShared(FileKey(number), 0) : nullptr;
-            added.askedAt = now;
-            added.lookedAt.fill(-1);
-            waiting += IsLoading(added);
-        }
+        AskFor(number, missing.isBuilding, now, waiting);
+    }
+
+    while (s_nextWish < s_wishes.size() && AskFor(s_wishes[s_nextWish].file, s_wishes[s_nextWish].isBuilding, now, waiting)) {
+        s_nextWish++;
     }
 
     s_counts.waiting = waiting + s_buildingFiles.Waiting();
@@ -493,6 +619,41 @@ void Forget() {
     s_missing.clear();
 }
 
+/// The buildings of one side, those of a file and a step at once.
+void AddBuildings(Side side, std::span<const SeenBuilding> buildings, BuildingDraw::FarPicture& picture) {
+    constexpr size_t MOST = ModernPrograms::BUILDING_MAX_PLACEMENTS;
+    FarBuildings::Ready* file = nullptr;
+    bool isThere = false;
+    uint32_t number = 0;
+
+    for (size_t first = 0; first < buildings.size();) {
+        const SeenBuilding& of = buildings[first];
+        size_t end = first;
+
+        while (end < buildings.size() && buildings[end].file == of.file && buildings[end].step == of.step) {
+            end++;
+        }
+
+        if (file != of.file) {
+            file = of.file;
+            isThere = file->surfaces.Find(file->parts);
+            number = isThere ? picture.AddFile(file->surfaces) : 0;
+        }
+
+        for (size_t from = first; isThere && from < end; from += MOST) {
+            const size_t name = ((from - first) / MOST * SIDES + side) * (FarModels::SHARE_STEPS + 1) + of.step;
+
+            if (file->names.size() <= name) {
+                file->names.resize(std::max<size_t>(name + 1, SIDES * (FarModels::SHARE_STEPS + 1)));
+            }
+
+            picture.Add(file->surfaces, number, &file->names[name], static_cast<uint32_t>(from), static_cast<uint32_t>(std::min(end - from, MOST)), static_cast<float>(of.step) / static_cast<float>(FarModels::SHARE_STEPS));
+        }
+
+        first = end;
+    }
+}
+
 /// Relative to the eye.
 C44Matrix PlacementOf(const FarObject& object) {
     C44Matrix place = object.Placement();
@@ -508,7 +669,7 @@ void Draw(Side side) {
     static std::vector<C44Matrix> s_toView;
     static std::vector<FarModels::Copy> s_copies;
     const std::span<const SeenModel> models = s_models[side];
-    const std::span<const SeenBuilding> buildings = s_buildings[side];
+    const std::span<SeenBuilding> buildings = s_buildings[side];
     s_counts.models[side] = s_counts.buildings[side] = 0;
     s_counts.triangles[side] = 0;
 
@@ -518,17 +679,16 @@ void Draw(Side side) {
 
     C44Matrix toView;
     GxXformView(toView);
-    s_picture.Open(toView, side == BEYOND ? &g_theGxDevicePtr->m_projNative : nullptr);
+    s_picture.Open(toView, side == BEYOND ? &g_theGxDevicePtr->m_projNative : nullptr, static_cast<uint32_t>(buildings.size()));
+    std::ranges::sort(buildings, [](const SeenBuilding& a, const SeenBuilding& b) { return a.file != b.file ? std::less<FarBuildings::Ready*>()(a.file, b.file) : a.step > b.step; });
 
-    for (const SeenBuilding& seen : buildings) {
-        const uint32_t place = s_picture.AddPlace(PlacementOf(*seen.object));
-
-        for (const std::unique_ptr<CMapObjGroup>& part : *s_buildingFiles.Find(seen.object->file, FrameTime::s_curTimeMs)) {
-            if (part->VertexCount()) {
-                s_picture.Add(*part, seen.object, place, seen.share);
-            }
+    Jobs::For(static_cast<uint32_t>(buildings.size()), GRAIN, [&](uint32_t begin, uint32_t end) {
+        for (uint32_t i = begin; i < end; i++) {
+            s_picture.SetPlace(i, PlacementOf(*buildings[i].object));
         }
-    }
+    });
+
+    AddBuildings(side, buildings, s_picture);
 
     g_theGxDevicePtr->RsPush();
     s_counts.triangles[side] = s_picture.Draw();
@@ -544,6 +704,7 @@ void Draw(Side side) {
     });
 
     const FarModels::Counts drawn = FarModels::Draw(s_picture.Frame(), s_copies);
+    s_picture.Close();
     g_theGxDevicePtr->RsPop();
     s_counts.models[side] = drawn.copies;
     s_counts.triangles[side] += drawn.triangles;
@@ -573,6 +734,15 @@ float FarthestSeen(const SeenFogs& fogs, float eyeHeight, float height, float fa
     return hidden;
 }
 
+/// The fog there is that of the room, and says nothing of what is seen again behind the door.
+bool IsInRoom() {
+    if (!CWorldScene::s_viewerMapObjDef || !CWorldScene::s_viewerMapObjGroups.Count()) {
+        return false;
+    }
+
+    return !(CWorldScene::s_viewerMapObjDef->mapObj->GetGroupFlags(CWorldScene::s_viewerMapObjGroups[0]) & BuildingGroup::F_EXTERIOR);
+}
+
 void FollowFogs() {
     const GroundFogList list = MakeViewFogs();
     float reach = World::viewDistance;
@@ -592,7 +762,7 @@ void FollowFogs() {
         reach = std::max(FarthestSeen(fogs, eye, eye, reach), FarthestSeen(fogs, eye, highest, reach));
     }
 
-    const float slowly = s_fogReach * std::max(1.0f - SHRINK * FrameTime::s_tickTimeSec, 0.0f);
+    const float slowly = IsInRoom() ? s_fogReach : s_fogReach * std::max(1.0f - SHRINK * FrameTime::s_tickTimeSec, 0.0f);
     s_fogReach = std::max(reach, slowly);
 }
 
@@ -606,12 +776,7 @@ void FollowMemory() {
     }
 
     s_memoryLooks = memory.looks;
-
-    if (memory.isShort) {
-        s_memoryReach = std::max(std::min(s_memoryReach, s_reach) * SHORT_SHARE, World::farClip);
-    } else if (s_memoryReach < World::viewDistance) {
-        s_memoryReach *= BACK_SHARE;
-    }
+    s_memoryReach.Look(memory.isShort, memory.budget, FrameTime::s_curTimeMs, s_reach, World::farClip, World::viewDistance);
 }
 
 } // namespace
@@ -632,7 +797,7 @@ void FarObjectsDraw::Update(const C3Vector& eye) {
 
     s_isDrawn = true;
     FollowMemory();
-    s_reach = std::clamp(std::min(s_fogReach, s_memoryReach), World::farClip, World::viewDistance);
+    s_reach = std::clamp(std::min(s_fogReach, s_memoryReach.Limit()), World::farClip, World::viewDistance);
     s_counts.reach = s_reach;
     // What is asked for ahead comes with the steps.
     FarObjectKeep::Update(eye, std::ceil(s_reach / REACH_STEP) * REACH_STEP);
@@ -653,8 +818,10 @@ void FarObjectsDraw::Unload() {
     FarObjectKeep::Unload();
     s_mapHasFiles.reset();
     s_isDrawn = false;
+    s_wishes.clear();
+    s_nextWish = 0;
     s_fogReach = 0.0f;
-    s_memoryReach = FLT_MAX;
+    s_memoryReach.Forget();
     s_counts = {};
 }
 
@@ -668,6 +835,15 @@ bool FarObjectsDraw::GoesOnFor(const CMapDoodadDef& doodad) {
 
 bool FarObjectsDraw::StandsFor(const CMapObjDef& building) {
     return !s_stoodFor.empty() && std::ranges::find(s_stoodFor, &building) != s_stoodFor.end();
+}
+
+bool FarObjectsDraw::Replaces(const CMapObjDef& building) {
+    if (!s_isDrawn || !building.placementNumber || !(CWorld::enables & Enables::Enable_MapObjs)) {
+        return false;
+    }
+
+    const FarObject* const object = FarObjectKeep::FindBuilding(building.placementNumber);
+    return object && LeavesOutLowDetail(true, s_buildingFiles.HasParts(object->file), std::sqrt((object->centre - CWorldScene::s_activeWorldView).SquaredMag()), EdgeOf(s_reach));
 }
 
 void FarObjectsDraw::StartView() {
@@ -694,14 +870,21 @@ void FarObjectsDraw::Cull(CFrustum& nearer, CFrustum& beyond, const DetailLevels
     question.reach = s_reach;
     question.linesPerYard = linesPerYard;
     question.details = &details;
+    question.isSurvey = FrameTime::s_curTimeMs - s_surveyedAt >= SURVEY;
+    question.modelsAhead = AHEAD * std::min(CMath::sqrt_(CWorldView::s_fadeDistSqr[FIRST_CLASS]), World::farClip);
+    question.buildingsAhead = AHEAD * World::farClip;
     s_counts.missing = 0;
     s_counts.draws = 0;
     const size_t blocks = LookAtTiles(question);
 
     for (size_t i = 0; i < blocks; i++) {
-        for (const Seen& seen : s_seen[i]) {
+        for (const Seen& seen : s_found[i].seen) {
             seen.isBuilding ? KeepBuilding(question, seen) : KeepModel(question, seen);
         }
+    }
+
+    if (question.isSurvey) {
+        TakeWishes(blocks, g_theGxDevicePtr->m_videoMemory.isShort);
     }
 
     AskForMissing();

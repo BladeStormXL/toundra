@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstdint>
+#include <memory>
 #include <span>
 #include <unordered_map>
 #include <vector>
@@ -168,35 +169,77 @@ struct StockCounts {
 const StockCounts& LastStockCounts();
 
 /**
- * The buildings that are far away, for who has their parts (CMapObj::ReadPart): in a scene of their own beside that of the view, once the
- * view is drawn, with the programs of the player's files alone. What is seen through is left out. The next who draws in the view has its
- * scene made ready again by PrepareScene.
+ * The solid surfaces of the parts of a file (CMapObj::ReadPart), as they are drawn wherever the building stands: found once, and again when a
+ * texture has another number or a buffer is another one.
+ */
+class FarParts {
+    public:
+    /// Before they are drawn in a frame: the buffers are there, and the textures are told to be in use. The textures of all parts are there
+    /// (CMapObj::HasPartTextures). @return false without memory
+    bool Find(std::span<const std::unique_ptr<CMapObjGroup>> parts);
+
+    private:
+    friend class FarPicture;
+
+    struct Buffers {
+        CGxBuf* vertices = nullptr;
+        CGxBuf* indices = nullptr;
+        CGxBuf* firstColors = nullptr;
+        CGxBuf* layers = nullptr;
+
+        bool operator==(const Buffers&) const = default;
+    };
+
+    struct Surface {
+        const BuildingMaterial* material = nullptr;
+        BuildingDrawData::Material* drawn = nullptr;
+        std::array<uint32_t, BuildingMaterial::MAX_TEXTURES> words = {};
+    };
+
+    bool m_isFound = false;
+    /// TextureReplacements when the words were found.
+    uint32_t m_replacements = 0;
+    std::vector<Buffers> m_buffers;
+    std::vector<Surface> m_surfaces;
+    /// BuildingPart::surface is a place in m_surfaces.
+    std::vector<BuildingPart> m_parts;
+};
+
+/**
+ * The buildings that are far away: in a scene of their own beside that of the view, once the view is drawn, with the programs of the player's
+ * files alone. Those of one file are drawn at once. What is seen through is left out.
  */
 class FarPicture {
     public:
-    /// @param toClip  as for BuildingScene::ShowFar
-    void Open(const C44Matrix& toView, const C44Matrix* toClip);
-    /// @param toWorld  of the building, relative to the camera
-    uint32_t AddPlace(const C44Matrix& toWorld) { return this->m_scene.AddPlace(toWorld); }
     /**
-     * Adds the solid surfaces of a part, whose textures are there (CMapObj::HasPartTextures).
-     *
-     * @param building  the placed building, which is never read: the same one is the same from one frame to the next
-     * @param place     what AddPlace gave for it
-     * @param share     how much of its pixels is drawn, 0 to 1
+     * @param toClip  as for BuildingScene::ShowFar
+     * @param places  how many SetPlace gives
      */
-    void Add(CMapObjGroup& part, const void* building, uint32_t place, float share);
+    void Open(const C44Matrix& toView, const C44Matrix* toClip, uint32_t places);
+    /// Any thread. @param toWorld  of the building, relative to the camera
+    void SetPlace(uint32_t place, const C44Matrix& toWorld) { this->m_scene.SetPlace(place, toWorld); }
+    /// Once for each file that is drawn. @return what Add is given for it
+    uint32_t AddFile(const FarParts& file);
+    /**
+     * Adds a file at some places, one after the other: 1 to ModernPrograms::BUILDING_MAX_PLACEMENTS.
+     *
+     * @param name   what they are, never read: the same address is the same from one frame to the next, and no other draw of the frame has it
+     * @param share  how much of its pixels is drawn, 0 to 1
+     */
+    void Add(const FarParts& file, uint32_t number, const void* name, uint32_t firstPlace, uint32_t count, float share);
     /// Makes the scene ready and draws what was added. The models that are far share the scene from here on. @return the triangles
-    uint32_t Draw();
+    uint64_t Draw();
+    /// Once those are drawn: the view goes on with the scene it had. After each Draw.
+    void Close();
     const ModernPrograms::BuildingFrame& Frame() const { return this->m_scene.Frame(); }
 
     private:
     BuildingScene m_scene;
     std::vector<BuildingPart> m_parts;
-    /// The numbers of what the scene has, by the material and SurfaceUse::Number.
-    std::unordered_map<const BuildingMaterial*, std::array<uint32_t, BuildingScene::SurfaceUse::COUNT>> m_surfaces;
-    /// The light of outside, and one more: 0 is not yet.
+    /// The light of outside.
     uint32_t m_outside = 0;
+    /// The scene of the view, while this one is drawn.
+    const BuildingScene* m_before = nullptr;
 };
 
 /** For the tools: false has the client's own programs draw the newer buildings too, as far as they can. */

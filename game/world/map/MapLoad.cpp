@@ -502,6 +502,7 @@ CMapObjDef* CMap::CreateMapObjDef(FileKey file, const BuildingPlacement& placeme
         CMap::mapObjDefHash.Insert(mapObjDef, mapObjectDef->uniqueId, CMap::s_mapObjDefHashKey);
     }
 
+    mapObjDef->placementNumber = mapObjectDef->uniqueId;
     mapObjDef->position.x = -mapObjectDef->position.z;
     mapObjDef->position.y = -mapObjectDef->position.x;
     mapObjDef->position.z = mapObjectDef->position.y;

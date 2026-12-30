@@ -108,9 +108,9 @@ void Find(const CRect& part, bool isMainView, Corners& found) {
     CMap::s_lowDetail.FindFarThings(CWorldScene::s_activeWorldView, isMainView, found.things);
     CWorldScene::FrustumPop();
 
-    // The far objects have the same ones.
-    if (isMainView && FarObjectsDraw::IsDrawn()) {
-        found.things.buildings.clear();
+    // The far objects may have the same ones.
+    if (isMainView) {
+        std::erase_if(found.things.buildings, [](const CMapObjDef* building) { return FarObjectsDraw::Replaces(*building); });
     }
 }
 

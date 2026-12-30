@@ -39,6 +39,8 @@ class FarObjectTiles {
     std::span<const Tile> Tiles() const { return this->m_tiles; }
     /// Whether a tile that is there lists a model with this number.
     bool HasModel(uint32_t uniqueId) const { return this->m_models.Has(uniqueId); }
+    /// The building with a number, null when no tile that is there lists it. It walks the list of one tile.
+    const FarObject* FindBuilding(uint32_t uniqueId) const;
     size_t MemorySize() const;
 
     private:
@@ -48,13 +50,15 @@ class FarObjectTiles {
         /// @return  false when a tile has it already
         bool Take(uint32_t object, uint32_t tile);
         void Leave(uint32_t object);
-        bool Has(uint32_t object) const { return this->m_count && this->m_places[this->Find(object)].tile != NOBODY; }
+        bool Has(uint32_t object) const { return this->TileOf(object) != NOBODY; }
+        /// NOBODY when none has it.
+        uint32_t TileOf(uint32_t object) const { return this->m_count ? this->m_places[this->Find(object)].tile : NOBODY; }
         void Clear();
         size_t MemorySize() const { return this->m_places.capacity() * sizeof(Place); }
 
-        private:
         static constexpr uint32_t NOBODY = 0xFFFFFFFF;
 
+        private:
         struct Place {
             uint32_t object = 0;
             uint32_t tile = NOBODY;

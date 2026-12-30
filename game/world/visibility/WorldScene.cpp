@@ -1958,8 +1958,8 @@ void CWorldScene::RenderHorizon() {
     }
 
     while (CMapObjDef* const def = CWorldScene::sortTable.visLowDetailMapObjDefList.Head()) {
-        // The far objects have the same ones.
-        if (!FarObjectsDraw::IsDrawn()) {
+        // The far objects may have the same one.
+        if (!FarObjectsDraw::Replaces(*def)) {
             s_far.buildings.push_back(def);
         }
 

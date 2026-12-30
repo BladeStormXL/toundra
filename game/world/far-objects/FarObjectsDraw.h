@@ -40,6 +40,8 @@ bool IsDrawn();
 bool GoesOnFor(const CMapDoodadDef& doodad);
 /// Whether a building of the full tiles that is not ready has another in its place in this view: its outside is not to be drawn.
 bool StandsFor(const CMapObjDef& building);
+/// Whether a building of the low detail of the map is drawn here, with its own materials: it is not to be drawn in one colour too.
+bool Replaces(const CMapObjDef& building);
 
 /** The culling of the view starts: nothing is seen yet. */
 void StartView();

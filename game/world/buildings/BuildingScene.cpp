@@ -91,12 +91,17 @@ void BuildingScene::ShowFar(const C44Matrix* toClip) {
 }
 
 uint32_t BuildingScene::AddPlace(const C44Matrix& toWorld) {
-    ModernPrograms::BuildingPlacement& place = this->m_places.emplace_back();
+    this->m_places.emplace_back();
+    this->SetPlace(static_cast<uint32_t>(this->m_places.size() - 1), toWorld);
+    return static_cast<uint32_t>(this->m_places.size() - 1);
+}
+
+void BuildingScene::SetPlace(uint32_t number, const C44Matrix& toWorld) {
+    ModernPrograms::BuildingPlacement& place = this->m_places[number];
     place.toGround = Values(toWorld);
     place.previousToGround = place.toGround;
     // The glow of a lantern on the outside of a building is in the colours of its vertices, and is added to the light of the day.
     place.bakedOutside = 1.0f;
-    return static_cast<uint32_t>(this->m_places.size() - 1);
 }
 
 ModernPrograms::BuildingMaterial BuildingScene::KindOf(uint32_t shader, EGxBlend blend, const SurfaceUse& use) {

@@ -133,6 +133,18 @@ void FarObjectTiles::Clear() {
     this->m_buildings.Clear();
 }
 
+const FarObject* FarObjectTiles::FindBuilding(uint32_t uniqueId) const {
+    const uint32_t number = this->m_buildings.TileOf(uniqueId);
+    const auto tile = std::ranges::find(this->m_tiles, number, &Tile::number);
+
+    if (number == Owners::NOBODY || tile == this->m_tiles.end()) {
+        return nullptr;
+    }
+
+    const auto found = std::ranges::find(tile->buildings.objects, uniqueId, &FarObject::uniqueId);
+    return found == tile->buildings.objects.end() ? nullptr : &*found;
+}
+
 size_t FarObjectTiles::MemorySize() const {
     size_t size = this->m_models.MemorySize() + this->m_buildings.MemorySize();
 

@@ -248,6 +248,10 @@ bool FarObjectKeep::HasModel(uint32_t uniqueId) {
     return s_tiles.HasModel(uniqueId);
 }
 
+const FarObject* FarObjectKeep::FindBuilding(uint32_t uniqueId) {
+    return s_tiles.FindBuilding(uniqueId);
+}
+
 FarObjectKeep::Counts FarObjectKeep::Count() {
     return { .tiles = static_cast<uint32_t>(s_tiles.Tiles().size()), .waiting = static_cast<uint32_t>(s_loads.size()), .bytes = s_tiles.MemorySize() };
 }

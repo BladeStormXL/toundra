@@ -14,7 +14,7 @@ constexpr uint32_t MOST_WAITING = 8;
 
 } // namespace
 
-const FarBuildings::Parts* FarBuildings::Find(uint32_t file, uint32_t now) {
+FarBuildings::Ready* FarBuildings::Find(uint32_t file, uint32_t now) {
     const auto found = this->m_files.find(file);
 
     if (found == this->m_files.end()) {
@@ -22,7 +22,23 @@ const FarBuildings::Parts* FarBuildings::Find(uint32_t file, uint32_t now) {
     }
 
     found->second.askedAt = now;
-    return found->second.state == File::State::Ready ? &found->second.parts : nullptr;
+    return found->second.state == File::State::Ready ? &found->second.ready : nullptr;
+}
+
+bool FarBuildings::Keep(uint32_t file, uint32_t now) {
+    const auto found = this->m_files.find(file);
+
+    if (found == this->m_files.end()) {
+        return false;
+    }
+
+    found->second.askedAt = now;
+    return true;
+}
+
+bool FarBuildings::HasParts(uint32_t file) const {
+    const auto found = this->m_files.find(file);
+    return found != this->m_files.end() && found->second.state == File::State::Ready && !found->second.ready.parts.empty();
 }
 
 bool FarBuildings::Ask(uint32_t file, uint32_t now) {
@@ -71,8 +87,9 @@ void FarBuildings::Clear() {
 }
 
 void FarBuildings::Free(File& file) {
-    // The parts have textures of the building.
-    file.parts.clear();
+    // The parts have textures of the building, and the surfaces its materials.
+    file.ready.surfaces = {};
+    file.ready.parts.clear();
     CMapObj::Delete(file.building);
 }
 
@@ -93,12 +110,12 @@ void FarBuildings::Advance(File& file) {
         AskLastLevel(file);
     }
 
-    if (std::ranges::any_of(file.parts, [](const std::unique_ptr<CMapObjGroup>& part) { return !part->IsLoaded(); })) {
+    if (std::ranges::any_of(file.ready.parts, [](const std::unique_ptr<CMapObjGroup>& part) { return !part->IsLoaded(); })) {
         return;
     }
 
     if (file.state == State::LastLevel) {
-        if (file.parts.empty() || !file.parts.front()->holdsOthers || !file.parts.front()->VertexCount()) {
+        if (file.ready.parts.empty() || !file.ready.parts.front()->holdsOthers || !file.ready.parts.front()->VertexCount()) {
             AskGroups(file);
             return;
         }
@@ -109,11 +126,11 @@ void FarBuildings::Advance(File& file) {
     if (file.state == State::Parts) {
         bool asksAgain = false;
 
-        for (size_t i = 0; i < file.parts.size(); i++) {
+        for (size_t i = 0; i < file.ready.parts.size(); i++) {
             // One that was refused has a finer file.
-            if (file.parts[i]->IsLoaded() && !file.parts[i]->VertexCount() && file.places[i].level) {
+            if (file.ready.parts[i]->IsLoaded() && !file.ready.parts[i]->VertexCount() && file.places[i].level) {
                 const Part place = file.places[i];
-                file.parts.erase(file.parts.begin() + static_cast<ptrdiff_t>(i));
+                file.ready.parts.erase(file.ready.parts.begin() + static_cast<ptrdiff_t>(i));
                 file.places.erase(file.places.begin() + static_cast<ptrdiff_t>(i));
                 asksAgain |= AskPart(file, place.group, place.level - 1);
                 i--;
@@ -131,7 +148,7 @@ void FarBuildings::Advance(File& file) {
         bool hasTextures = true;
 
         // To the end, though one is missing: all are asked for.
-        for (const std::unique_ptr<CMapObjGroup>& part : file.parts) {
+        for (const std::unique_ptr<CMapObjGroup>& part : file.ready.parts) {
             hasTextures = file.building->HasPartTextures(*part) && hasTextures;
         }
 
@@ -158,9 +175,9 @@ void FarBuildings::AskLastLevel(File& file) {
 void FarBuildings::AskGroups(File& file) {
     const BuildingRoot& root = *file.building->root;
     file.state = File::State::Parts;
-    Parts before = std::move(file.parts);
+    Parts before = std::move(file.ready.parts);
     const std::vector<Part> placesBefore = std::move(file.places);
-    file.parts.clear();
+    file.ready.parts.clear();
     file.places.clear();
 
     for (uint32_t group = 0; group < root.groups.size(); group++) {
@@ -172,7 +189,7 @@ void FarBuildings::AskGroups(File& file) {
 
         // It is the coarsest of its group.
         if (!before.empty() && placesBefore.front().group == group) {
-            file.parts.push_back(std::move(before.front()));
+            file.ready.parts.push_back(std::move(before.front()));
             file.places.push_back(placesBefore.front());
             before.clear();
         } else {
@@ -184,7 +201,7 @@ void FarBuildings::AskGroups(File& file) {
 bool FarBuildings::AskPart(File& file, uint32_t group, uint32_t from) {
     for (uint32_t level = from + 1; level-- > 0;) {
         if (std::unique_ptr<CMapObjGroup> part = file.building->ReadPart(group, level)) {
-            file.parts.push_back(std::move(part));
+            file.ready.parts.push_back(std::move(part));
             file.places.push_back({ group, level });
             return true;
         }

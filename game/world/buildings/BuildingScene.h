@@ -69,6 +69,9 @@ class BuildingScene {
     void ShowFar(const C44Matrix* toClip);
     /// @param toWorld  of the building, relative to the camera
     uint32_t AddPlace(const C44Matrix& toWorld);
+    /// Has this many places in all, those that were not added yet for any thread to write with SetPlace.
+    void ReservePlaces(size_t count) { this->m_places.resize(count); }
+    void SetPlace(uint32_t place, const C44Matrix& toWorld);
     /// What the programs are chosen by, for AddSurface.
     static ModernPrograms::BuildingMaterial KindOf(uint32_t shader, EGxBlend blend, const SurfaceUse& use);
     /// Whether the programs have something for the way to mix.
@@ -83,6 +86,10 @@ class BuildingScene {
     void Prepare(BuildingRenderer& renderer, std::span<const BuildingPart> parts);
     /// And no other one was since: the renderers know one at a time.
     bool IsPrepared() const { return this->m_isPrepared && s_last == this; }
+    /// The one that is prepared now, of all of them. Null: none.
+    static const BuildingScene* Last() { return s_last; }
+    /// The renderer has taken the picture of this one back (BuildingRenderer::TakeBack).
+    static void SetLast(const BuildingScene* scene) { s_last = scene; }
     /// The frame of the view, with its fogs, for what else stands on the ground: as good as ViewFrame::OfView. After Open, as the next two.
     const ModernPrograms::BuildingFrame& Frame() const { return this->m_view->Frame(); }
 

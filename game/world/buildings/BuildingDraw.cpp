@@ -1278,86 +1278,154 @@ BuildingScene* BuildingDraw::PrepareScene() {
     return &s_frame.scene;
 }
 
-void BuildingDraw::FarPicture::Open(const C44Matrix& toView, const C44Matrix* toClip) {
+bool BuildingDraw::FarParts::Find(std::span<const std::unique_ptr<CMapObjGroup>> parts) {
+    static std::vector<Buffers> s_buffers;
+    WorldRenderer* const renderer = g_theGxDevicePtr->World();
+
+    if (!renderer) {
+        return false;
+    }
+
+    s_buffers.assign(parts.size(), {});
+
+    for (size_t i = 0; i < parts.size(); i++) {
+        CMapObjGroup& part = *parts[i];
+        const std::span<const BuildingMaterial> materials = part.parent->root->materials;
+        Buffers& buffers = s_buffers[i];
+        part.timer = 0.0f;
+
+        if (!part.VertexCount()) {
+            continue;
+        }
+
+        if (!part.PrepareBuffers(buffers.vertices, buffers.indices)) {
+            return false;
+        }
+
+        if (!part.PrepareFirstColors(buffers.firstColors)) {
+            buffers.firstColors = nullptr;
+        }
+
+        const bool hasLayers = std::ranges::any_of(part.data->batches, [&](const BuildingBatch& batch) { return BuildingScene::ReadsLayers(materials[batch.material]); });
+
+        if (hasLayers && !part.PrepareLayers(buffers.layers)) {
+            buffers.layers = nullptr;
+        }
+    }
+
+    const uint32_t replacements = TextureReplacements();
+
+    if (this->m_isFound && this->m_replacements == replacements && this->m_buffers == s_buffers) {
+        for (const Surface& surface : this->m_surfaces) {
+            MarkTextures(*surface.drawn, *surface.material);
+        }
+
+        return true;
+    }
+
+    this->m_isFound = true;
+    this->m_replacements = replacements;
+    this->m_buffers = s_buffers;
+    this->m_surfaces.clear();
+    this->m_parts.clear();
+
+    for (size_t i = 0; i < parts.size(); i++) {
+        CMapObjGroup& part = *parts[i];
+        CMapObj& building = *part.parent;
+        const Buffers& buffers = s_buffers[i];
+
+        if (!buffers.vertices) {
+            continue;
+        }
+
+        BuildingPart to;
+        to.vertices = buffers.vertices;
+        to.indices = buffers.indices;
+        to.firstColors = buffers.firstColors;
+        to.layers = buffers.layers;
+        to.hasFirstColors = !part.data->colors.empty();
+        // All that is seen of a building from far is its outside, in whichever group its file has it.
+        to.isOutside = true;
+
+        for (const BuildingBatch& batch : part.data->batches) {
+            const BuildingMaterial& material = building.root->materials[batch.material];
+
+            if (!batch.count || BlendOf(material) > GxBlend_AlphaKey) {
+                continue;
+            }
+
+            auto surface = std::ranges::find(this->m_surfaces, &material, &Surface::material);
+
+            if (surface == this->m_surfaces.end()) {
+                Surface added = { &material, &DrawnMaterial(building, batch.material) };
+
+                if (!FindTextures(*renderer, material, added.words)) {
+                    // It is asked for again in the next frame.
+                    this->m_isFound = false;
+                    continue;
+                }
+
+                MarkTextures(*added.drawn, material);
+                surface = this->m_surfaces.insert(this->m_surfaces.end(), added);
+            }
+
+            to.batch = &batch;
+            to.surface = static_cast<uint32_t>(surface - this->m_surfaces.begin());
+            to.firstIndex = batch.indexStart;
+            to.indexCount = batch.count;
+            to.culling = material.flags & BuildingMaterial::F_UNCULLED ? 0 : 1;
+            this->m_parts.push_back(to);
+        }
+    }
+
+    return true;
+}
+
+void BuildingDraw::FarPicture::Open(const C44Matrix& toView, const C44Matrix* toClip, uint32_t places) {
     this->m_scene.Open(toView);
     this->m_scene.ShowFar(toClip);
     // The same as the view, so that no other programs are needed. They are in no prepass.
     this->m_scene.SetPasses({ .drawn = ScreenPassDraw::HasPasses(), .occlusion = ScreenPassDraw::HasOcclusion() });
+    this->m_scene.ReservePlaces(places);
+    this->m_outside = this->m_scene.AddLight({ .isLitAsOutside = true });
     this->m_parts.clear();
-    this->m_surfaces.clear();
-    this->m_outside = 0;
 }
 
-void BuildingDraw::FarPicture::Add(CMapObjGroup& part, const void* building, uint32_t place, float share) {
-    WorldRenderer* const renderer = g_theGxDevicePtr->World();
-    CMapObj& file = *part.parent;
-    BuildingPart to;
-    part.timer = 0.0f;
+uint32_t BuildingDraw::FarPicture::AddFile(const FarParts& file) {
+    uint32_t first = 0;
 
-    if (!renderer || !part.PrepareBuffers(to.vertices, to.indices)) {
-        return;
+    for (const FarParts::Surface& surface : file.m_surfaces) {
+        const BuildingMaterial& material = *surface.material;
+        const LIGHTING lighting = material.flags & BuildingMaterial::F_UNLIT ? OUTSIDE_UNLIT : OUTSIDE;
+        const uint32_t number = this->m_scene.AddSurface(material, material.fileShader, BlendOf(material), surface.words, UseOf(lighting, IsFogged(lighting, material)));
+        first = &surface == file.m_surfaces.data() ? number : first;
     }
 
-    to.building = building;
-    to.place = place;
-    to.hasFirstColors = !part.data->colors.empty();
-    // All that is seen of a building from far is its outside, in whichever group its file has it.
-    to.isOutside = true;
-    to.drawnShare = share;
+    return first;
+}
 
-    if (!part.PrepareFirstColors(to.firstColors)) {
-        to.firstColors = nullptr;
-    }
-
-    for (const BuildingBatch& batch : part.data->batches) {
-        const BuildingMaterial& material = file.root->materials[batch.material];
-
-        if (!batch.count || BlendOf(material) > GxBlend_AlphaKey) {
-            continue;
-        }
-
-        const bool isUnlit = material.flags & BuildingMaterial::F_UNLIT;
-        const LIGHTING lighting = isUnlit ? OUTSIDE_UNLIT : OUTSIDE;
-        const BuildingScene::SurfaceUse use = UseOf(lighting, IsFogged(lighting, material));
-        uint32_t& surface = this->m_surfaces[&material][use.Number()];
-
-        if (!surface) {
-            std::array<uint32_t, BuildingMaterial::MAX_TEXTURES> words = {};
-
-            if (!FindTextures(*renderer, material, words)) {
-                continue;
-            }
-
-            MarkTextures(DrawnMaterial(file, batch.material), material);
-            surface = this->m_scene.AddSurface(material, material.fileShader, BlendOf(material), words, use) + 1;
-        }
-
-        if (!this->m_outside) {
-            this->m_outside = this->m_scene.AddLight({ .isLitAsOutside = true }) + 1;
-        }
-
-        if (!to.layers && BuildingScene::ReadsLayers(material) && !part.PrepareLayers(to.layers)) {
-            to.layers = nullptr;
-        }
-
-        to.batch = &batch;
-        to.surface = surface - 1;
-        to.light = this->m_outside - 1;
-        to.firstIndex = batch.indexStart;
-        to.indexCount = batch.count;
-        to.culling = material.flags & BuildingMaterial::F_UNCULLED ? 0 : 1;
-        this->m_parts.push_back(to);
+void BuildingDraw::FarPicture::Add(const FarParts& file, uint32_t number, const void* name, uint32_t firstPlace, uint32_t count, float share) {
+    for (const BuildingPart& of : file.m_parts) {
+        BuildingPart& part = this->m_parts.emplace_back(of);
+        part.building = name;
+        part.place = firstPlace;
+        part.placeCount = count;
+        part.surface += number;
+        part.light = this->m_outside;
+        part.drawnShare = share;
     }
 }
 
-uint32_t BuildingDraw::FarPicture::Draw() {
+uint64_t BuildingDraw::FarPicture::Draw() {
     BuildingRenderer* const renderer = g_theGxDevicePtr->Buildings();
-    uint32_t triangles = 0;
+    uint64_t triangles = 0;
 
     if (!renderer) {
         return 0;
     }
 
+    this->m_before = BuildingScene::Last();
+    renderer->SetAside();
     this->m_scene.Prepare(*renderer, this->m_parts);
 
     for (uint32_t i = 0; i < this->m_parts.size(); i++) {
@@ -1367,11 +1435,20 @@ uint32_t BuildingDraw::FarPicture::Draw() {
             }
 
             renderer->Draw(i);
-            triangles += this->m_parts[i].indexCount / 3;
+            triangles += static_cast<uint64_t>(this->m_parts[i].indexCount / 3) * this->m_parts[i].placeCount;
         }
     }
 
     return triangles;
+}
+
+void BuildingDraw::FarPicture::Close() {
+    BuildingRenderer* const renderer = g_theGxDevicePtr->Buildings();
+
+    // Else who draws next in the view has its scene made ready again.
+    if (renderer && renderer->TakeBack()) {
+        BuildingScene::SetLast(this->m_before);
+    }
 }
 
 bool BuildingDraw::IsMirrored() {

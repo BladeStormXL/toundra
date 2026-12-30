@@ -1,9 +1,11 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <unordered_map>
 #include <vector>
+#include "game/world/buildings/BuildingDraw.h"
 
 class CMapObj;
 class CMapObjGroup;
@@ -21,8 +23,21 @@ class FarBuildings {
     public:
     using Parts = std::vector<std::unique_ptr<CMapObjGroup>>;
 
-    /// The parts of a file, none for one that shows nothing from far; null until all of them can be drawn. It is kept as long as it is asked for.
-    const Parts* Find(uint32_t file, uint32_t now);
+    /** A file whose parts can all be drawn. */
+    struct Ready {
+        /// Each is the one of File::places with its number. None for a file that shows nothing from far.
+        Parts parts;
+        BuildingDraw::FarParts surfaces;
+        /// An address for each draw of the file in a frame, for BuildingDraw::FarPicture::Add.
+        std::vector<std::byte> names;
+    };
+
+    /// Null until it is ready. It is kept as long as it is asked for.
+    Ready* Find(uint32_t file, uint32_t now);
+    /// Has a file kept that is there or on its way. @return false when Ask was not told of it
+    bool Keep(uint32_t file, uint32_t now);
+    /// Whether it is ready and shows something.
+    bool HasParts(uint32_t file) const;
     /// Has a file read that Find has nothing of. @return false when enough of them are on their way
     bool Ask(uint32_t file, uint32_t now);
     /// Whether Ask was told of it.
@@ -54,8 +69,7 @@ class FarBuildings {
         State state = State::Root;
         uint32_t askedAt = 0;
         std::vector<Part> places;
-        /// Each is the one of `places` with its number.
-        Parts parts;
+        Ready ready;
     };
 
     static void Advance(File& file);

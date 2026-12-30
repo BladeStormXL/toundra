@@ -86,6 +86,8 @@ class CMapObjDef : public CMapBaseObj, public TSHashObject<CMapObjDef, HASHKEY_N
     int32_t doodadSet;
     int32_t nameSet;
     int32_t unused_0108;
+    /// That of its placement in the files of the map, 0 for one that is not from there. The one of the low detail has that of the full tile.
+    uint32_t placementNumber = 0;
     private:
     friend class CWorldScene; // (inferred)
     friend class CSortTable; // (inferred)
