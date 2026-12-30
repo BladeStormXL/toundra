@@ -6,7 +6,7 @@
 
 namespace {
 
-std::vector<ModernPrograms::FogBody> s_bodies;
+std::vector<MapFogs::Body> s_bodies;
 uint32_t s_generation;
 
 } // namespace
@@ -44,7 +44,7 @@ void MapFogs::Unload() {
     s_generation++;
 }
 
-const std::vector<ModernPrograms::FogBody>& MapFogs::Bodies() {
+const std::vector<MapFogs::Body>& MapFogs::Bodies() {
     return s_bodies;
 }
 
