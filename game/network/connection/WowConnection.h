@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include "engine/storm/stpl.h"
@@ -51,7 +52,8 @@ class WowConnection {
     private:
     friend class WowConnectionNet;
 
-    ATOMIC32 m_refCount;
+    /// From 0 it never rises again: whoever brings it there deletes the connection.
+    std::atomic<int32_t> m_refCount;
     int32_t m_sock;
     int32_t m_oldsock;
     uint8_t unused_000C;
@@ -119,6 +121,8 @@ class WowConnection {
     ~WowConnection();
     void AcquireResponseRef();
     void AddRef();
+    /** For who finds the connection in a list and holds none yet. False when it is about to be deleted. */
+    bool AddRefIfHeld();
     void CheckAccept();
     void CheckConnect();
     bool Connect(const char* address, int32_t retryms);

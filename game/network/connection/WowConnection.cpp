@@ -198,7 +198,7 @@ void WowConnection::SetEncryption(bool enabled) {
 void WowConnection::Init(WowConnectionResponse* response, void (*threadInit)()) {
     InterlockedExchangeAdd(&s_numConnections, 1);
 
-    this->m_refCount.m_value = 1;
+    this->m_refCount = 1;
     this->m_responseRef = 0;
     this->m_pendingResponse = nullptr;
     this->m_maxSendDepth = 100000;
@@ -410,9 +410,10 @@ void WowConnection::MarkSocketId(int32_t sock) {
 }
 
 int32_t WowConnection::Release() {
-    int32_t refCount = InterlockedDecrement(reinterpret_cast<volatile LONG*>(&this->m_refCount.m_value));
+    const int32_t refCount = --this->m_refCount;
+    STORM_ASSERT(refCount >= 0);
 
-    if (refCount <= 0) {
+    if (!refCount) {
         if (WowConnection::s_network) {
             WowConnection::s_network->Delete(this);
         } else {
@@ -554,7 +555,16 @@ bool WowConnection::Connect(const char* address, int32_t retryms) {
 }
 
 void WowConnection::AddRef() {
-    InterlockedExchangeAdd(reinterpret_cast<volatile LONG*>(&this->m_refCount.m_value), 1);
+    this->m_refCount++;
+}
+
+bool WowConnection::AddRefIfHeld() {
+    int32_t held = this->m_refCount;
+
+    while (held && !this->m_refCount.compare_exchange_weak(held, held + 1)) {
+    }
+
+    return held != 0;
 }
 
 void ARC4PrepareKey(const uint8_t* key, uint32_t length, SARC4Key* state) {

@@ -163,14 +163,21 @@ void Grunt::ClientLink::Connect(const char* address) {
 
     this->SetState(ClientLink::CLIENT_STATE::STATE_CONNECTING);
 
-    this->m_connection = new (__FILE__, __LINE__) WowConnection(this, nullptr);
-    this->m_connection->SetType(WOWC_TYPE_STREAM);
+    WowConnection* const connection = new (__FILE__, __LINE__) WowConnection(this, nullptr);
+    connection->SetType(WOWC_TYPE_STREAM);
+    // A server that refuses at once ends it on the thread of the network, before the call that starts it is over.
+    connection->AddRef();
+    this->m_lock.Enter();
+    this->m_connection = connection;
+    this->m_lock.Leave();
 
     if (SStrChr(address, ':')) {
-        this->m_connection->Connect(address, 5000);
+        connection->Connect(address, 5000);
     } else {
-        this->m_connection->Connect(address, 3724, 5000);
+        connection->Connect(address, 3724, 5000);
     }
+
+    connection->Release();
 }
 
 void Grunt::ClientLink::WCConnected(WowConnection* connection, WowConnection* inbound, uint32_t timeStamp, const NETCONNADDR* addr) {

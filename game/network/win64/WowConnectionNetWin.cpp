@@ -83,8 +83,8 @@ void WowConnectionNet::PlatformRun() {
                     continue;
             }
 
-            if (count < MAXIMUM_WAIT_OBJECTS) {
-                conn->m_refCount.Increment();
+            // One without a holder waits for this lock to be deleted.
+            if (count < MAXIMUM_WAIT_OBJECTS && conn->AddRefIfHeld()) {
                 handles[count] = event;
                 socks[count] = conn;
                 count++;
