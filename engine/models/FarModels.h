@@ -57,9 +57,14 @@ struct Counts {
     uint64_t triangles = 0;
 };
 
+/// How many shares are told apart: copies of one step are drawn at once.
+constexpr uint32_t SHARE_STEPS = 16;
+/// 1 to SHARE_STEPS: what is seen a little is not left out.
+uint32_t StepOf(float share);
+
 /**
  * Whether a file can be drawn whole in the view that is drawn now: its programs, its pictures and its buffers are there. It asks for what is
- * missing.
+ * missing. A file it was asked of keeps its buffers for some seconds.
  */
 bool IsReady(CM2Shared& file);
 

@@ -7,6 +7,7 @@
 #include "engine/graphics/device/ModelRenderer.h"
 #include "engine/graphics/device/WorldRenderer.h"
 #include "engine/graphics/textures/Texture.h"
+#include "engine/models/M2Cache.h"
 #include "engine/models/M2Shared.h"
 #include "engine/models/ModelDraws.h"
 #include "engine/models/ModelFilePrograms.h"
@@ -16,9 +17,6 @@
 namespace Modern = ModernPrograms;
 
 namespace {
-
-/// How many shares are told apart: copies of one step are drawn at once.
-constexpr float SHARE_STEPS = 16.0f;
 
 /// The value of a track at the start of its first sequence.
 template <class T>
@@ -115,6 +113,10 @@ bool FindWords(WorldRenderer& world, const CM2Shared& file, const FarModelParts:
 
 } // namespace
 
+uint32_t FarModels::StepOf(float share) {
+    return std::max(static_cast<uint32_t>(std::ceil(std::clamp(share, 0.0f, 1.0f) * static_cast<float>(SHARE_STEPS))), 1u);
+}
+
 bool FarModels::IsReady(CM2Shared& file) {
     JOBS_ASSERT_SERIAL();
     ModelRenderer* const renderer = g_theGxDevicePtr->Models();
@@ -134,7 +136,14 @@ bool FarModels::IsReady(CM2Shared& file) {
         isReady = isReady && hasProgram && hasPictures;
     }
 
-    return isReady && (PartsOf(file).parts.empty() || file.GetGeometry()->FillBuffers());
+    if (!isReady || PartsOf(file).parts.empty()) {
+        return isReady;
+    }
+
+    // A model that was near left it in the list of the files whose buffers go when they are not used: what is drawn from here is used too, or
+    // they would go between the culling and the draws.
+    file.m_cache->LinkToSharedUpdateList(&file);
+    return file.GetGeometry()->FillBuffers();
 }
 
 FarModels::Counts FarModels::Draw(const Modern::SceneFrame& frame, std::span<Copy> copies) {
@@ -161,7 +170,7 @@ FarModels::Counts FarModels::Draw(const Modern::SceneFrame& frame, std::span<Cop
     s_parts.clear();
 
     for (Copy& copy : copies) {
-        copy.share = std::max(std::ceil(std::clamp(copy.share, 0.0f, 1.0f) * SHARE_STEPS), 1.0f) / SHARE_STEPS;
+        copy.share = static_cast<float>(StepOf(copy.share)) / static_cast<float>(SHARE_STEPS);
     }
 
     std::ranges::sort(copies, [](const Copy& a, const Copy& b) { return a.file != b.file ? std::less<CM2Shared*>()(a.file, b.file) : a.share > b.share; });
