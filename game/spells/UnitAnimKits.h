@@ -24,6 +24,11 @@
  *    on its last segment.
  *  - A chain that ends with neither leaves the unit to itself.
  *
+ * A kit that is played once, for the shot of a cast or for an impact, goes through its segments the same way, and each takes the
+ * place of what the unit does as a single animation does. One that could not start is passed over. The last is played to its
+ * end, also where it would rest or go round: nothing says for how long. Who strikes, casts or does anything else than stand and
+ * go in the middle of it leaves the rest of the kit.
+ *
  * The time is that of the frame (FrameTime): all that happens in one frame happens at once.
  *
  * Each function works on the chains of the box of the unit (RunningNewerVisuals), which NewerVisuals.cpp keeps.
@@ -48,8 +53,9 @@ AskedAnim Now(const Chain& chain);
  *
  * @param opens  false: it began before the unit was seen. A chain that rests or ends is taken to have done so, and one that goes
  *               round starts where it goes back to.
+ * @param keeps  Chain::keeps
  */
-void Begin(Unit unit, Chains& chains, Chain::Of of, uint32_t spellId, uint32_t kitId, bool opens);
+void Begin(Unit unit, Chains& chains, Chain::Of of, uint32_t spellId, uint32_t kitId, bool opens, bool keeps);
 /** The unit leaves what a chain or a row that is over had it in, unless another chain asks for it. */
 void Leave(Unit unit, const Chains& chains, uint32_t anim);
 /** An animation of the unit reached its end. */

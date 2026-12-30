@@ -91,7 +91,15 @@ namespace Units {
      * in its place is to stand: who stands, goes, casts or channels then does what it would do without the visual.
      */
     bool ModelHasAnim(Unit unit, uint32_t anim);
-    /** The blow of a weapon as the hands of the unit give it: with one, with two, with none. Any other animation is itself. */
+    /**
+     * The animation that depends on the weapon, as the unit has it in its hands. Any other animation is itself.
+     *
+     *  - ANIM_SPECIAL_1H, ANIM_SPECIAL_2H: the blow with one hand, with two, with none.
+     *  - ANIM_ATTACK_WEAPON: the shot or the throw of the ranged weapon in hand, else the plain swing of the main hand.
+     *  - ANIM_HOLD_WEAPON: the ranged weapon held aimed, else the stance of a fight.
+     *
+     * The last two are of the newer files, which say no more than that they go by the weapon. A model that has them plays them.
+     */
     uint32_t WeaponForm(Unit unit, uint32_t anim);
     /** What a model of the unit plays for an animation a newer visual asks: its form for the weapon, then for the tier and the model. */
     uint32_t FormOf(Unit unit, uint32_t anim, CM2Model* model = nullptr);

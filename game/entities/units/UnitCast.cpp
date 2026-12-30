@@ -773,7 +773,7 @@ void Units::PlayAnimationOfVisual(Unit unit, const AskedAnim& asked, bool keep) 
     Units::PlayBaseAnimation(unit, asked.id, ANIM_PLAY_FLAGS::PLAY_NONE, &asked);
 
     if (keep) {
-        unit.State().m_animation.m_specialIdleAnim = static_cast<int32_t>(asked.id);
+        unit.State().m_animation.m_specialIdleAnim = static_cast<int32_t>(Units::WeaponForm(unit, asked.id));
     }
 }
 

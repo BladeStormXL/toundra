@@ -217,36 +217,7 @@ void Units::PlayAttackerRound(Unit unit, const ATTACKROUNDINFO& info) {
             anim = ANIM_ATTACK_UNARMED_OFF;
         }
     } else {
-        const CGUnitVirtualItem* mainhand = Units::GetVirtualItem(unit, VIRTUAL_MONSTER_SLOT_MAINHAND, false);
-
-        if (mainhand && mainhand->m_classID == ITEM_CLASS::ITEM_CLASS_WEAPON) {
-            uint32_t oneHanded = 18 - (Units::GetVirtualItem(unit, VIRTUAL_MONSTER_SLOT_OFFHAND, false) != nullptr);
-
-            switch (mainhand->m_subclassID) {
-                case ITEM_SUBCLASS_WEAPON::ITEM_SUBCLASS_WEAPON_AXE:
-                case ITEM_SUBCLASS_WEAPON::ITEM_SUBCLASS_WEAPON_MACE:
-                case ITEM_SUBCLASS_WEAPON::ITEM_SUBCLASS_WEAPON_SWORD:
-                case ITEM_SUBCLASS_WEAPON::ITEM_SUBCLASS_WEAPON_EXOTIC:
-                case ITEM_SUBCLASS_WEAPON::ITEM_SUBCLASS_WEAPON_MISCELLANEOUS:
-                    anim = ANIM_ATTACK_1H;
-                    break;
-                case ITEM_SUBCLASS_WEAPON::ITEM_SUBCLASS_WEAPON_AXE2:
-                case ITEM_SUBCLASS_WEAPON::ITEM_SUBCLASS_WEAPON_MACE2:
-                case ITEM_SUBCLASS_WEAPON::ITEM_SUBCLASS_WEAPON_SWORD2:
-                case ITEM_SUBCLASS_WEAPON::ITEM_SUBCLASS_WEAPON_EXOTIC2:
-                    anim = oneHanded;
-                    break;
-                case ITEM_SUBCLASS_WEAPON::ITEM_SUBCLASS_WEAPON_POLEARM:
-                case ITEM_SUBCLASS_WEAPON::ITEM_SUBCLASS_WEAPON_STAFF:
-                case ITEM_SUBCLASS_WEAPON::ITEM_SUBCLASS_WEAPON_SPEAR:
-                case ITEM_SUBCLASS_WEAPON::ITEM_SUBCLASS_WEAPON_FISHING_POLE:
-                    anim = ANIM_ATTACK_2HL;
-                    break;
-                case ITEM_SUBCLASS_WEAPON::ITEM_SUBCLASS_WEAPON_DAGGER:
-                    anim = ANIM_ATTACK_1H_PIERCE;
-                    break;
-            }
-        }
+        anim = Units::GetMainHandAttackAnim(unit);
     }
 
     if (!skipAnimation) {

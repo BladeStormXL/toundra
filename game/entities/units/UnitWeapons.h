@@ -31,6 +31,20 @@ namespace Units {
     }
 
     uint32_t GetCombatReadyAnim(Unit unit);
+    /** The swing of the weapon in the main hand, or of the fist. */
+    uint32_t GetMainHandAttackAnim(Unit unit);
+
+    /** What a unit does with a ranged weapon: it loads it, holds it aimed, shoots or throws. */
+    struct RangedAnims {
+        uint32_t load = 0;
+        uint32_t hold = 0;
+        uint32_t attack = 0; ///< 0: the unit has no ranged weapon in hand
+
+        explicit operator bool() const { return this->attack != 0; }
+    };
+
+    /** Those of the ranged weapon the unit has in hand; none when it has another weapon there, or nothing. */
+    RangedAnims GetRangedAnims(Unit unit);
     BOOL IsDisarmed(Unit unit, int32_t hand);
     BOOL CanEquipItemsInThisForm(Unit unit);
     void UpdateAmmoModel(Unit unit, uint32_t displayId, uint32_t invType);

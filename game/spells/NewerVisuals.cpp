@@ -468,7 +468,8 @@ AskedAnim Plain(int32_t id) {
     return anim;
 }
 
-/// @param lasts  for what lasts: a cast, a channel, an aura. What is played once has the first segment of a kit alone.
+/// @param lasts  for what lasts: a cast, a channel, an aura. Of what is played once, `held` is the first segment of a kit, and
+///               kitId is there when others follow it.
 Asked AskedBy(const SpellVisualAnimRow& row, bool lasts) {
     Asked asked;
     asked.opening = Plain(row.initialAnimId);
@@ -484,20 +485,24 @@ Asked AskedBy(const SpellVisualAnimRow& row, bool lasts) {
     const AnimKitSegmentRow& last = lasts ? *path.last : first;
     asked.held = UnitAnimKits::AskedOf(last);
     asked.noBones = !UnitAnimKits::HasBones(last);
+    asked.cut = path.cut;
+    asked.beside = path.beside;
 
     if (!lasts) {
-        // It is played to its end, and a pose has none: it goes on from its place.
-        asked.noEnd = asked.held.speed == AskedAnim::POSE;
+        // The last one is played to its end, and a pose has none: it goes on from its place.
+        asked.noEnd = UnitAnimKits::AskedOf(*path.last).speed == AskedAnim::POSE && (path.rests || path.count == 1);
 
-        if (asked.noEnd) {
+        if (asked.held.speed == AskedAnim::POSE) {
             asked.held.speed = 1.0f;
+        }
+
+        if (path.count > 1) {
+            asked.kitId = row.animKitId;
         }
 
         return asked;
     }
 
-    asked.cut = path.cut;
-    asked.beside = path.beside;
     asked.closing = path.closing ? UnitAnimKits::AskedOf(*path.closing) : AskedAnim();
 
     if (path.count > 1) {
@@ -591,11 +596,11 @@ Asked InChain(Unit unit, Asked asked, Chain::Of of, uint32_t spellId) {
 }
 
 /// Starts the chain of a kit that `asked` leads by; false when it has none.
-bool BeginChain(Unit unit, const Asked& asked, Chain::Of of, uint32_t spellId, bool opens) {
+bool BeginChain(Unit unit, const Asked& asked, Chain::Of of, uint32_t spellId, bool opens, bool keeps = false) {
     RunningNewerVisuals* const box = asked.kitId ? BoxOf(unit.Object(), true) : nullptr;
 
     if (box) {
-        UnitAnimKits::Begin(unit, box->chains, of, spellId, asked.kitId, opens);
+        UnitAnimKits::Begin(unit, box->chains, of, spellId, asked.kitId, opens, keeps);
     }
 
     return box != nullptr;
@@ -693,6 +698,13 @@ void CoverModel(const CEffect& effect, const SpellVisualEffectNameRow& name) {
     }
 }
 
+/// Where the missiles of the visual reach the target: as the first of them says, else the visual.
+int32_t ReachedOn(const SpellVisualRow& visual) {
+    const std::span<const SpellVisualMissileRow* const> missiles = MissilesOf(visual.missileSetId);
+    const int32_t own = missiles.empty() ? -1 : missiles[0]->destinationAttachment;
+    return own >= 0 ? own : visual.missileDestinationAttachment;
+}
+
 void ShowModel(const NewerVisuals::Moment& moment, const SpellVisualEventRow& row, const SpellVisualKitModelAttachRow& attach, float seen, const Where& where) {
     const SpellVisualEffectNameRow* name = g_table<SpellVisualEffectNameRow>.Find(attach.effectNameId);
 
@@ -741,6 +753,10 @@ void ShowModel(const NewerVisuals::Moment& moment, const SpellVisualEventRow& ro
     // Only a model without an attachment of its own on a person is moved: at a place of the world it stays there.
     Positioners::Place place = Positioners::Of(attach.positionerId);
 
+    if (place.byEvent && row.startEvent == Event::EVENT_IMPACT && moment.visual) {
+        place.from = ReachedOn(*moment.visual);
+    }
+
     const bool onGround = place.onGround && none && unit && !where.inWorld;
 
     if (attach.positionerId && !where.inWorld && (none ? !place.IsRead() && !onGround : place.from != attach.attachmentId)) {
@@ -752,7 +768,7 @@ void ShowModel(const NewerVisuals::Moment& moment, const SpellVisualEventRow& ro
     }
 
     // At the feet it stands without a positioner too.
-    if (where.inWorld || !none || !unit || (place.from == MODEL_ATTACHMENT_ID::ATTACH_UNITEFFECT_BASE && place.to < 0)) {
+    if (where.inWorld || !none || !unit || (place.from == MODEL_ATTACHMENT_ID::ATTACH_UNITEFFECT_BASE && place.to < 0 && !place.onChild)) {
         place = {};
     } else if (const auto has = [&](int32_t id) { return id < 0 || unit->m_worldModel->HasAttachment(static_cast<uint32_t>(id)); };
                place.IsRead() && unit->m_worldModel && unit->m_worldModel->IsLoaded(0, 0) && (!has(place.from) || !has(place.to))) {
@@ -957,7 +973,11 @@ void PlayAnimation(const NewerVisuals::Moment& moment, const SpellVisualEventRow
             [[fallthrough]];
 
         default:
-            Units::PlayAnimationOfVisual(unit, asked.held.id ? asked.held : asked.opening, row.startEvent == Event::EVENT_CAST);
+            // Of a kit whose animations follow one another a unit goes through one at a time, whatever spell it is of.
+            if (const bool keeps = row.startEvent == Event::EVENT_CAST; !BeginChain(unit, asked, Chain::ONCE, 0, true, keeps)) {
+                Units::PlayAnimationOfVisual(unit, asked.held.id ? asked.held : asked.opening, keeps);
+            }
+
             break;
     }
 

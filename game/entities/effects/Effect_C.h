@@ -216,7 +216,9 @@ class CEffect {
     void PlaceModel(const C44Matrix& transform);
     /** The attachments of the place on this model; false when it lacks one, and the place is then none. */
     bool FitNewerPlace(CM2Model& parent);
-    /** Moves the model from the base of the one it is on to the place of its positioner, which moves with the body. */
+    /** Where the place is on the model that hangs on this one; on this one when that model has no attachment for it. */
+    C3Vector PointOnChild(CM2Model& parent) const;
+    /** Moves the model from the attachment it hangs on to the place of its positioner, which moves with the body. */
     void MoveToNewerPlace(CM2Model& parent);
     /** The first of the effects no object holds (MoveToOrphanList), which the frame updates itself. */
     static CEffect* FirstOrphan();

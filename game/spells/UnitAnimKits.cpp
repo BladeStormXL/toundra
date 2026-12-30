@@ -11,7 +11,9 @@
 #include "game/entities/units/Unit.h"
 #include "game/entities/units/UnitAnimationKinds.h"
 #include "game/entities/units/UnitAuras.h"
+#include "game/entities/units/UnitCast.h"
 #include "game/entities/units/UnitFrame.h"
+#include "game/entities/units/UnitKeyBones.h"
 #include "game/entities/units/UnitMotion.h"
 #include "game/entities/units/UnitMount.h"
 #include "game/world/time/FrameTime.h"
@@ -76,6 +78,8 @@ bool IsAsked(Unit unit, const Chain& chain) {
             return static_cast<uint32_t>(unit.State().m_spells.m_castSpellId) == chain.spellId;
         case Chain::CHANNEL:
             return static_cast<uint32_t>(unit.Fields().unitChannelSpell) == chain.spellId;
+        case Chain::ONCE:
+            return true;
         case Chain::AURA:
             break;
     }
@@ -89,14 +93,21 @@ bool IsAsked(Unit unit, const Chain& chain) {
     return false;
 }
 
+/// Whether a kit that is played once is at its last segment, which then plays to the end of its animation by itself.
+bool IsLastOfOnce(const Chain& chain, AnimKits::Segments segments) {
+    const Segment& segment = *chain.segment;
+    return chain.of == Chain::ONCE && segment.endCondition == Segment::END_WITH_ANIMATION && chain.plays <= 1 && !IsPose(segment) && !AnimKits::After(segment, segments);
+}
+
 void Start(Chain& chain, uint32_t at) {
     const Segment& segment = *chain.segment;
+    const AnimKits::Segments segments = AnimKits::Of(chain.kitId);
     chain.waits = false;
     chain.changed = true;
     chain.seen = false;
     chain.started = at;
     chain.plays = segment.endCondition == Segment::END_WITH_ANIMATION ? std::max(segment.endConditionParam, 1u) : 1;
-    chain.over = AnimKits::Rests(segment, AnimKits::Of(chain.kitId));
+    chain.over = AnimKits::Rests(segment, segments) || IsLastOfOnce(chain, segments);
     std::erase_if(chain.starts, [&](const auto& start) { return start.first == segment.orderIndex; });
     chain.starts.emplace_back(segment.orderIndex, at);
 }
@@ -120,7 +131,7 @@ bool Advance(Chain& chain, uint32_t at) {
 
     if (const Segment* const next = AnimKits::After(*chain.segment, segments)) {
         Enter(chain, *next, at, next->startConditionDelay);
-    } else if (const Segment* const loop = AnimKits::LoopOf(*chain.segment, segments)) {
+    } else if (const Segment* const loop = chain.of == Chain::ONCE ? nullptr : AnimKits::LoopOf(*chain.segment, segments)) {
         if (!chain.moved) {
             return false;
         }
@@ -197,11 +208,27 @@ bool IsPassed(Unit unit, Chain& chain) {
 
     chain.moved = chain.moved || chain.seen;
 
-    if (chain.seen || chain.of == Chain::AURA) {
+    if (chain.seen || chain.of == Chain::AURA || chain.of == Chain::ONCE) {
         return true;
     }
 
     return Units::Mount(unit).m_model || !Units::ModelHasAnim(unit, static_cast<uint32_t>(chain.segment->animId));
+}
+
+/// Whether the unit does something else than what a kit that is played once has it do. Who only stands or goes was not let
+/// through, or came to the end of an animation before the time of its segment.
+bool IsTaken(Unit unit, Chain& chain) {
+    if (chain.of != Chain::ONCE || chain.changed || !chain.shownId) {
+        return false;
+    }
+
+    if (Units::IsHeldIn(unit, chain.shownId)) {
+        chain.seen = true;
+        return false;
+    }
+
+    const uint32_t action = Units::GetCurrentTorsoAnimId(unit);
+    return chain.seen && action != ANIM_STAND && !IsLocomotionAnimId(action) && !IsWeaponReadyAnim(action) && !Units::IsWoundAnim(static_cast<int32_t>(action));
 }
 
 void Run(Unit unit, Chain& chain, uint32_t now) {
@@ -253,8 +280,45 @@ void LeaveToCast(Unit unit, const Chains& chains, uint32_t shown, const AskedAni
     }
 }
 
+/// Tell, for a kit that is played once: nothing asks for its animations again, each is played.
+void TellOnce(Unit unit, Chains& chains, size_t index) {
+    Chain& chain = chains[index];
+    AskedAnim now = Now(chain);
+    const uint32_t before = chain.shownId;
+    const bool keeps = chain.keeps;
+    chain.changed = false;
+    chain.shownId = now.id;
+
+    if (chain.over) {
+        now.lasts = false;
+        // A pose has no end: it goes on from its place.
+        now.speed = now.speed == AskedAnim::POSE ? 1.0f : now.speed;
+        chains.erase(chains.begin() + static_cast<ptrdiff_t>(index));
+    }
+
+    if (before && now.id && Units::IsHeldIn(unit, before) && Units::FormOf(unit, now.id) == Units::FormOf(unit, before)) {
+        Units::PlayAgain(unit, before, now);
+        return;
+    }
+
+    if (now.id) {
+        Units::PlayAnimationOfVisual(unit, now, keeps);
+    } else if (keeps && before) {
+        unit.State().m_animation.m_specialIdleAnim = INVALID_ANIMATION;
+    }
+
+    if (before && before != now.id) {
+        Units::EndHeldAnimation(unit, before);
+    }
+}
+
 /// The unit shows what the chain asks now. One that is over is dropped first: the rows say what is held from here.
 void Tell(Unit unit, Chains& chains, size_t index) {
+    if (chains[index].of == Chain::ONCE) {
+        TellOnce(unit, chains, index);
+        return;
+    }
+
     Chain& chain = chains[index];
     const AskedAnim now = Now(chain);
     const uint32_t before = chain.shownId;
@@ -328,7 +392,7 @@ AskedAnim UnitAnimKits::Now(const Chain& chain) {
     return anim;
 }
 
-void UnitAnimKits::Begin(Unit unit, Chains& chains, Chain::Of of, uint32_t spellId, uint32_t kitId, bool opens) {
+void UnitAnimKits::Begin(Unit unit, Chains& chains, Chain::Of of, uint32_t spellId, uint32_t kitId, bool opens, bool keeps) {
     const AnimKits::Segments segments = AnimKits::Of(kitId);
     const AnimKits::Path path = AnimKits::PathOf(segments);
     const uint32_t now = FrameTime::s_curTimeMs;
@@ -337,6 +401,7 @@ void UnitAnimKits::Begin(Unit unit, Chains& chains, Chain::Of of, uint32_t spell
     chain.spellId = spellId;
     chain.kitId = kitId;
     chain.kitStart = now;
+    chain.keeps = keeps;
 
     if (const Chain* const before = Find(chains, of, spellId)) {
         // Another row of the same moment asks for the kit too.
@@ -378,7 +443,14 @@ void UnitAnimKits::Ended(Unit unit, Chains& chains, uint32_t sequenceId) {
     const uint32_t now = FrameTime::s_curTimeMs;
 
     for (Chain& chain : chains) {
-        if (chain.gone || chain.over || chain.waits || chain.changed || chain.started == now || !chain.segment || chain.segment->endCondition != Segment::END_WITH_ANIMATION || IsPose(*chain.segment)) {
+        if (chain.gone || chain.over || chain.waits || chain.changed || chain.started == now || !chain.segment || IsPose(*chain.segment)) {
+            continue;
+        }
+
+        // Until its time, what is asked again at each end of its animation is not of a kit that is played once.
+        const bool again = chain.segment->endCondition != Segment::END_WITH_ANIMATION;
+
+        if (again && chain.of != Chain::ONCE) {
             continue;
         }
 
@@ -390,7 +462,9 @@ void UnitAnimKits::Ended(Unit unit, Chains& chains, uint32_t sequenceId) {
 
         chain.moved = true;
 
-        if (chain.plays > 1) {
+        if (again) {
+            chain.changed = true;
+        } else if (chain.plays > 1) {
             chain.plays--;
             chain.changed = true;
         } else {
@@ -408,6 +482,11 @@ void UnitAnimKits::Update(Unit unit, Chains& chains) {
             const AskedAnim was = Now(chains[index]);
             chains.erase(chains.begin() + static_cast<ptrdiff_t>(index));
             LeaveToCast(unit, chains, shown, was);
+            continue;
+        }
+
+        if (IsTaken(unit, chains[index])) {
+            chains.erase(chains.begin() + static_cast<ptrdiff_t>(index));
             continue;
         }
 
@@ -450,6 +529,6 @@ bool UnitAnimKits::Close(Unit unit, const AskedAnim& held, const AskedAnim& clos
     }
 
     // Kept to its end, as the animation of a cast that went is.
-    unit.State().m_animation.m_specialIdleAnim = static_cast<int32_t>(closing.id);
+    unit.State().m_animation.m_specialIdleAnim = static_cast<int32_t>(Units::WeaponForm(unit, closing.id));
     return true;
 }

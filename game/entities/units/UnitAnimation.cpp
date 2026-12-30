@@ -825,6 +825,21 @@ uint32_t Units::ResolveAnimForModel(Unit unit, uint32_t animId, CM2Model* model)
 }
 
 uint32_t Units::WeaponForm(Unit unit, uint32_t anim) {
+    if (anim == ANIM_ATTACK_WEAPON || anim == ANIM_HOLD_WEAPON) {
+        CM2Model* const model = unit->m_worldModel;
+
+        // Its own model may have it, or its sets another in its place.
+        if ((model && model->IsLoaded(0, 0) && model->HasSequence(anim)) || Units::ReplacementOf(unit, anim) != anim) {
+            return anim;
+        }
+
+        if (const Units::RangedAnims ranged = Units::GetRangedAnims(unit)) {
+            return anim == ANIM_ATTACK_WEAPON ? ranged.attack : ranged.hold;
+        }
+
+        return anim == ANIM_ATTACK_WEAPON ? Units::GetMainHandAttackAnim(unit) : Units::GetCombatReadyAnim(unit);
+    }
+
     if (anim != ANIM_SPECIAL_1H && anim != ANIM_SPECIAL_2H) {
         return anim;
     }
@@ -1262,39 +1277,9 @@ BOOL Units::ChooseRangedLoadAnim(Unit unit, uint32_t selectionMask, uint32_t* an
         return TRUE;
     }
 
-    *anim = ANIM_READY_UNARMED;
-    const CGUnitVirtualItem* item = Units::GetVirtualItem(unit, VIRTUAL_MONSTER_SLOT_RANGED, false);
-
-    if (!item || item->m_classID != ITEM_CLASS::ITEM_CLASS_WEAPON) {
-        return TRUE;
-    }
-
-    switch (item->m_subclassID) {
-        case ITEM_SUBCLASS_WEAPON::ITEM_SUBCLASS_WEAPON_BOW: {
-            *anim = ANIM_LOAD_BOW;
-            return TRUE;
-        }
-
-        case ITEM_SUBCLASS_WEAPON::ITEM_SUBCLASS_WEAPON_GUN:
-        case ITEM_SUBCLASS_WEAPON::ITEM_SUBCLASS_WEAPON_CROSSBOW: {
-            *anim = ANIM_LOAD_RIFLE;
-            return TRUE;
-        }
-
-        case ITEM_SUBCLASS_WEAPON::ITEM_SUBCLASS_WEAPON_THROWN: {
-            *anim = ANIM_LOAD_THROWN;
-            return TRUE;
-        }
-
-        case ITEM_SUBCLASS_WEAPON::ITEM_SUBCLASS_WEAPON_WAND: {
-            *anim = ANIM_HOLD_THROWN;
-            return TRUE;
-        }
-
-        default: {
-            return TRUE;
-        }
-    }
+    const Units::RangedAnims ranged = Units::GetRangedAnims(unit);
+    *anim = ranged ? ranged.load : ANIM_READY_UNARMED;
+    return TRUE;
 }
 
 bool Units::IsStandStateSplitBody(Unit unit) {

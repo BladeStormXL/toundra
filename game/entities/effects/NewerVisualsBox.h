@@ -101,9 +101,9 @@ struct RunningNewerVisuals {
         bool Shows(uint32_t kitId) const { return kitId && (this->held == kitId || this->once == kitId); }
     };
 
-    /// A kit of animations that plays on the unit for a cast, a channel or an aura: UnitAnimKits.h.
+    /// A kit of animations that plays on the unit for a cast, a channel or an aura, or once: UnitAnimKits.h.
     struct Chain {
-        enum Of : uint8_t { CAST, CHANNEL, AURA };
+        enum Of : uint8_t { CAST, CHANNEL, AURA, ONCE };
 
         Of of = CAST;
         uint32_t spellId = 0;
@@ -120,6 +120,7 @@ struct RunningNewerVisuals {
         bool seen = false;                          ///< the unit has been in the animation of the segment
         bool moved = false;                         ///< something of the round was seen, or took time
         bool gone = false;                          ///< what asked for it ended, and the unit is still to leave it
+        bool keeps = false;                         ///< ONCE: the animation of a cast that went (Units::PlayAnimationOfVisual)
         std::vector<std::pair<uint32_t, uint32_t>> starts; ///< the place of each segment that started, and when
     };
 

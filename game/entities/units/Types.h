@@ -922,6 +922,9 @@ enum ANIMATION_ID {
     ANIM_CARRIED_2H = 503,
     ANIM_FLY_CARRY_2H = 504,
     ANIM_FLY_CARRIED_2H = 505,
+    // Of the newer files: the attack and the aim of the weapon in hand (Units::WeaponForm).
+    ANIM_ATTACK_WEAPON = 1096,
+    ANIM_HOLD_WEAPON = 1282,
     ANIM_COUNT = 0x10000,
     INVALID_ANIMATION = -1,
 };

@@ -232,6 +232,72 @@ uint32_t Units::GetCombatReadyAnim(Unit unit) {
     }
 }
 
+uint32_t Units::GetMainHandAttackAnim(Unit unit) {
+    const CGUnitVirtualItem* item = Units::GetVirtualItem(unit, VIRTUAL_MONSTER_SLOT_MAINHAND, false);
+
+    if (!item || item->m_classID != ITEM_CLASS::ITEM_CLASS_WEAPON) {
+        return ANIM_ATTACK_UNARMED;
+    }
+
+    switch (item->m_subclassID) {
+        case ITEM_SUBCLASS_WEAPON::ITEM_SUBCLASS_WEAPON_AXE:
+        case ITEM_SUBCLASS_WEAPON::ITEM_SUBCLASS_WEAPON_MACE:
+        case ITEM_SUBCLASS_WEAPON::ITEM_SUBCLASS_WEAPON_SWORD:
+        case ITEM_SUBCLASS_WEAPON::ITEM_SUBCLASS_WEAPON_EXOTIC:
+        case ITEM_SUBCLASS_WEAPON::ITEM_SUBCLASS_WEAPON_MISCELLANEOUS:
+            return ANIM_ATTACK_1H;
+
+        case ITEM_SUBCLASS_WEAPON::ITEM_SUBCLASS_WEAPON_AXE2:
+        case ITEM_SUBCLASS_WEAPON::ITEM_SUBCLASS_WEAPON_MACE2:
+        case ITEM_SUBCLASS_WEAPON::ITEM_SUBCLASS_WEAPON_SWORD2:
+        case ITEM_SUBCLASS_WEAPON::ITEM_SUBCLASS_WEAPON_EXOTIC2:
+            return Units::GetVirtualItem(unit, VIRTUAL_MONSTER_SLOT_OFFHAND, false) ? ANIM_ATTACK_1H : ANIM_ATTACK_2H;
+
+        case ITEM_SUBCLASS_WEAPON::ITEM_SUBCLASS_WEAPON_POLEARM:
+        case ITEM_SUBCLASS_WEAPON::ITEM_SUBCLASS_WEAPON_STAFF:
+        case ITEM_SUBCLASS_WEAPON::ITEM_SUBCLASS_WEAPON_SPEAR:
+        case ITEM_SUBCLASS_WEAPON::ITEM_SUBCLASS_WEAPON_FISHING_POLE:
+            return ANIM_ATTACK_2HL;
+
+        case ITEM_SUBCLASS_WEAPON::ITEM_SUBCLASS_WEAPON_DAGGER:
+            return ANIM_ATTACK_1H_PIERCE;
+
+        default:
+            return ANIM_ATTACK_UNARMED;
+    }
+}
+
+Units::RangedAnims Units::GetRangedAnims(Unit unit) {
+    if (unit.State().m_appearance->m_sheatheState != WEAPONMODE_RANGEDMODE) {
+        return {};
+    }
+
+    const CGUnitVirtualItem* item = Units::GetVirtualItem(unit, VIRTUAL_MONSTER_SLOT_RANGED, false);
+
+    if (!item || item->m_classID != ITEM_CLASS::ITEM_CLASS_WEAPON) {
+        return {};
+    }
+
+    switch (item->m_subclassID) {
+        case ITEM_SUBCLASS_WEAPON::ITEM_SUBCLASS_WEAPON_BOW:
+            return { ANIM_LOAD_BOW, ANIM_HOLD_BOW, ANIM_ATTACK_BOW };
+
+        case ITEM_SUBCLASS_WEAPON::ITEM_SUBCLASS_WEAPON_GUN:
+        case ITEM_SUBCLASS_WEAPON::ITEM_SUBCLASS_WEAPON_CROSSBOW:
+            return { ANIM_LOAD_RIFLE, ANIM_HOLD_RIFLE, ANIM_ATTACK_RIFLE };
+
+        case ITEM_SUBCLASS_WEAPON::ITEM_SUBCLASS_WEAPON_THROWN:
+            return { ANIM_LOAD_THROWN, ANIM_HOLD_THROWN, ANIM_ATTACK_THROWN };
+
+        // A wand has nothing to load.
+        case ITEM_SUBCLASS_WEAPON::ITEM_SUBCLASS_WEAPON_WAND:
+            return { ANIM_HOLD_THROWN, ANIM_HOLD_THROWN, ANIM_ATTACK_THROWN };
+
+        default:
+            return {};
+    }
+}
+
 uint32_t UnitBase::GetVirtualItemDisplayID(const CGObject_C& object, VIRTUAL_MONSTER_SLOT slot) {
     Unit unit = Unit::Of(object);
 
