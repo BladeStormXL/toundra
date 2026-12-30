@@ -144,9 +144,11 @@ enum class ModelEffectPart : uint8_t {
     CutBatch,
     /// A cut in the pass that writes depth and normals, in place of the programs of that pass.
     CutDepth,
+    /// ModelEffects::light, added. It alone of the parts is lit: by the lights, the shadow and the room of the batch.
+    BodyLight,
 };
 
-constexpr uint32_t MODEL_EFFECT_PARTS = 6;
+constexpr uint32_t MODEL_EFFECT_PARTS = 7;
 
 struct ModelEffects;
 
@@ -392,9 +394,9 @@ uint32_t ModelPixelNumber(const ModelKind& kind);
 /// MODEL_NO_PICTURE stands for them.
 uint32_t ModelPictureCount(const ModelKind& kind);
 
-/// Whether the programs of a kind take the light from the light block and not from each copy. Pixel numbers 33 and 36 do: all
-/// the copies of their draw have the light of the first, and they need a block of FillModelLight when that is not the light
-/// of the frame.
+/// Whether the programs of a kind take the light from the light block and not from each copy. Pixel numbers 33 and 36 do, and so does
+/// ModelEffectPart::BodyLight over a batch that is not opaque: all the copies of their draw have the light of the first, and they need a
+/// block of FillModelLight when that is not the light of the frame.
 bool ModelLightIsOfDraw(const ModelKind& kind);
 
 /**

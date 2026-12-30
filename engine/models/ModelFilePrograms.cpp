@@ -157,10 +157,12 @@ struct EffectPlan {
     /// The depth of a cut is drawn first.
     bool drawsDepth = false;
     /// After the batch, in this order.
-    std::array<Modern::ModelEffectPart, 2> added = {};
+    std::array<Modern::ModelEffectPart, Modern::MODEL_MAX_ADDED_PARTS> added = {};
     uint32_t addedCount = 0;
     /// ModelPart::equalDepth of what is added. That of the batch is drawsDepth.
     bool addedEqualDepth = false;
+    /// What is added lights all copies of a draw as the first one.
+    bool lightIsOfDraw = false;
 };
 
 ModelFilePrograms::Source s_source;
@@ -786,8 +788,15 @@ bool FindCoverWords(WorldRenderer& world, const SurfaceEffects& effects, std::ar
     return true;
 }
 
+/// The word of the picture of the light over a body, 0 while it is on its way or when it cannot be read.
+uint32_t FindLightWord(WorldRenderer& world, const SurfaceEffects& effects) {
+    CGxTex* const texture = effects.lightPicture ? TextureGetGxTex(effects.lightPicture.get(), 0, nullptr) : nullptr;
+    const uint32_t word = texture ? world.TextureWord(texture) : 0;
+    return word & GXVK_TEXTURE_NUMBER_MASK ? word : 0;
+}
+
 bool IsOfCover(Modern::ModelEffectPart part) {
-    return part != Modern::ModelEffectPart::Glow && part != Modern::ModelEffectPart::Look;
+    return part != Modern::ModelEffectPart::Glow && part != Modern::ModelEffectPart::Look && part != Modern::ModelEffectPart::BodyLight;
 }
 
 /// What the programs are asked for a part of an effect on a batch.
@@ -808,6 +817,8 @@ uint32_t AddEffectSurface(WorldRenderer& world, uint32_t ofBatch, Modern::ModelE
         std::array<uint32_t, Modern::MODEL_COVER_PICTURES> words;
         FindCoverWords(world, effects, words);
         std::ranges::copy(words, surface.textures.begin() + Modern::MODEL_MAX_PICTURES);
+    } else if (part == Modern::ModelEffectPart::BodyLight) {
+        surface.textures[Modern::MODEL_MAX_PICTURES] = FindLightWord(world, effects);
     }
 
     s_surfaces.push_back(surface);
@@ -816,23 +827,45 @@ uint32_t AddEffectSurface(WorldRenderer& world, uint32_t ofBatch, Modern::ModelE
 
 /**
  * What the effects on a model make of the draws of one of its batches. It asks for what is missing: until all of it is there the batch
- * is drawn as without them, so that no part of an effect shows alone.
+ * is drawn as without them, so that no part of an effect shows alone. The light over a body is one part: without its picture or one of its
+ * programs it is left out, and the others are drawn.
  *
  * The pass before the colours takes the depth of a cut and nothing else, and only when the colours will be drawn cut too.
  */
 std::optional<EffectPlan> PlanEffects(WorldRenderer& world, ModelRenderer& renderer, const SurfaceEffects& effects, const ModelFileBatch& batch, const Skinning& skinning, bool isTwoSided, ModelCover cover, PassOf pass, float drawnShare) {
     Modern::ModelEffectPlan plan = Modern::PlanModelEffects(Modern::MakeModelKind(batch.material, skinning.vertices, {}, {}), effects.values);
 
+    const auto leaveOut = [&](Modern::ModelEffectPart part) {
+        const auto last = std::remove(plan.added.begin(), plan.added.begin() + plan.addedCount, part);
+        plan.addedCount = static_cast<uint32_t>(last - plan.added.begin());
+    };
+
     if (drawnShare < 1.0f) {
         // The depth of a cut knows nothing of the noise a batch comes and goes by: it is whole for that time.
         if (plan.depth) {
-            const auto last = std::remove(plan.added.begin(), plan.added.begin() + plan.addedCount, Modern::ModelEffectPart::Band);
-            plan.addedCount = static_cast<uint32_t>(last - plan.added.begin());
+            leaveOut(Modern::ModelEffectPart::Band);
             plan.depth.reset();
         }
 
         // Nor does what is added know it: it shows where the batch wrote its depth.
         plan.addedNeedsEqualDepth = batch.material.writesDepth && batch.material.blend <= Modern::ModelBlend::CutOut;
+    }
+
+    const auto kindOf = [&](Modern::ModelEffectPart part, ModelCover how) {
+        const Modern::ModelMaterial material = EffectMaterial(batch.material, part, isTwoSided);
+        return pass == PassOf::Depths ? renderer.FindWorldKind(material, skinning.vertices, skinning.namesBones)
+            : s_inWindow ? renderer.FindWindowKind(material, skinning.vertices, skinning.namesBones, how, renderer.TargetsNumber())
+                         : renderer.FindKind(material, skinning.vertices, skinning.namesBones, how);
+    };
+
+    bool lightIsOfDraw = false;
+
+    if (std::ranges::count(std::span(plan.added).first(plan.addedCount), Modern::ModelEffectPart::BodyLight)) {
+        if (!FindLightWord(world, effects) || kindOf(Modern::ModelEffectPart::BodyLight, ModelCover::Whole) != ModelRenderer::Kind::Ready) {
+            leaveOut(Modern::ModelEffectPart::BodyLight);
+        } else {
+            lightIsOfDraw = Modern::ModelLightIsOfDraw(Modern::MakeModelKind(EffectMaterial(batch.material, Modern::ModelEffectPart::BodyLight, isTwoSided), skinning.vertices, {}, {}));
+        }
     }
 
     const std::span<const Modern::ModelEffectPart> added(plan.added.data(), plan.addedCount);
@@ -844,13 +877,7 @@ std::optional<EffectPlan> PlanEffects(WorldRenderer& world, ModelRenderer& rende
     }
 
     bool isReady = true;
-    const auto ask = [&](Modern::ModelEffectPart part, ModelCover how) {
-        const Modern::ModelMaterial material = EffectMaterial(batch.material, part, isTwoSided);
-        const ModelRenderer::Kind kind = pass == PassOf::Depths ? renderer.FindWorldKind(material, skinning.vertices, skinning.namesBones)
-            : s_inWindow ? renderer.FindWindowKind(material, skinning.vertices, skinning.namesBones, how, renderer.TargetsNumber())
-                         : renderer.FindKind(material, skinning.vertices, skinning.namesBones, how);
-        isReady &= kind == ModelRenderer::Kind::Ready;
-    };
+    const auto ask = [&](Modern::ModelEffectPart part, ModelCover how) { isReady &= kindOf(part, how) == ModelRenderer::Kind::Ready; };
 
     if (plan.depth) {
         ask(*plan.depth, ModelCover::DepthOnly);
@@ -877,7 +904,7 @@ std::optional<EffectPlan> PlanEffects(WorldRenderer& world, ModelRenderer& rende
         return EffectPlan{ .effects = &effects, .batch = plan.depth };
     }
 
-    return EffectPlan{ &effects, plan.batch, plan.depth.has_value(), plan.added, plan.addedCount, plan.addedNeedsEqualDepth };
+    return EffectPlan{ &effects, plan.batch, plan.depth.has_value(), plan.added, plan.addedCount, plan.addedNeedsEqualDepth, lightIsOfDraw };
 }
 
 /// What leads from the places the bones of a pass give to the space of an attachment. One the model does not have is that of its first bone.
@@ -1201,7 +1228,7 @@ void MakeParts(WorldRenderer& world, ModelRenderer& renderer, std::span<const M2
         isAlike = isAlike && !isDecal && s_parts.back().bearsLamp == bearsLamp;
 
         // These programs light all copies of a draw as the first one.
-        if (isAlike && batch.lightIsOfDraw) {
+        if (isAlike && (batch.lightIsOfDraw || (effect && effect->lightIsOfDraw))) {
             const Modern::ModelPlacement& first = s_places[s_runs.back().firstCopy];
             isAlike = first.light == light && first.highlight.x == highlight.x && first.highlight.y == highlight.y && first.highlight.z == highlight.z;
         }

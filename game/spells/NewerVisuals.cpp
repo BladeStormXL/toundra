@@ -225,7 +225,7 @@ bool Shows(int32_t kitId) {
     const std::span<const SpellVisualKitEffectRow* const> effects = EffectsOf(static_cast<uint32_t>(kitId));
     return std::any_of(effects.begin(), effects.end(), [](const SpellVisualKitEffectRow* effect) {
         const SpellProceduralEffectRow* procedure = effect->effectType == SpellVisualKitEffectRow::TYPE_PROCEDURE ? g_table<SpellProceduralEffectRow>.Find(effect->effect) : nullptr;
-        return (procedure && (NewerProcedures::Plays(*procedure) || NewerChains::IsChain(*procedure))) || (effect->effectType == SpellVisualKitEffectRow::TYPE_BEAM && g_table<BeamEffectRow>.Find(effect->effect)) || MaterialEffects::Plays(effect->effectType) || effect->effectType == SpellVisualKitEffectRow::TYPE_MODEL_ATTACH || effect->effectType == SpellVisualKitEffectRow::TYPE_SOUND || effect->effectType == SpellVisualKitEffectRow::TYPE_ANIMATION
+        return (procedure && (NewerProcedures::Plays(*procedure) || NewerChains::IsChain(*procedure))) || (effect->effectType == SpellVisualKitEffectRow::TYPE_BEAM && g_table<BeamEffectRow>.Find(effect->effect)) || MaterialEffects::Plays(effect->effectType, effect->effect) || effect->effectType == SpellVisualKitEffectRow::TYPE_MODEL_ATTACH || effect->effectType == SpellVisualKitEffectRow::TYPE_SOUND || effect->effectType == SpellVisualKitEffectRow::TYPE_ANIMATION
             || (effect->effectType == SpellVisualKitEffectRow::TYPE_UNIT_SOUND && KitSounds::Plays(effect->effect));
     });
 }
@@ -1142,8 +1142,42 @@ bool IsChain(const SpellVisualKitEffectRow& effect) {
     return procedure && NewerChains::IsChain(*procedure);
 }
 
-/// Shows a procedure of a kit on the unit the event is on. One at a place has no unit. Of a kit that is less visible only the chains are: the
-/// trails of the weapons, the tints, the flashes and the opacity of the unit keep their full strength.
+/// Shows what an effect of a kit does to the surface of the unit the event is on.
+void ShowOnSurface(const NewerVisuals::Moment& moment, const SpellVisualEventRow& row, uint32_t effectType, uint32_t rowId, float seen, const Where& where) {
+    if (where.inWorld || !UnitOf(where.holder)) {
+        LeftOut(NewerVisuals::REASON_SURFACE, effectType, "not on a unit, the type of effect");
+        return;
+    }
+
+    MaterialEffects::Origin origin;
+    origin.event = &row;
+    origin.spellId = moment.spellId;
+    origin.caster = OwnerOf(row, moment.caster);
+    origin.starter = StarterOf(moment, row, where, true);
+    origin.isEnded = !OneShot(row) || Closing(row.startEvent);
+    origin.seen = seen;
+
+    switch (MaterialEffects::Start(where.holder, effectType, rowId, origin)) {
+        case MaterialEffects::Answer::Started:
+            s_counts.surfaces++;
+            break;
+        case MaterialEffects::Answer::NoTable:
+            LeftOut(NewerVisuals::REASON_EFFECT_TABLE, effectType, "the type of effect");
+            break;
+        case MaterialEffects::Answer::NoRow:
+            LeftOut(NewerVisuals::REASON_ROW_MISSING, rowId, "the row of an effect on a surface");
+            break;
+        case MaterialEffects::Answer::NoEnd:
+            LeftOut(NewerVisuals::REASON_SURFACE, rowId, "without an end, the row");
+            break;
+        case MaterialEffects::Answer::NoPicture:
+            LeftOut(NewerVisuals::REASON_SURFACE, rowId, "without its pictures, the row");
+            break;
+    }
+}
+
+/// Shows a procedure of a kit on the unit the event is on. One at a place has no unit. Of a kit that is less visible only the chains and the
+/// light over the body are: the trails of the weapons, the tints, the flashes and the opacity of the unit keep their full strength.
 ///
 /// @param chains  what plays for its chains (PlayKit): one that is of another kit does not start here
 void PlayProcedure(const NewerVisuals::Moment& moment, const SpellVisualEventRow& row, uint32_t procedureId, const Played& kit, const Played& chains, const Where& where) {
@@ -1158,6 +1192,8 @@ void PlayProcedure(const NewerVisuals::Moment& moment, const SpellVisualEventRow
         }
     } else if (kit.IsLeftOut()) {
         return;
+    } else if (MaterialEffects::Plays(SpellVisualKitEffectRow::TYPE_PROCEDURE, procedureId)) {
+        ShowOnSurface(moment, row, SpellVisualKitEffectRow::TYPE_PROCEDURE, procedureId, kit.seen, where);
     } else if (!unit || !NewerProcedures::Plays(*procedure)) {
         LeftOut(NewerVisuals::REASON_PROCEDURE, procedure->type, unit ? "the kind of procedure" : "at a place, the kind of procedure");
     } else if (NewerProcedures::Lasts(*procedure) && OneShot(row) && !Closing(row.startEvent)) {
@@ -1169,40 +1205,6 @@ void PlayProcedure(const NewerVisuals::Moment& moment, const SpellVisualEventRow
         shown.starter = NewerProcedures::Lasts(*procedure) ? StarterOf(moment, row, where, true) : WOWGUID();
         NewerProcedures::Show(unit, g_table<SpellRec>.Find(static_cast<int32_t>(moment.spellId)), *procedure, shown);
         s_counts.procedures++;
-    }
-}
-
-/// Shows what an effect of a kit does to the surface of the unit the event is on.
-void ShowOnSurface(const NewerVisuals::Moment& moment, const SpellVisualEventRow& row, const SpellVisualKitEffectRow& effect, float seen, const Where& where) {
-    if (where.inWorld || !UnitOf(where.holder)) {
-        LeftOut(NewerVisuals::REASON_SURFACE, effect.effectType, "not on a unit, the type of effect");
-        return;
-    }
-
-    MaterialEffects::Origin origin;
-    origin.event = &row;
-    origin.spellId = moment.spellId;
-    origin.caster = OwnerOf(row, moment.caster);
-    origin.starter = StarterOf(moment, row, where, true);
-    origin.isEnded = !OneShot(row) || Closing(row.startEvent);
-    origin.seen = seen;
-
-    switch (MaterialEffects::Start(where.holder, effect.effectType, effect.effect, origin)) {
-        case MaterialEffects::Answer::Started:
-            s_counts.surfaces++;
-            break;
-        case MaterialEffects::Answer::NoTable:
-            LeftOut(NewerVisuals::REASON_EFFECT_TABLE, effect.effectType, "the type of effect");
-            break;
-        case MaterialEffects::Answer::NoRow:
-            LeftOut(NewerVisuals::REASON_ROW_MISSING, effect.effect, "the row of an effect on a surface");
-            break;
-        case MaterialEffects::Answer::NoEnd:
-            LeftOut(NewerVisuals::REASON_SURFACE, effect.effect, "without an end, the row");
-            break;
-        case MaterialEffects::Answer::NoPicture:
-            LeftOut(NewerVisuals::REASON_SURFACE, effect.effect, "without its pictures, the row");
-            break;
     }
 }
 
@@ -1302,7 +1304,7 @@ void PlayKit(const NewerVisuals::Moment& moment, const SpellVisualEventRow& row,
             case SpellVisualKitEffectRow::TYPE_SHADOWY:
             case SpellVisualKitEffectRow::TYPE_DISSOLVE:
             case SpellVisualKitEffectRow::TYPE_EDGE_GLOW:
-                ShowOnSurface(moment, row, *effect, kit.seen, where);
+                ShowOnSurface(moment, row, effect->effectType, effect->effect, kit.seen, where);
                 break;
 
             case SpellVisualKitEffectRow::TYPE_UNIT_SOUND:

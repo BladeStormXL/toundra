@@ -246,6 +246,8 @@ class CMap {
     static int32_t s_subchunkIndices[8];
     static int32_t s_fanIndices[8];
 
+    /// The placed model of the full tiles with a number of their files; null while they have none.
+    static CMapDoodadDef* FindDoodadDef(uint32_t uniqueId);
     static TSHashTable<CMapObjDef, HASHKEY_NONE> mapObjDefHash;
     static TSExplicitList<CDestructibleProxy, &CDestructibleProxy::m_link> destructibleProxies;
     static HASHKEY_NONE s_mapObjDefHashKey;

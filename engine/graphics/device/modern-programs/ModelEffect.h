@@ -1,15 +1,16 @@
 #pragma once
 
 // What a spell puts on the surface of a model, batch after batch: a glow at its edge, a look of shadow, pictures laid over it or that
-// cut it away. The programs are those the files have for it, and the blocks are the ones of the batch (Model.h) with other rows.
-// Nothing here knows a graphics device: the caller owns the memory, the addresses and the slots.
+// cut it away, a light of one colour over its body. The programs are those the files have for it, and the blocks are the ones of the batch
+// (Model.h) with other rows. Nothing here knows a graphics device: the caller owns the memory, the addresses and the slots.
 //
 // A batch with an effect is drawn as PlanModelEffects says: with programs of its own, in place of itself, and once more over itself
 // for what is added. What is added comes right after its batch, with the same vertices and the same state but its blending
 // (ModelEffectBlending), and writes no depth.
 //
-// None of these programs knows a light: what they show shines in the dark, less the fog. Those that multiply what is behind
-// them (ModelBlend::Multiplied, MultipliedTwice) take no effect: they have no surface of their own.
+// Only the programs of the light over a body are lit, as the batch is: all the others know no light, and what they show shines in the
+// dark, less the fog. Batches that multiply what is behind them (ModelBlend::Multiplied, MultipliedTwice) take no effect: they have no
+// surface of their own.
 
 #include <array>
 #include <cstddef>
@@ -81,25 +82,43 @@ struct ModelCover {
     float edgeStrength = 1.0f;
 };
 
+/**
+ * A light of one colour over a body: colour * amount * a picture of a ball, which the program lays by the normal in view space, so the less
+ * the surface faces the eye, the more. The surface below stays as it is.
+ *
+ * Deduced, not proved: that these are the programs of the light spells put on a unit, by their names and by what they read, and that they
+ * are added times their alpha.
+ */
+struct ModelBodyLight {
+    Vector3 colour;
+    /// 0 to 1.
+    float amount = 0.0f;
+};
+
 /// What shows on a model.
 struct ModelEffects {
     std::optional<ModelEdgeGlow> glow;
     std::optional<ModelShadowLook> look;
     std::optional<ModelCover> cover;
+    std::optional<ModelBodyLight> light;
 
-    bool IsNone() const { return !this->glow && !this->look && !this->cover; }
+    bool IsNone() const { return !this->glow && !this->look && !this->cover && !this->light; }
 };
 
 // ---------------------------------------------------------------------------------------------------------------
 // The plan of a batch
 // ---------------------------------------------------------------------------------------------------------------
 
+/// The most parts that are added to a batch: the light, a part of the cover and the glow.
+constexpr uint32_t MODEL_MAX_ADDED_PARTS = 3;
+
 struct ModelEffectPlan {
     /// In place of the programs of the prepass: the holes are in the depth.
     std::optional<ModelEffectPart> depth;
     /// In place of the programs of the batch.
     std::optional<ModelEffectPart> batch;
-    std::array<ModelEffectPart, 2> added = {};
+    /// In this order.
+    std::array<ModelEffectPart, MODEL_MAX_ADDED_PARTS> added = {};
     uint32_t addedCount = 0;
     /// What is added is drawn only where the depth is that of the batch, compared as equal: it knows neither the holes of a texture nor
     /// those of a cut. The batch, or its `depth`, writes that depth just before it, whether a pass before the colours did or not.
@@ -114,7 +133,12 @@ struct ModelEffectPlan {
  * What to draw of a batch under these effects. The kind is that of its colours.
  *
  * A batch the effects say nothing to has an empty plan, and is drawn as it was: one that ChooseModelPrograms refuses, one that multiplies
- * what is behind it, one whose edge fades by the eye, and for all but the glow one whose vertices are in view space already.
+ * what is behind it, one whose edge fades by the eye, and for all but the glow, and the light over an opaque batch, one whose vertices are in view
+ * space already.
+ *
+ * The light over the body is below the rest. It lies over a look as over the batch the look stands for, and a cover laid over the batch hides
+ * it by its alpha. Where a cut took the body away there is none: it is drawn where the depth is that of the cut, and not at all over a batch
+ * that is cut without a depth.
  */
 ModelEffectPlan PlanModelEffects(const ModelKind& batch, const ModelEffects& effects);
 
@@ -145,14 +169,15 @@ struct ModelEffectDraw {
     ModelEffectPart part = ModelEffectPart::Glow;
     /// The batch shows the back of its triangles too.
     bool isTwoSided = false;
-    /// The slots of the pictures of the cover. White, which multiplies nothing and hides nothing, stands for one that is not there.
+    /// The slots of the pictures of the cover. White, which multiplies nothing and hides nothing, stands for one that is not there. For
+    /// ModelEffectPart::BodyLight the first is the picture of the ball, and nothing stands for it.
     std::array<uint32_t, MODEL_COVER_PICTURES> pictures = { MODEL_NO_PICTURE, MODEL_NO_PICTURE, MODEL_NO_PICTURE };
     /// The cover is laid from this place: three rows, from where the bones put the vertices to its space. Null: from the places
     /// of the file, and what is laid does not follow the pose.
     const ModelBone* toAttachment = nullptr;
 };
 
-/// Pixel stage: the size of the block of a cover, given as ModelPixelBlocks::glow. Glow and Look do not read it.
+/// Pixel stage: the size of the block of a cover, given as ModelPixelBlocks::glow. Glow, Look and BodyLight do not read it.
 constexpr size_t MODEL_COVER_BYTES = 80;
 
 /// Pixel stage: the surface block of the draw, in place of FillModelSurface and of its size.
@@ -166,6 +191,8 @@ bool FillModelEffectPlaces(const ModelKind& batch, const ModelState& state, cons
 bool FillModelCover(const ModelCover& cover, const ModelEffectDraw& draw, std::span<std::byte> to);
 
 /// The record of the draw for the pixel stage, in place of FillModelPixelRecord. That of the vertex stage is the one of the batch.
+///
+/// @return false also for a light over the body without its picture
 bool FillModelEffectPixelRecord(const SceneFrame& frame, const ModelMaterial& material, const ModelQuality& quality, const ModelPixelBlocks& blocks, const ModelEffectDraw& draw, std::span<std::byte> to);
 
 } // namespace ModernPrograms

@@ -57,6 +57,8 @@ namespace Units {
     void UpdateCritterDisplay(Unit unit);
     void UpdateModelScale(Unit unit, const CreatureModelRow* modelRec);
     const CreatureSoundDataRec* GetSoundData(Unit unit);
-    CharacterSubject SubjectOf(Unit player);
+
+    /// A player in the world follows its choices. One in the look of somebody else is Disguised, and who is no player nobody's.
+    CharacterSubject SubjectOf(Unit unit);
     void SettleLookLater(WOWGUID guid);
 }

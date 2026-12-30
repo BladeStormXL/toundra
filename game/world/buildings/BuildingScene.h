@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <vector>
 #include "engine/graphics/device/BuildingRenderer.h"
@@ -60,8 +61,17 @@ class BuildingScene {
      * @param isMirrored  the view is what the water mirrors, not that of the screen
      */
     void Open(const C44Matrix& toView, bool isMirrored = false);
+    /**
+     * What is shown is far away in the view of the last Open: no lamp comes there.
+     *
+     * @param toClip  of the part of the view it is in, as the device has it; null for that of the view
+     */
+    void ShowFar(const C44Matrix* toClip);
     /// @param toWorld  of the building, relative to the camera
     uint32_t AddPlace(const C44Matrix& toWorld);
+    /// Has this many places in all, those that were not added yet for any thread to write with SetPlace.
+    void ReservePlaces(size_t count) { this->m_places.resize(count); }
+    void SetPlace(uint32_t place, const C44Matrix& toWorld);
     /// What the programs are chosen by, for AddSurface.
     static ModernPrograms::BuildingMaterial KindOf(uint32_t shader, EGxBlend blend, const SurfaceUse& use);
     /// Whether the programs have something for the way to mix.
@@ -74,7 +84,12 @@ class BuildingScene {
     uint32_t AddLight(const GroupLight& group);
 
     void Prepare(BuildingRenderer& renderer, std::span<const BuildingPart> parts);
-    bool IsPrepared() const { return this->m_isPrepared; }
+    /// And no other one was since: the renderers know one at a time.
+    bool IsPrepared() const { return this->m_isPrepared && s_last == this; }
+    /// The one that is prepared now, of all of them. Null: none.
+    static const BuildingScene* Last() { return s_last; }
+    /// The renderer has taken the picture of this one back (BuildingRenderer::TakeBack).
+    static void SetLast(const BuildingScene* scene) { s_last = scene; }
     /// The frame of the view, with its fogs, for what else stands on the ground: as good as ViewFrame::OfView. After Open, as the next two.
     const ModernPrograms::BuildingFrame& Frame() const { return this->m_view->Frame(); }
 
@@ -92,15 +107,20 @@ class BuildingScene {
     void SetPasses(const Passes& passes) { this->m_passes = passes; }
     const BuildingSunMaps& Sun() const { return this->m_view->Sun(); }
     /// The lamps whose light comes into the view, that of the player first, then the nearest; none where the settings have no lamps.
-    std::span<const ModernPrograms::Lamp> Lamps() { return this->m_view->Lamps(); }
+    std::span<const ModernPrograms::Lamp> Lamps() { return this->m_isFar ? std::span<const ModernPrograms::Lamp>() : this->m_view->Lamps(); }
 
     private:
     bool m_isPrepared = false;
     bool m_isMirrored = false;
+    bool m_isFar = false;
+    /// In place of that of the view.
+    std::optional<ModernPrograms::Matrix> m_toClip;
     Passes m_passes;
     /// That of the view, which the ground and the models share.
     ViewFrame* m_view = nullptr;
     std::vector<ModernPrograms::BuildingPlacement> m_places;
     std::vector<BuildingViewSurface> m_surfaces;
     std::vector<ModernPrograms::BuildingLight> m_lights;
+    /// The one that was prepared last.
+    static const BuildingScene* s_last;
 };

@@ -207,6 +207,10 @@ void CMapStaticEntity::ModelEventCallback(CM2Model* model, uint32_t boneId, uint
     }
 }
 
+CMapDoodadDef* CMap::FindDoodadDef(uint32_t uniqueId) {
+    return CMap::doodadDefHash.Ptr(uniqueId, HASHKEY_DWORD{ 0 });
+}
+
 CMapDoodadDef* CMap::CreateDoodadDef(FileKey file, const C3Vector* position, float facing, BOOL waitForLoad) {
     STORM_ASSERT(!file.IsEmpty());
     STORM_ASSERT(bActive);
@@ -498,6 +502,7 @@ CMapObjDef* CMap::CreateMapObjDef(FileKey file, const BuildingPlacement& placeme
         CMap::mapObjDefHash.Insert(mapObjDef, mapObjectDef->uniqueId, CMap::s_mapObjDefHashKey);
     }
 
+    mapObjDef->placementNumber = mapObjectDef->uniqueId;
     mapObjDef->position.x = -mapObjectDef->position.z;
     mapObjDef->position.y = -mapObjectDef->position.x;
     mapObjDef->position.z = mapObjectDef->position.y;

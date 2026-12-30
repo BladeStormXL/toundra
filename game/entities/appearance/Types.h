@@ -8,6 +8,16 @@
 struct CharColorList;
 class CharSectionsRec;
 
+/// The places where a character has models laid on its body that may be hidden.
+enum WORN_PLACES : uint32_t {
+    WORN_NONE = 0,
+    WORN_LEFT_SHOULDER = 0x1,
+    WORN_RIGHT_SHOULDER = 0x2,
+    WORN_HELMET = 0x4,
+    WORN_BUCKLE = 0x8,
+    WORN_ALL = 0xF,
+};
+
 enum CHARACTER_GEOSET_SECTIONS : int32_t {
     CHARGEOSET_HAIR = 0,
     CHARGEOSET_BEARD = 1,
