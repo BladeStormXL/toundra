@@ -32,6 +32,8 @@ struct BuildingPart {
     const void* batch = nullptr;
     /// In the lists of BuildingView.
     uint32_t place = 0;
+    /// It is drawn at so many places, from `place` on: 1 to ModernPrograms::BUILDING_MAX_PLACEMENTS.
+    uint32_t placeCount = 1;
     uint32_t surface = 0;
     uint32_t light = 0;
     /// Of GxVBF_PNC2T2.
@@ -130,6 +132,13 @@ class BuildingRenderer {
      * False for all parts once the frame was cut in two or draws to something else: Prepare has to be called again.
      */
     virtual bool IsCurrent() const = 0;
+    /**
+     * Puts the last picture aside, for others to be made ready and drawn: its parts can be drawn again once TakeBack was called, without
+     * another Prepare. One at a time.
+     */
+    virtual void SetAside() = 0;
+    /// @return false when the picture that was put aside has to be made ready again
+    virtual bool TakeBack() = 0;
     virtual bool CanDraw(uint32_t part) const = 0;
     /// Before the first Draw, and after a draw of anything else.
     virtual void Begin() = 0;

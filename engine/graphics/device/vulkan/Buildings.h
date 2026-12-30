@@ -43,8 +43,9 @@ struct BuildingItem {
     /// What it is, for as long as it is shown: the place that is drawn, and the batch. What was written for them is found by these two.
     const void* building = nullptr;
     const void* batch = nullptr;
-    /// Of BuildingPicture::places.
+    /// Of BuildingPicture::places, the first of those it is drawn at, and how many there are.
     uint32_t place = 0;
+    uint32_t placeCount = 1;
     /// With the slots of its pictures.
     const ModernPrograms::BuildingMaterial* material = nullptr;
     const ModernPrograms::BuildingLight* light = nullptr;
@@ -154,7 +155,7 @@ class Buildings {
     /// Of these, the one of BuildingPicture::isMirrored: the others are the screen's.
     static constexpr uint32_t MIRROR_PICTURE = MOST_PICTURES - 1;
     /// The most places of one picture, one more for each material whose coordinates are its own there.
-    static constexpr uint32_t MOST_PLACES = 2048;
+    static constexpr uint32_t MOST_PLACES = 8192;
     static constexpr uint32_t MOST_LAMPS = 256;
     /// Submissions after which a batch that was not shown gives its room back.
     static constexpr uint64_t KEPT_FOR = 600;
@@ -189,6 +190,13 @@ class Buildings {
     void Update(std::chrono::steady_clock::time_point now);
     /// Of the last Prepare, whether Draw draws an item: for the submission it was called in.
     bool CanDraw(uint32_t item) const;
+    /**
+     * Puts the last picture aside while others are made ready and drawn in the same submission: TakeBack has CanDraw, Draw and Scene speak of
+     * it again. One at a time, and until then nothing can be drawn.
+     */
+    void SetAside();
+    /// @return false when its submission has ended: it has to be made ready again
+    bool TakeBack();
 
     /**
      * Before the first Draw, and after another draw. The dynamic states are the caller's: triangles, the depth, which is not written by
@@ -267,6 +275,8 @@ class Buildings {
         uint64_t shownIn = 0;
         /// The picture of that submission it was written in.
         uint32_t picture = 0;
+        /// How many numbers it has, from `number` on: what is drawn at several places has them all in one block.
+        uint32_t slots = 0;
     };
 
     struct Pair {
@@ -312,6 +322,23 @@ class Buildings {
         VkBuffer indices = VK_NULL_HANDLE;
         uint32_t firstIndex = 0;
         uint32_t indexCount = 0;
+        uint32_t placeCount = 1;
+    };
+
+    /** What the draws of a picture are made from, and who shares its scene. */
+    struct Current {
+        uint64_t submission = 0;
+        uint32_t picture = 0;
+        /// It is the mirrored one.
+        bool isMirrored = false;
+        ModernPrograms::BuildingQuality quality;
+        ModernPrograms::BuildingWays ways;
+        TargetFormats targets;
+        bool passes = false;
+        std::optional<TargetFormats> prepassTargets;
+        std::array<Choice, 512> choices;
+        std::vector<Drawn> drawn;
+        SceneOfPicture scene;
     };
 
     /// What chooses between the pipelines of a batch, once the blocks of the picture are filled.
@@ -412,6 +439,7 @@ class Buildings {
     // Of the last Prepare.
     uint64_t m_submission = 0;
     uint32_t m_picture = 0;
+    Current m_aside;
     /// How many this submission has had, but for the mirrored one.
     uint32_t m_screenPictures = 0;
     /// m_picture is the mirrored one.

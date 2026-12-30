@@ -740,6 +740,7 @@ uint32_t Buildings::Prepare(const BuildingPicture& picture, const TargetFormats&
         to.indices = item.indices;
         to.firstIndex = item.firstIndex;
         to.indexCount = item.indexCount;
+        to.placeCount = item.placeCount;
         drawn++;
     }
 
@@ -779,9 +780,12 @@ uint32_t Buildings::Prepare(const BuildingPicture& picture, const TargetFormats&
 }
 
 uint32_t Buildings::FindPlace(const BuildingItem& item) {
-    if (item.place >= this->m_places.size()) {
+    if (!item.placeCount || item.placeCount > Modern::BUILDING_MAX_PLACEMENTS || item.place >= this->m_places.size() || item.placeCount > this->m_places.size() - item.place) {
         return NONE;
     }
+
+    const size_t bytes = Modern::BuildingPlacesBytes(item.placeCount);
+    const uint32_t slots = static_cast<uint32_t>((bytes + PLACE_BYTES - 1) / PLACE_BYTES);
 
     // Two sets of coordinates are part of the block.
     Place& place = this->m_placeOf[{ item.building, HasOwnCoordinates(*item.material) ? item.batch : nullptr, 0 }];
@@ -791,13 +795,20 @@ uint32_t Buildings::FindPlace(const BuildingItem& item) {
         return place.number;
     }
 
-    if (!place.number) {
-        place.number = this->m_placeNumbers.Take(1, *this->m_frames);
+    if (place.number && place.slots < slots) {
+        this->m_placeNumbers.Free(place.number, place.slots, *this->m_frames);
+        place.number = 0;
     }
 
-    const std::span<uint8_t> to = place.number ? this->Write(this->m_pictures[this->m_picture].places, static_cast<VkDeviceSize>(place.number) * PLACE_BYTES, Modern::BuildingPlacesBytes(1)) : std::span<uint8_t>();
+    if (!place.number) {
+        // With some more than it needs now, or a building that comes into view would move the block and have its records written again.
+        place.slots = std::bit_ceil(slots);
+        place.number = this->m_placeNumbers.Take(place.slots, *this->m_frames);
+    }
 
-    if (to.empty() || !Modern::FillBuildingPlaces(this->m_frame, this->m_places.subspan(item.place, 1), *item.material, std::as_writable_bytes(to))) {
+    const std::span<uint8_t> to = place.number ? this->Write(this->m_pictures[this->m_picture].places, static_cast<VkDeviceSize>(place.number) * PLACE_BYTES, bytes) : std::span<uint8_t>();
+
+    if (to.empty() || !Modern::FillBuildingPlaces(this->m_frame, this->m_places.subspan(item.place, item.placeCount), *item.material, std::as_writable_bytes(to))) {
         return NONE;
     }
 
@@ -1144,19 +1155,19 @@ void Buildings::Sweep() {
     }
 
     this->m_sweptIn = submission;
-    const auto sweep = [this, submission](auto& all, SlotRuns& numbers) {
-        std::erase_if(all, [this, &numbers, submission](const auto& entry) {
+    const auto sweep = [this, submission](auto& all, SlotRuns& numbers, auto&& countOf) {
+        std::erase_if(all, [&](const auto& entry) {
             const bool isOld = entry.second.shownIn + KEPT_FOR < submission;
 
             if (isOld && entry.second.number) {
-                numbers.Free(entry.second.number, 1, *this->m_frames);
+                numbers.Free(entry.second.number, countOf(entry.second), *this->m_frames);
             }
 
             return isOld;
         });
     };
-    sweep(this->m_kept, this->m_numbers);
-    sweep(this->m_placeOf, this->m_placeNumbers);
+    sweep(this->m_kept, this->m_numbers, [](const Kept&) { return 1u; });
+    sweep(this->m_placeOf, this->m_placeNumbers, [](const Place& place) { return place.slots; });
 }
 
 void Buildings::ShareScene() {
@@ -1171,6 +1182,45 @@ const SceneOfPicture* Buildings::Scene() const {
 
 bool Buildings::CanDraw(uint32_t item) const {
     return item < this->m_drawn.size() && this->m_drawn[item].pipeline && this->m_submission == this->m_frames->Current();
+}
+
+void Buildings::SetAside() {
+    Current& aside = this->m_aside;
+    aside.submission = this->m_submission;
+    aside.picture = this->m_picture;
+    aside.isMirrored = this->m_isMirrored;
+    aside.quality = this->m_quality;
+    aside.ways = this->m_ways;
+    aside.targets = this->m_targets;
+    aside.passes = this->m_passes;
+    aside.prepassTargets = this->m_prepassTargets;
+    aside.choices = this->m_choices;
+    aside.drawn.swap(this->m_drawn);
+    aside.scene = this->m_scene;
+    this->m_drawn.clear();
+    this->m_scene.submission = 0;
+}
+
+bool Buildings::TakeBack() {
+    Current& aside = this->m_aside;
+    const bool isGood = this->m_context && aside.submission && aside.submission == this->m_frames->Current() && this->m_pictures[aside.picture].set;
+
+    if (isGood) {
+        this->m_picture = aside.picture;
+        this->m_isMirrored = aside.isMirrored;
+        this->m_quality = aside.quality;
+        this->m_ways = aside.ways;
+        this->m_targets = aside.targets;
+        this->m_passes = aside.passes;
+        this->m_prepassTargets = aside.prepassTargets;
+        this->m_choices = aside.choices;
+        this->m_drawn.swap(aside.drawn);
+        this->m_scene = aside.scene;
+    }
+
+    aside.submission = 0;
+    aside.drawn.clear();
+    return isGood;
 }
 
 void Buildings::Begin(VkCommandBuffer commands) {
@@ -1208,7 +1258,7 @@ void Buildings::Draw(VkCommandBuffer commands, uint32_t item) {
     }
 
     vkCmdPushConstants(commands, this->m_bindless->RecordsLayout(), Bindless::PUSH_STAGES, Modern::RECORD_NUMBER_PUSH_OFFSET, sizeof(drawn.number), &drawn.number);
-    vkCmdDrawIndexed(commands, drawn.indexCount, 1, drawn.firstIndex, 0, 0);
+    vkCmdDrawIndexed(commands, drawn.indexCount, drawn.placeCount, drawn.firstIndex, 0, 0);
     this->m_bound = drawn;
 }
 
@@ -1238,7 +1288,7 @@ void Buildings::DrawPrepass(VkCommandBuffer commands, uint32_t item) {
     }
 
     vkCmdPushConstants(commands, this->m_bindless->RecordsLayout(), Bindless::PUSH_STAGES, Modern::RECORD_NUMBER_PUSH_OFFSET, sizeof(drawn.number), &drawn.number);
-    vkCmdDrawIndexed(commands, drawn.indexCount, 1, drawn.firstIndex, 0, 0);
+    vkCmdDrawIndexed(commands, drawn.indexCount, drawn.placeCount, drawn.firstIndex, 0, 0);
     this->m_bound = drawn;
 }
 
