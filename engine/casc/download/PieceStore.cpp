@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <bit>
 #include <charconv>
+#include <ranges>
 #include <set>
 #include <windows.h>
 #include <ankerl/unordered_dense.h>
@@ -22,17 +23,24 @@ constexpr uint64_t MOST_INDEX_SIZE = 2'000'000 * sizeof(StoreRecord);
 /// What a crash may lose.
 constexpr uint64_t MOST_UNSETTLED = 64 << 20;
 constexpr std::chrono::seconds LONGEST_UNSETTLED(3);
-
-uint64_t CheckOf(StoreRecord record) {
-    record.check = STORE_VERSION;
-    const auto bytes = std::bit_cast<std::array<uint8_t, sizeof(StoreRecord)>>(record);
-    return ankerl::unordered_dense::detail::hash_bytes(bytes.data(), bytes.size());
-}
+/// In milliseconds, for another client that looks at the same files.
+constexpr uint32_t LONGEST_DOOR = 2000;
 
 StoreRecord DropOf(StoreRecord record) {
     record.good = 0;
-    record.check = CheckOf(record);
+    record.check = record.GetCheck();
     return record;
+}
+
+bool ReadWhole(const DiskHandle& file, LargeVector<uint8_t>& bytes) {
+    uint64_t size = 0;
+
+    if (!file || !file.GetSize(size) || size > MOST_INDEX_SIZE) {
+        return false;
+    }
+
+    bytes.resize(static_cast<size_t>(size));
+    return file.ReadAt(0, bytes);
 }
 
 std::string NameOf(uint32_t number, const char* extension) {
@@ -49,6 +57,19 @@ bool ParseName(const std::filesystem::path& path, const char* extension, uint32_
 }
 
 } // namespace
+
+uint64_t StoreRecord::GetCheck() const {
+    StoreRecord record = *this;
+    record.check = STORE_VERSION;
+    const auto bytes = std::bit_cast<std::array<uint8_t, sizeof(StoreRecord)>>(record);
+    return ankerl::unordered_dense::detail::hash_bytes(bytes.data(), bytes.size());
+}
+
+StoreRecord StoreRecord::RetiredOf(uint32_t file, Bytes index) {
+    StoreRecord record = { Key::Of(index), index.size(), 1, 1, file, RETIRED, 0 };
+    record.check = record.GetCheck();
+    return record;
+}
 
 PieceStore::PieceStore(StoreOptions options) : m_options(std::move(options)) {
 }
@@ -105,18 +126,99 @@ bool PieceStore::Hold(StoreFile& file, DiskHandle data) const {
     file.dataWriter = std::move(data);
     file.indexWriter = std::move(index);
     // A record that was cut is written over.
-    file.indexEnd = size - size % sizeof(StoreRecord);
+    file.indexEnd = file.heldAt = size - size % sizeof(StoreRecord);
     return true;
+}
+
+bool PieceStore::DeletePair(uint32_t number, const StoreRecord& record) {
+    const std::filesystem::path dataPath = this->PathOfFile(number, ".data");
+    const DiskHandle index(this->PathOfFile(number, ".index"), DiskMode::ReadAlone);
+    LargeVector<uint8_t> bytes;
+
+    // Again: now nobody changes it any more.
+    if (!index || !index.IsPlain() || !ReadWhole(index, bytes) || Key::Of(bytes) != record.key) {
+        return false;
+    }
+
+    uint64_t size = 0;
+    {
+        const DiskHandle data(dataPath, DiskMode::ReadAlone);
+
+        // The data goes first: without its index nobody could tell whose it is.
+        if (!data ? GetLastError() != ERROR_FILE_NOT_FOUND : !data.IsPlain() || !data.GetSize(size) || !data.Delete()) {
+            return false;
+        }
+    }
+    std::error_code failed;
+
+    if (std::filesystem::exists(dataPath, failed) || failed || !index.Delete()) {
+        return false;
+    }
+
+    this->m_givenBack += size + bytes.size();
+    return true;
+}
+
+std::set<uint32_t> PieceStore::DeleteRetired() {
+    std::vector<StoreRecord> records;
+    uint32_t highest = 0;
+    std::error_code failed;
+
+    for (std::filesystem::directory_iterator it(this->m_options.folder, failed), end; !failed && it != end; it.increment(failed)) {
+        uint32_t number = 0;
+
+        if (!ParseName(it->path(), ".index", number)) {
+            highest = std::max(highest, ParseName(it->path(), ".data", number) ? number : 0);
+            continue;
+        }
+
+        LargeVector<uint8_t> bytes;
+
+        if (!ReadWhole(DiskHandle(it->path(), DiskMode::ReadShared), bytes)) {
+            continue;
+        }
+
+        for (const Records<StoreRecord> found{ Bytes(bytes) }; const size_t i : std::views::iota(size_t(0), found.size())) {
+            if (const StoreRecord record = found[i]; record.kind == StoreRecord::RETIRED && record.IsRight() && record.file < MOST_FILES_OF_STORE) {
+                records.push_back(record);
+            }
+        }
+    }
+
+    std::set<uint32_t> retired;
+    const bool isPlain = !records.empty() && IsPlainFolder(this->m_options.folder);
+
+    for (const StoreRecord& record : records) {
+        LargeVector<uint8_t> bytes;
+
+        // What was written in it since may be needed.
+        if (!ReadWhole(DiskHandle(this->PathOfFile(record.file, ".index"), DiskMode::ReadShared), bytes) || bytes.size() != record.at || Key::Of(bytes) != record.key) {
+            continue;
+        }
+
+        retired.insert(record.file);
+
+        // The highest number stays, so that none is given twice: an index elsewhere may still speak of it.
+        if (isPlain && !failed && record.file < highest) {
+            this->DeletePair(record.file, record);
+        }
+    }
+
+    return retired;
 }
 
 bool PieceStore::Open(std::string& error) {
     std::error_code failed;
     std::filesystem::create_directories(this->m_options.folder, failed);
+    this->m_guard.Enter(this->m_options.folder);
+    // One that is retiring a file ends first. If it does not, each file it empties is still there.
+    const StoreGuard::Door door(this->m_guard, LONGEST_DOOR);
+    const std::set<uint32_t> retired = this->DeleteRetired();
 
     for (std::filesystem::directory_iterator it(this->m_options.folder, failed), end; !failed && it != end; it.increment(failed)) {
         uint32_t number = 0;
 
-        if (ParseName(it->path(), ".data", number)) {
+        if (ParseName(it->path(), ".data", number) && !retired.contains(number)) {
             this->m_files.push_back(std::make_unique<StoreFile>());
             this->m_files.back()->number = number;
         }
@@ -188,7 +290,9 @@ bool PieceStore::ReadIndex(StoreFile& file, LargeVector<StoreRecord>& records) c
         return false;
     }
 
-    size = std::min(size - size % sizeof(StoreRecord), MOST_INDEX_SIZE);
+    file.indexRead = size - size % sizeof(StoreRecord);
+    file.hasOthers = file.indexRead > MOST_INDEX_SIZE;
+    size = std::min(file.indexRead, MOST_INDEX_SIZE);
     LargeVector<uint8_t> bytes(static_cast<size_t>(size));
 
     if (!index.ReadAt(0, bytes)) {
@@ -201,7 +305,8 @@ bool PieceStore::ReadIndex(StoreFile& file, LargeVector<StoreRecord>& records) c
         const StoreRecord record = found[i];
 
         // Each stands for itself: a damaged one loses its piece and no other.
-        if (record.check != CheckOf(record) || record.kind > static_cast<uint32_t>(SourceKind::Index)) {
+        if (!record.IsRight() || !record.IsPiece()) {
+            file.hasOthers = file.hasOthers || (record.IsRight() && record.kind != StoreRecord::RETIRED);
             continue;
         }
 
@@ -227,7 +332,8 @@ void PieceStore::TakeRecord(const StoreFile& file, const StoreRecord& record) {
     const PieceId id = { static_cast<SourceKind>(record.kind), record.key };
     const Piece* const known = this->m_table.Find(id);
 
-    if (known && known->good >= record.good) {
+    // Of two that are the same the later one counts: a file that is being emptied has the lower number.
+    if (known && known->good > record.good) {
         return;
     }
 
@@ -309,16 +415,16 @@ Piece* PieceStore::GoOn(const PieceId& id) {
         return nullptr;
     }
 
-    const auto file = std::ranges::find_if(this->m_files, [&](const auto& one) { return one.get() == piece->file; });
     const auto owned = std::ranges::find_if(this->m_pieces, [&](const Piece& one) { return &one == piece; });
-    return this->Hold(**file) ? &*owned : nullptr;
+    return this->Hold(this->OwnerOf(*piece)) ? &*owned : nullptr;
 }
 
-bool PieceStore::Add(Piece& piece, Bytes bytes) {
-    const uint32_t good = piece.good.load(std::memory_order_relaxed);
-    const auto file = std::ranges::find_if(this->m_files, [&](const auto& one) { return one.get() == piece.file; });
+StoreFile& PieceStore::OwnerOf(const Piece& piece) const {
+    return **std::ranges::find_if(this->m_files, [&](const auto& one) { return one.get() == piece.file; });
+}
 
-    if (!Fits(piece.size, good, bytes.size()) || this->GetRoom() < bytes.size() || !(*file)->dataWriter.WriteAt(piece.at + good, bytes)) {
+bool PieceStore::Write(const Piece& piece, uint32_t at, Bytes bytes) {
+    if (!Fits(piece.size, at, bytes.size()) || this->GetRoom() < bytes.size() || !this->OwnerOf(piece).dataWriter.WriteAt(piece.at + at, bytes)) {
         return false;
     }
 
@@ -332,19 +438,33 @@ bool PieceStore::Add(Piece& piece, Bytes bytes) {
         this->m_settleTime = std::chrono::steady_clock::time_point::min();
     }
 
-    piece.good.store(good + static_cast<uint32_t>(bytes.size()), std::memory_order_release);
-    this->Name(**file, piece, piece.good);
+    return true;
+}
 
-    if (!good) {
+void PieceStore::Publish(Piece& piece, uint32_t good) {
+    const bool isNew = !piece.good.load(std::memory_order_relaxed);
+    piece.good.store(good, std::memory_order_release);
+    this->Name(this->OwnerOf(piece), piece, good);
+
+    if (isNew) {
         this->m_table.Put(piece);
     }
+}
 
+bool PieceStore::Add(Piece& piece, Bytes bytes) {
+    const uint32_t good = piece.good.load(std::memory_order_relaxed);
+
+    if (!this->Write(piece, good, bytes)) {
+        return false;
+    }
+
+    this->Publish(piece, good + static_cast<uint32_t>(bytes.size()));
     return true;
 }
 
 void PieceStore::Name(StoreFile& file, const Piece& piece, uint32_t good) {
     StoreRecord record = { piece.id.key, piece.at, piece.size, good, piece.file->number, static_cast<uint32_t>(piece.id.kind), 0 };
-    record.check = CheckOf(record);
+    record.check = record.GetCheck();
 
     // The one before of a piece that goes on growing says less.
     if (!file.unnamed.empty() && good && file.unnamed.back().at == record.at && file.unnamed.back().good && file.unnamed.back().file == record.file) {

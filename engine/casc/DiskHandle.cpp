@@ -50,10 +50,11 @@ bool Transfer(HANDLE file, uint64_t at, size_t size, const Start& start) {
 
 DiskHandle::DiskHandle(const std::filesystem::path& path, DiskMode mode) {
     const bool writes = mode == DiskMode::WriteAlone || mode == DiskMode::WriteNew;
-    const DWORD share = FILE_SHARE_READ | FILE_SHARE_DELETE | (mode == DiskMode::ReadShared ? FILE_SHARE_WRITE : 0u);
+    const bool isAlone = mode == DiskMode::ReadAlone;
+    const DWORD share = isAlone ? 0u : FILE_SHARE_READ | FILE_SHARE_DELETE | (mode == DiskMode::ReadShared ? FILE_SHARE_WRITE : 0u);
     const DWORD how = mode == DiskMode::WriteNew ? CREATE_NEW : mode == DiskMode::WriteAlone ? OPEN_ALWAYS : OPEN_EXISTING;
     // Overlapped: the system runs the reads of a file opened without it one after the other, whatever threads ask.
-    const HANDLE file = CreateFileW(path.c_str(), GENERIC_READ | (writes ? GENERIC_WRITE : 0u), share, nullptr, how, FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OVERLAPPED, nullptr);
+    const HANDLE file = CreateFileW(path.c_str(), GENERIC_READ | (writes ? GENERIC_WRITE : 0u) | (isAlone ? DELETE : 0u), share, nullptr, how, FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OVERLAPPED | (isAlone ? FILE_FLAG_OPEN_REPARSE_POINT : 0u), nullptr);
 
     if (file != INVALID_HANDLE_VALUE) {
         this->m_file = file;
@@ -111,6 +112,16 @@ void DiskHandle::AllowHoles() const {
 
 bool DiskHandle::Flush() const {
     return FlushFileBuffers(this->m_file);
+}
+
+bool DiskHandle::IsPlain() const {
+    BY_HANDLE_FILE_INFORMATION about;
+    return GetFileInformationByHandle(this->m_file, &about) && !(about.dwFileAttributes & (FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_DIRECTORY)) && about.nNumberOfLinks == 1;
+}
+
+bool DiskHandle::Delete() const {
+    FILE_DISPOSITION_INFO gone = { TRUE };
+    return SetFileInformationByHandle(this->m_file, FileDispositionInfo, &gone, sizeof(gone));
 }
 
 } // namespace Casc

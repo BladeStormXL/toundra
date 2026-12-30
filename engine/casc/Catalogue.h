@@ -78,6 +78,8 @@ class Catalogue {
     bool Save(const std::string& path) const;
 
     uint32_t GetCount() const { return static_cast<uint32_t>(this->m_entries.size()); }
+    /// @param index  below GetCount
+    CatalogueEntry GetEntry(uint32_t index) const { return this->m_entries[index]; }
     /// The files of the root file that are not here: no place of the storage has them, or their sizes cannot be right.
     uint32_t GetLeftOut() const { return this->m_leftOut; }
     /// Every language a file of the storage is for, without the files that are for all.

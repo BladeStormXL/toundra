@@ -13,6 +13,7 @@ enum class DiskMode : uint8_t {
     ReadShared, ///< of a file somebody may write
     WriteAlone, ///< nobody else writes it; made when it is not there
     WriteNew, ///< the same for one that must not be there yet
+    ReadAlone, ///< nobody else has it open in any way, and it may be deleted; a link itself, not what it leads to
 };
 
 /** An open file of this computer. Any thread reads it, several at once. */
@@ -36,6 +37,10 @@ class DiskHandle {
     void AllowHoles() const;
     /// Returns when the disk itself has all that was written.
     bool Flush() const;
+    /// Whether it is a file that has this name alone, and no link. Of one opened with ReadAlone.
+    bool IsPlain() const;
+    /// The file is gone once this is closed. Of one opened with ReadAlone.
+    bool Delete() const;
 
     private:
     /// A HANDLE; null for none.

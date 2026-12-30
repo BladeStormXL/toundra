@@ -411,6 +411,20 @@ static bool OpenServer(std::string& error) {
 
     s_state.storage = storage.get();
     StorageFiles::Take(std::move(storage), s_state.server);
+
+    if (const uint64_t bytes = s_state.server->GetGivenBack()) {
+        fprintf(stderr, "storage: %llu MB of files the server no longer has are gone from the disk\n", static_cast<unsigned long long>(bytes >> 20));
+    }
+
+    s_state.server->StartCleaning({}, [](uint64_t emptied, const std::string& reason) {
+        if (emptied) {
+            fprintf(stderr, "storage: %llu MB of files the server no longer has go at the next start\n", static_cast<unsigned long long>(emptied >> 20));
+        }
+
+        if (!reason.empty()) {
+            fprintf(stderr, "storage: files the server no longer has stay for now: %s\n", reason.c_str());
+        }
+    });
     // The main thread also waits for files that others read.
     AsyncFileReadSetWaitCallback([] { GoesOnWaiting(); });
     return true;

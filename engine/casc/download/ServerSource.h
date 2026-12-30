@@ -1,11 +1,13 @@
 #pragma once
 
 #include <atomic>
+#include <condition_variable>
 #include <cstdint>
 #include <functional>
 #include <memory>
 #include <mutex>
 #include <string>
+#include <thread>
 #include <vector>
 #include "engine/casc/Source.h"
 #include "engine/casc/download/Downloader.h"
@@ -66,6 +68,12 @@ class ServerSource : public Source {
     DownloadStatus GetStatus() const;
     std::string GetTrouble() const;
 
+    /// Once: has the store give back the room of what no server names any more, later and slowly. Nothing is done when the present build of a
+    /// server is not known for sure, nor when another client uses the store.
+    void StartCleaning(const CleaningOptions& options, CleaningEnd end);
+    /// The bytes that left the disk when the store was opened.
+    uint64_t GetGivenBack() const { return this->m_store.GetGivenBack(); }
+
     /// Ends all that waits or is on its way, at once, for the end of the program or another address. Any thread. What is here is still read.
     void Stop();
 
@@ -93,6 +101,8 @@ class ServerSource : public Source {
     std::unique_ptr<Downloader> m_downloader;
     /// Those of builds that could not be had, stopped: somebody may still speak to them.
     std::vector<std::unique_ptr<Downloader>> m_former;
+    /// Finds what lives in the store.
+    std::jthread m_cleaning;
 
     std::filesystem::path GetFolder() const;
     bool OpenStore(std::string& error);

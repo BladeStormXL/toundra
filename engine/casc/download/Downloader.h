@@ -16,6 +16,7 @@
 #include "engine/casc/download/Http.h"
 #include "engine/casc/download/PieceQueue.h"
 #include "engine/casc/download/PieceStore.h"
+#include "engine/casc/download/StoreCleaner.h"
 
 namespace Casc {
 
@@ -62,6 +63,8 @@ class DownloadInbox {
     /// After its priority changed.
     void Rank(const std::shared_ptr<FileGroup>& group);
     void Drop(const Piece& piece);
+    /// What else is in the store goes, while nothing comes.
+    void Clean(std::shared_ptr<const LivingPieces> living);
     void Wake() { this->m_mailbox->Wake(); }
 
     private:
@@ -72,6 +75,7 @@ class DownloadInbox {
         std::shared_ptr<FileGroup> cancelled = {};
         std::shared_ptr<FileGroup> ranked = {};
         const Piece* dropped = nullptr;
+        std::shared_ptr<const LivingPieces> living = {};
     };
 
     std::shared_ptr<Mailbox> m_mailbox;
@@ -193,6 +197,7 @@ class Downloader {
     uint64_t m_speedReceived = 0;
     /// What the line gave at best a short time ago, in bytes for each second; 0 until it is known.
     double m_line = 0;
+    StoreCleaner m_cleaner;
 
     /// It starts when all else is there.
     std::jthread m_thread;
@@ -201,6 +206,8 @@ class Downloader {
     void Run(const std::stop_token& stop);
     void Close();
     void TakeMessages();
+    /// Nothing comes, and nothing is waited for.
+    bool IsIdle() const { return this->m_groups.empty() && this->m_wants.empty() && this->m_transfers.empty(); }
     void TakeEvent(const HttpEvent& event);
     Clock::time_point GetNextTime(Clock::time_point now) const;
 

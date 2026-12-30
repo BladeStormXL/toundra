@@ -178,9 +178,13 @@ void DownloadInbox::Drop(const Piece& piece) {
     this->Post({ .dropped = &piece });
 }
 
+void DownloadInbox::Clean(std::shared_ptr<const LivingPieces> living) {
+    this->Post({ .living = std::move(living) });
+}
+
 // ---- The thread
 
-Downloader::Downloader(HttpSession& session, PieceStore& store, ServerPlace place, DownloadOptions options) : m_session(session), m_store(store), m_place(std::move(place)), m_options(options), m_mailbox(std::make_shared<Mailbox>()), m_inbox(std::make_shared<DownloadInbox>(m_mailbox)) {
+Downloader::Downloader(HttpSession& session, PieceStore& store, ServerPlace place, DownloadOptions options) : m_session(session), m_store(store), m_place(std::move(place)), m_options(options), m_mailbox(std::make_shared<Mailbox>()), m_inbox(std::make_shared<DownloadInbox>(m_mailbox)), m_cleaner(store) {
     this->m_lastProgress = this->m_nextStart = this->m_allowanceTime = this->m_speedTime = Clock::now();
     this->m_manners.assign(this->m_place.servers.size(), { .most = MOST_SHARED });
     this->m_thread = std::jthread([this](const std::stop_token& stop) { this->Run(stop); });
@@ -264,6 +268,10 @@ void Downloader::Run(const std::stop_token& stop) {
             this->m_store.Settle();
         }
 
+        if (this->IsIdle()) {
+            this->m_cleaner.GoOn(now);
+        }
+
         this->CountSpeed(now);
         const Clock::time_point next = this->GetNextTime(now);
         this->m_mailbox->Take(next, events);
@@ -316,6 +324,8 @@ void Downloader::TakeMessages() {
     for (const DownloadInbox::Message& message : messages) {
         if (message.dropped) {
             this->m_store.Drop(*message.dropped);
+        } else if (message.living) {
+            this->m_cleaner.Start(message.living);
         } else if (message.ranked) {
             this->m_queue.Rank(*message.ranked);
         } else if (message.cancelled) {
@@ -389,6 +399,10 @@ Clock::time_point Downloader::GetNextTime(Clock::time_point now) const {
 
     if (!this->m_store.IsSettled()) {
         by(this->m_store.GetSettleTime());
+    }
+
+    if (this->IsIdle()) {
+        by(this->m_cleaner.GetNextTime());
     }
 
     if (this->m_speed) {
