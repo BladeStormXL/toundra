@@ -112,6 +112,14 @@ std::vector<MapFogs::Body> MapFogs::Read(Bytes file, ReadReport& report) {
 
         std::memcpy(&body.seenTo, first.data() + RECORD_SEEN_TO, sizeof(float));
         std::memcpy(&body.fadeLength, first.data() + RECORD_SEEN_TO + sizeof(float), sizeof(float));
+
+        // With both endless what is left of the body would be no number.
+        if (!std::isfinite(body.seenTo) || !std::isfinite(body.fadeLength)) {
+            report.chunk = VFOG;
+            report.reason = "a body whose reach or fade is no number";
+            return {};
+        }
+
         bodies.push_back(body);
     }
 
