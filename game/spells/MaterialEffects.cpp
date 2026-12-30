@@ -50,6 +50,10 @@ struct Cover {
     int32_t attachment = -1;
 };
 
+/// The picture of the light over a body: near white, and what counts is its alpha, faint in the middle and stronger toward the edge. No row
+/// names it.
+constexpr uint32_t BODY_LIGHT_PICTURE = 449495;
+
 struct Effect {
     Origin origin;
     uint32_t type = 0; ///< SpellVisualKitEffectRow::Type
@@ -62,6 +66,8 @@ struct Effect {
     ModelEdgeGlow glow;
     ModelShadowLook look;
     Cover cover;
+    ModernPrograms::ModelBodyLight light;
+    std::shared_ptr<HTEXTURE__> lightPicture;
 
     uint32_t started = 0; ///< on the clock of the frames, in milliseconds
     bool isEnding = false;
@@ -173,6 +179,19 @@ Answer Read(const DissolveEffectRow& row, Effect& effect) {
     return Answer::Started;
 }
 
+Answer Read(const SpellProceduralEffectRow& row, Effect& effect) {
+    if (row.type != SpellProceduralEffectRow::TYPE_BODY_LIGHT) {
+        return Answer::NoTable;
+    }
+
+    effect.times = { .fadeIn = Seconds(row.value[0]), .fadeOut = Seconds(row.value[1]) };
+    effect.light.amount = std::clamp(Number(row.value[2]), 0.0f, 1.0f);
+    // A whole number of 24 bits, which a float holds as it is.
+    effect.light.colour = ColourOf(static_cast<uint32_t>(std::max(Number(row.value[3], 16777215.0f), 0.0f)));
+    effect.lightPicture = SpellTextures::Open(BODY_LIGHT_PICTURE);
+    return effect.lightPicture ? Answer::Started : Answer::NoPicture;
+}
+
 template <class Row>
 Answer ReadRow(uint32_t rowId, Effect& effect) {
     if (g_table<Row>.NewerRows().empty()) {
@@ -191,6 +210,8 @@ Answer ReadRow(uint32_t effectType, uint32_t rowId, Effect& effect) {
             return ReadRow<ShadowyEffectRow>(rowId, effect);
         case SpellVisualKitEffectRow::TYPE_DISSOLVE:
             return ReadRow<DissolveEffectRow>(rowId, effect);
+        case SpellVisualKitEffectRow::TYPE_PROCEDURE:
+            return ReadRow<SpellProceduralEffectRow>(rowId, effect);
         default:
             return Answer::NoTable;
     }
@@ -286,6 +307,18 @@ void ValuesOf(const Effect& effect, uint32_t now, SurfaceEffects& shown) {
             shown.attachment = effect.cover.attachment;
             break;
         }
+
+        case SpellVisualKitEffectRow::TYPE_PROCEDURE: {
+            const ModernPrograms::Vector3& colour = effect.light.colour;
+            const float amount = effect.light.amount * share * effect.origin.seen;
+
+            if (amount > 0.0f && std::max({ colour.x, colour.y, colour.z }) > 0.0f) {
+                shown.values.light = { colour, amount };
+                shown.lightPicture = effect.lightPicture;
+            }
+
+            break;
+        }
     }
 }
 
@@ -337,7 +370,7 @@ void UpdateBody(Body& body, uint32_t now) {
     std::erase_if(body.effects, [&](const Effect& effect) { return ShareAt(effect, now) < 0.0f; });
     *body.shown = SurfaceEffects();
 
-    for (const uint32_t type : { SpellVisualKitEffectRow::TYPE_EDGE_GLOW, SpellVisualKitEffectRow::TYPE_SHADOWY, SpellVisualKitEffectRow::TYPE_DISSOLVE }) {
+    for (const uint32_t type : { SpellVisualKitEffectRow::TYPE_EDGE_GLOW, SpellVisualKitEffectRow::TYPE_SHADOWY, SpellVisualKitEffectRow::TYPE_DISSOLVE, SpellVisualKitEffectRow::TYPE_PROCEDURE }) {
         const Effect* first = nullptr;
 
         for (const Effect& effect : body.effects) {
@@ -354,7 +387,7 @@ void UpdateBody(Body& body, uint32_t now) {
 
 } // namespace
 
-bool MaterialEffects::Plays(uint32_t effectType) {
+bool MaterialEffects::Plays(uint32_t effectType, uint32_t rowId) {
     switch (effectType) {
         case SpellVisualKitEffectRow::TYPE_EDGE_GLOW:
             return !g_table<EdgeGlowEffectRow>.NewerRows().empty();
@@ -362,6 +395,10 @@ bool MaterialEffects::Plays(uint32_t effectType) {
             return !g_table<ShadowyEffectRow>.NewerRows().empty();
         case SpellVisualKitEffectRow::TYPE_DISSOLVE:
             return !g_table<DissolveEffectRow>.NewerRows().empty();
+        case SpellVisualKitEffectRow::TYPE_PROCEDURE: {
+            const SpellProceduralEffectRow* const row = g_table<SpellProceduralEffectRow>.Find(static_cast<int32_t>(rowId));
+            return row && row->type == SpellProceduralEffectRow::TYPE_BODY_LIGHT;
+        }
         default:
             return false;
     }
