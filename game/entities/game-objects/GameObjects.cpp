@@ -1038,8 +1038,8 @@ bool GameObjects::IsValidTargetForSpell(GameObject object, const WOWGUID& item, 
 
     Item key = Item::Find(item);
 
-    for (uint32_t i = 0; i < NUM_SPELL_EFFECTS; i++) {
-        if (spell->m_effect[i] != SPELL_EFFECT_OPEN_LOCK) {
+    for (uint32_t i = 0; i < spell->Effects().size(); i++) {
+        if (spell->Effect(i).kind != SPELL_EFFECT_OPEN_LOCK) {
             continue;
         }
 
@@ -1053,7 +1053,7 @@ bool GameObjects::IsValidTargetForSpell(GameObject object, const WOWGUID& item, 
                     break;
 
                 case LOCK_KEY_SKILL:
-                    if (spell->m_effectMiscValue[i] != lock->m_Index[j]) {
+                    if (spell->Effect(i).misc != lock->m_Index[j]) {
                         continue;
                     }
 
@@ -1114,8 +1114,8 @@ bool GameObjects::IsLocked(GameObject object, int32_t* spellId, int32_t* skillVa
                 const SpellRec* spell = g_table<SpellRec>.Find(spells[j]);
                 STORM_ASSERT(spell);
 
-                for (uint32_t effect = 0; spell && effect < NUM_SPELL_EFFECTS; effect++) {
-                    if (spell->m_effect[effect] != SPELL_EFFECT_OPEN_LOCK || spell->m_effectMiscValue[effect] != lock->m_Index[i]) {
+                for (uint32_t effect = 0; spell && effect < spell->Effects().size(); effect++) {
+                    if (spell->Effect(effect).kind != SPELL_EFFECT_OPEN_LOCK || spell->Effect(effect).misc != lock->m_Index[i]) {
                         continue;
                     }
 
@@ -1150,8 +1150,8 @@ bool GameObjects::IsLocked(GameObject object, int32_t* spellId, int32_t* skillVa
                     const SpellRec* targeting = g_table<SpellRec>.Find(castingSpellID);
                     STORM_ASSERT(targeting);
 
-                    for (uint32_t effect = 0; targeting && effect < NUM_SPELL_EFFECTS; effect++) {
-                        if (targeting->m_effect[effect] != SPELL_EFFECT_OPEN_LOCK || targeting->m_effectMiscValue[effect] != lock->m_Index[i]) {
+                    for (uint32_t effect = 0; targeting && effect < targeting->Effects().size(); effect++) {
+                        if (targeting->Effect(effect).kind != SPELL_EFFECT_OPEN_LOCK || targeting->Effect(effect).misc != lock->m_Index[i]) {
                             continue;
                         }
 
@@ -1191,8 +1191,8 @@ bool GameObjects::IsLocked(GameObject object, int32_t* spellId, int32_t* skillVa
 
             const SpellRec* spell = g_table<SpellRec>.Find(lock->m_Index[i]);
 
-            for (uint32_t effect = 0; spell && effect < NUM_SPELL_EFFECTS; effect++) {
-                if (spell->m_effect[effect] == SPELL_EFFECT_OPEN_LOCK) {
+            for (uint32_t effect = 0; spell && effect < spell->Effects().size(); effect++) {
+                if (spell->Effect(effect).kind == SPELL_EFFECT_OPEN_LOCK) {
                     if (spellId) {
                         *spellId = spell->m_ID;
                     }

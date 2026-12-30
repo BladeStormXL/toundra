@@ -665,6 +665,7 @@ void Players::PostInitActivePlayer(Player player) {
     Players::SetActiveMirrorHandlers(player);
     SI2::InitVocalErrorSounds(player.Fields().raceID, player.PlayerData().sex);
     CGSpellBook::ClearSpells();
+    Players::ForgetAwaitedSpells();
 
     for (uint32_t i = 0; i < Players::s_initialSpells.Count(); i++) {
         Players::AddKnownSpell(player, Players::s_initialSpells[i].m_spellId, static_cast<int16_t>(Players::s_initialSpells[i].m_slot), 0, 1);
@@ -676,7 +677,7 @@ void Players::PostInitActivePlayer(Player player) {
 
     if (!ClntObjMgrGetPlayerType()) {
         for (uint32_t i = 0; i < sizeof(Players::s_actionButtons) / sizeof(Players::s_actionButtons[0]); i++) {
-            if ((Players::s_actionButtons[i] & 0xF0000000) || Units::IsSpellKnown(player, Players::s_actionButtons[i])) {
+            if ((Players::s_actionButtons[i] & 0xF0000000) || Players::HasSpellForButton(player, Players::s_actionButtons[i])) {
                 CGActionBar::SetAction(i, Players::s_actionButtons[i], 0, 1);
             }
         }

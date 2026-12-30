@@ -24,6 +24,7 @@
 #include "game/entities/units/Types.h"
 #include "game/entities/units/Unit.h"
 #include "game/entities/units/UnitAuras.h"
+#include "game/entities/units/UnitPower.h"
 #include "game/entities/units/UnitNames.h"
 #include "game/entities/units/UnitReactions.h"
 #include "game/entities/units/Units.h"
@@ -1262,8 +1263,8 @@ void Players::FillPartyMemberState(Player player, CGPartyMemberState* state) {
     state->m_maxHealth = player.Fields().unitFieldMaxhealth;
     uint8_t powerType = player.Fields().displayPower;
     state->m_powerType = powerType;
-    state->m_power = player.Fields().unitFieldPower[powerType];
-    state->m_maxPower = player.Fields().unitFieldMaxpower[powerType];
+    state->m_power = Units::GetPower(player, powerType);
+    state->m_maxPower = Units::GetMaxPower(player, powerType);
     state->m_level = player.Fields().unitFieldLevel;
 
     if (player->GetTransportGUID()) {
@@ -1280,7 +1281,7 @@ void Players::FillPartyMemberState(Player player, CGPartyMemberState* state) {
     for (uint32_t i = 0; i < Units::GetAuraCount(player); i++) {
         AuraData* aura = Units::GetAura(player, i);
 
-        if (!aura->m_spellId || !(aura->m_flags & AURA_FLAG_EFFECT_MASK)) {
+        if (!aura->m_spellId || !aura->IsActive()) {
             continue;
         }
 

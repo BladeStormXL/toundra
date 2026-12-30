@@ -28,6 +28,11 @@ namespace Units {
     void ModifyPredictedHealth(Unit unit, int32_t delta);
     void InitPredictedPower(Unit unit);
     void SetManaRegenInterrupt(Unit unit);
+    /** Whether a unit has an amount of this kind of power. Health is none, nor are the kinds of newer spells. */
+    bool HasPowerType(int32_t powerType);
+    /** What the server says of a kind of power; 0 for one a unit has no amount of. */
+    uint32_t GetPower(Unit unit, int32_t powerType);
+    uint32_t GetMaxPower(Unit unit, int32_t powerType);
     int32_t GetPredictedPower(Unit unit, POWER_TYPE powerType);
     void DoPowerRegen(Unit unit, POWER_TYPE powerType, uint32_t elapsed);
     void DoPowerRegen(Unit unit, uint32_t elapsed);

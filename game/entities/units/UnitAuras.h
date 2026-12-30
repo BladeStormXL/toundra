@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <span>
 #include <windows.h>
 #include "engine/storm/stpl.h"
 #include "game/entities/units/AuraData.h"
@@ -53,6 +54,8 @@ namespace Units {
     void OnAuraAdded(Unit unit, uint32_t index, uint8_t harmful, AuraData* aura, int32_t spellId);
     void OnAuraRemoved(Unit unit, uint32_t index, uint8_t harmful, AuraData* aura, int32_t spellId);
     void OnAuraUpdate(Unit unit, CDataStore* msg, bool updateAll);
+    /** The auras of these spells, which the client could not read before, act and show from here on. */
+    void OnSpellsArrived(Unit unit, std::span<const int32_t> spells);
     /** @param comes  the unit gets the aura now, it did not come into sight with it */
     void AddAuraEffect(Unit unit, uint32_t index, const SpellRec* spell, bool comes = false);
     void RemoveAuraEffect(Unit unit, uint32_t index, const SpellRec* spell);

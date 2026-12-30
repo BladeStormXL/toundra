@@ -1457,16 +1457,10 @@ void CGObject_C::PlaySpellVisualKit(const PlaySpellVisuaKitData& data) {
             callback = &CGObject_C::AuraEffectHandler;
 
             if (spell) {
-                if (spell->m_effectAura[0] == SPELL_AURA_MOUNTED) {
-                    flags |= CEffect::EFFECT_FLAGS::EFFECT_MOUNT_AURA;
-                }
-
-                if (spell->m_effectAura[1] == SPELL_AURA_MOUNTED) {
-                    flags |= CEffect::EFFECT_FLAGS::EFFECT_MOUNT_AURA;
-                }
-
-                if (spell->m_effectAura[2] == SPELL_AURA_MOUNTED) {
-                    flags |= CEffect::EFFECT_FLAGS::EFFECT_MOUNT_AURA;
+                for (const SpellEffect& effect : spell->Effects()) {
+                    if (effect.aura == SPELL_AURA_MOUNTED) {
+                        flags |= CEffect::EFFECT_FLAGS::EFFECT_MOUNT_AURA;
+                    }
                 }
             }
 
@@ -1513,8 +1507,8 @@ void CGObject_C::PlaySpellVisualKit(const PlaySpellVisuaKitData& data) {
         effect->m_expireTime = 0;
 
         if (data.m_spellRec && !data.m_position) {
-            for (uint32_t i = 0; i < NUM_SPELL_EFFECTS; i++) {
-                if (data.m_spellRec->m_effectAura[i] == SPELL_AURA_MOD_ROOT) {
+            for (uint32_t i = 0; i < data.m_spellRec->Effects().size(); i++) {
+                if (data.m_spellRec->Effect(i).aura == SPELL_AURA_MOD_ROOT) {
                     flags |= CEffect::EFFECT_FLAGS::EFFECT_FOLLOW_SOURCE_POSITION;
                     break;
                 }
@@ -1646,8 +1640,8 @@ attachments:
             effect->m_expireTime = 0;
 
             if (data.m_spellRec && !data.m_position) {
-                for (uint32_t j = 0; j < NUM_SPELL_EFFECTS; j++) {
-                    if (data.m_spellRec->m_effectAura[j] == SPELL_AURA_MOD_ROOT) {
+                for (uint32_t j = 0; j < data.m_spellRec->Effects().size(); j++) {
+                    if (data.m_spellRec->Effect(j).aura == SPELL_AURA_MOD_ROOT) {
                         flags |= CEffect::EFFECT_FLAGS::EFFECT_FOLLOW_SOURCE_POSITION;
                         break;
                     }

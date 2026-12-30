@@ -80,9 +80,9 @@ bool Units::UpdateReplacementSets(Unit unit) {
                 continue;
             }
 
-            for (int32_t effect = 0; effect < NUM_SPELL_EFFECTS; effect++) {
-                if ((aura.m_flags & (1 << effect)) && spell->m_effectAura[effect] == SPELL_AURA_ANIM_REPLACEMENT_SET) {
-                    sets.push_back(static_cast<uint32_t>(spell->m_effectMiscValue[effect]));
+            for (uint32_t effect = 0; effect < spell->Effects().size(); effect++) {
+                if (aura.HasEffect(effect) && spell->Effect(effect).aura == SPELL_AURA_ANIM_REPLACEMENT_SET) {
+                    sets.push_back(static_cast<uint32_t>(spell->Effect(effect).misc));
                 }
             }
         }

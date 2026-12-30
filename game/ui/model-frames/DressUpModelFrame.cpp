@@ -220,11 +220,11 @@ void CGDressUpModelFrame::TryOnWithVisual(int32_t itemId, int32_t visual, int32_
                 continue;
             }
 
-            if (spell->m_effect[0] != SPELL_EFFECT_LEARN_SPELL) {
+            if (spell->Effect(0).kind != SPELL_EFFECT_LEARN_SPELL) {
                 continue;
             }
 
-            int32_t learnedId = spell->m_effectTriggerSpell[0];
+            int32_t learnedId = spell->Effect(0).triggerSpell;
 
             if (!learnedId) {
                 for (uint32_t j = 0; j < NUM_ITEM_SPELLS; j++) {
@@ -237,8 +237,8 @@ void CGDressUpModelFrame::TryOnWithVisual(int32_t itemId, int32_t visual, int32_
 
             const SpellRec* learned = g_table<SpellRec>.Find(learnedId);
 
-            if (learned && learned->m_effect[0] == SPELL_EFFECT_CREATE_ITEM) {
-                this->TryOn(learned->m_effectItemType[0], nullptr, -1);
+            if (learned && learned->Effect(0).kind == SPELL_EFFECT_CREATE_ITEM) {
+                this->TryOn(learned->Effect(0).item, nullptr, -1);
                 return;
             }
         }
@@ -638,8 +638,8 @@ static int32_t Script_TryOn(lua_State* L) {
                 if (spellId > 0) {
                     const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
-                    if (spell && (spell->m_attributes & SPELL_ATTR0::SPELL_ATTR0_IS_TRADESKILL) && spell->m_effectItemType[0]) {
-                        frame->TryOn(spell->m_effectItemType[0], nullptr, -1);
+                    if (spell && (spell->m_attributes & SPELL_ATTR0::SPELL_ATTR0_IS_TRADESKILL) && spell->Effect(0).item) {
+                        frame->TryOn(spell->Effect(0).item, nullptr, -1);
                         return 0;
                     }
                 }

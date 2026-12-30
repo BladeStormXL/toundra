@@ -10,8 +10,11 @@
 #include <cmath>
 #include <span>
 #include <cstddef>
+#include <functional>
+#include <utility>
 #include <cstring>
 #include <new>
+#include <string>
 #include <typeinfo>
 #include "engine/base/Coordinate.h"
 #include "engine/ui/frames/CScriptObject.h"
@@ -68,6 +71,7 @@
 #include "game/data/records/TalentTabRec.h"
 #include "game/data/records/TotemCategoryRec.h"
 #include "game/data/names/NameCache.h"
+#include "game/spells/ArrivedSpells.h"
 #include "game/spells/Spell_C.h"
 #include "game/spells/SpellEnums.h"
 #include "game/spells/SpellTable.h"
@@ -376,15 +380,15 @@ void CGItemStatsSummary::AddSpellEffects(const SpellRec* spell) {
         return;
     }
 
-    for (uint32_t j = 0; j < NUM_SPELL_EFFECTS; j++) {
-        if (spell->m_effect[j] != SPELL_EFFECT_APPLY_AURA) {
+    for (uint32_t j = 0; j < spell->Effects().size(); j++) {
+        if (spell->Effect(j).kind != SPELL_EFFECT_APPLY_AURA) {
             continue;
         }
 
-        int32_t value = spell->m_effectBasePoints[j] + 1;
-        int32_t misc = spell->m_effectMiscValue[j];
+        int32_t value = spell->Effect(j).basePoints + 1;
+        int32_t misc = spell->Effect(j).misc;
 
-        switch (spell->m_effectAura[j]) {
+        switch (spell->Effect(j).aura) {
             case SPELL_AURA_MOD_DAMAGE_DONE:
                 this->m_stats[ItemModSummary(ITEM_MOD_SPELL_DAMAGE_DONE)] += value;
                 break;
@@ -411,7 +415,7 @@ void CGItemStatsSummary::AddSpellEffects(const SpellRec* spell) {
                 break;
 
             case SPELL_AURA_MOD_TARGET_RESISTANCE:
-                this->m_stats[ItemModSummary(ITEM_MOD_SPELL_PENETRATION)] += -1 - spell->m_effectBasePoints[j];
+                this->m_stats[ItemModSummary(ITEM_MOD_SPELL_PENETRATION)] += -1 - spell->Effect(j).basePoints;
                 break;
 
             case SPELL_AURA_MOD_RANGED_ATTACK_POWER:
@@ -944,7 +948,32 @@ void CGTooltip::OnLayerUpdate(float elapsedSec) {
     }
 }
 
+/// The tooltip that would show a spell the client cannot read yet. It keeps its owner and its place, and is hidden.
+struct AwaitedTooltip {
+    CGTooltip* tooltip = nullptr;
+    int32_t spell = 0;
+    std::function<void()> show;
+};
+
+static AwaitedTooltip s_awaited;
+
+void CGTooltip::OnSpellsArrived(std::span<const int32_t> spells) {
+    if (s_awaited.tooltip && ArrivedSpells::Has(spells, s_awaited.spell)) {
+        // Showing it clears the tooltip first.
+        const auto show = std::move(s_awaited.show);
+        show();
+    }
+}
+
+void CGTooltip::ForgetAwaited() {
+    if (s_awaited.tooltip == this) {
+        s_awaited = {};
+    }
+}
+
 void CGTooltip::ClearTooltip() {
+    this->ForgetAwaited();
+
     if (this->m_healthGuid != WOWGUID()) {
         if (this->m_unitGuid != WOWGUID()) {
             ClntObjMgrUnsetObjMirrorHandler(this->m_healthGuid, ID_UNIT, offsetof(CGUnitData, unitFieldHealth), HealthUpdateHandler, this->m_statusBar);
@@ -1199,6 +1228,8 @@ int32_t CGTooltip::GetScriptMetaTable() {
 }
 
 CGTooltip::~CGTooltip() {
+    this->ForgetAwaited();
+
     if (this->m_healthGuid != WOWGUID() && ClntObjMgrGetCurrent()) {
         if (this->m_unitGuid != WOWGUID()) {
             ClntObjMgrUnsetObjMirrorHandler(this->m_healthGuid, ID_UNIT, offsetof(CGUnitData, unitFieldHealth), HealthUpdateHandler, this->m_statusBar);
@@ -1537,12 +1568,12 @@ void CGTooltip::GetSummonedByString(Unit unit, char* buffer, uint32_t size) {
     const SpellRec* spell = g_table<SpellRec>.Find(unit.Fields().unitCreatedBySpell);
 
     if (spell) {
-        for (uint32_t i = 0; i < sizeof(spell->m_effect) / sizeof(spell->m_effect[0]); i++) {
-            if (spell->m_effect[i] != SPELL_EFFECT_SUMMON) {
+        for (uint32_t i = 0; i < spell->Effects().size(); i++) {
+            if (spell->Effect(i).kind != SPELL_EFFECT_SUMMON) {
                 continue;
             }
 
-            const SummonPropertiesRec* properties = g_table<SummonPropertiesRec>.Find(spell->m_effectMiscValueB[i]);
+            const SummonPropertiesRec* properties = g_table<SummonPropertiesRec>.Find(spell->Effect(i).miscB);
 
             if (properties && properties->m_title != SUMMON_TYPE_DEFAULT_TITLE) {
                 if (properties->m_title) {
@@ -1789,8 +1820,8 @@ int32_t CGTooltip::SetUnit(const WOWGUID& guid, BOOL showHealth, const WOWGUID& 
                 continue;
             }
 
-            for (uint32_t j = 0; j < sizeof(spell->m_effectAura) / sizeof(spell->m_effectAura[0]); j++) {
-                if (spell->m_effectAura[j] == SPELL_AURA_INITIALIZE_IMAGES && ((1 << j) & aura->m_flags)) {
+            for (uint32_t j = 0; j < spell->Effects().size(); j++) {
+                if (spell->Effect(j).aura == SPELL_AURA_INITIALIZE_IMAGES && aura->HasEffect(j)) {
                     return this->SetUnit(aura->m_creator, showHealth, guid, 0);
                 }
             }
@@ -2612,14 +2643,37 @@ void CGTooltip::AddTalentLearnText(const TalentRec* talent, CGTalentGroup_C* gro
     }
 }
 
-static int32_t SetSpellPowerCost(char* cost, const SpellRec* spell, Unit caster, int32_t powerCost, const PowerDisplayRec* display) {
-    char format[128];
-    int32_t costPerSecond = Spell_C_GetPowerCostPerSecond(spell, caster);
-    powerCost = static_cast<uint32_t>(powerCost) / Spell_C_GetPowerDisplayMod(static_cast<POWER_TYPE>(spell->m_powerType));
-    costPerSecond = static_cast<uint32_t>(costPerSecond) / Spell_C_GetPowerDisplayMod(static_cast<POWER_TYPE>(spell->m_powerType));
-    const char* token = static_cast<uint32_t>(spell->m_powerType) > 6 ? "HEALTH_COST" : s_powerCostTokens[spell->m_powerType];
+/// The cost of a kind of power the client has no name for, by the text of the interface the spell names for it.
+static void WriteUnnamedCost(char (&cost)[128], const char* token, int32_t amount) {
+    std::string text = *token ? FrameScript_GetText(token, -1, GENDER_NOT_APPLICABLE) : "";
 
-    if (spell->m_powerType == POWER_TYPE_RUNES) {
+    if (amount <= 0 || text.empty()) {
+        return;
+    }
+
+    if (const size_t place = text.find("%d"); place != std::string::npos) {
+        text.replace(place, 2, std::to_string(amount));
+    }
+
+    SStrCopy(cost, text.c_str(), sizeof(cost));
+}
+
+/// Writes one of the costs of a spell and answers the amount, as it is shown.
+static int32_t WriteSpellCost(char (&cost)[128], const SpellRec* spell, uint32_t which, Unit caster, const PowerDisplayRec* display) {
+    char format[128];
+    const SpellCost row = spell->Cost(which);
+    const uint32_t mod = Spell_C_GetPowerDisplayMod(static_cast<POWER_TYPE>(row.powerType));
+    const int32_t powerCost = static_cast<uint32_t>(Spell_C_GetCostAmount(spell, which, caster)) / mod;
+    const int32_t costPerSecond = static_cast<uint32_t>(Spell_C_GetCostPerSecond(spell, which, caster)) / mod;
+
+    if (row.powerType >= NUM_POWER_TYPES) {
+        WriteUnnamedCost(cost, row.text, powerCost);
+        return powerCost;
+    }
+
+    const char* token = row.powerType < 0 ? "HEALTH_COST" : s_powerCostTokens[row.powerType];
+
+    if (row.powerType == POWER_TYPE_RUNES) {
         const SpellRuneCostRec* runes = g_table<SpellRuneCostRec>.Find(spell->m_runeCostID);
 
         if (!runes) {
@@ -2652,7 +2706,7 @@ static int32_t SetSpellPowerCost(char* cost, const SpellRec* spell, Unit caster,
         return powerCost;
     }
 
-    const Amounts::Kind kind = Amounts::OfPower(spell->m_powerType);
+    const Amounts::Kind kind = Amounts::OfPower(row.powerType);
 
     if (powerCost > 0 && costPerSecond <= 0) {
         if (display) {
@@ -2673,6 +2727,29 @@ static int32_t SetSpellPowerCost(char* cost, const SpellRec* spell, Unit caster,
     }
 
     return powerCost;
+}
+
+/// Writes all the costs the caster has to pay, and answers the amount of the main one.
+static int32_t SetSpellPowerCost(char (&cost)[128], const SpellRec* spell, Unit caster, const PowerDisplayRec* display) {
+    const uint32_t main = Spell_C_GetMainCost(spell, caster);
+    int32_t amount = 0;
+
+    for (uint32_t which = main; which < spell->CostCount(); which++) {
+        if (!Spell_C_CostCounts(spell, which, caster)) {
+            continue;
+        }
+
+        char text[128] = "";
+        const int32_t shown = WriteSpellCost(text, spell, which, caster, which == main ? display : nullptr);
+        amount = which == main ? shown : amount;
+
+        if (*text) {
+            SStrPack(cost, *cost ? ", " : "", sizeof(cost));
+            SStrPack(cost, text, sizeof(cost));
+        }
+    }
+
+    return amount;
 }
 
 static void FormatSpellRange(char* range, float minRange, float maxRange, float enemyMinRange, const char* side) {
@@ -2760,17 +2837,17 @@ static void AddSpellRangeLines(CGTooltip* tooltip, const SpellRec* spell, Unit c
     tooltip->AddLine(cost, range, textColor, textColor, 0);
 }
 
-static int32_t AddSpellCastTimeLine(CGTooltip* tooltip, const SpellRec* spell, BOOL isPet, BOOL isInspect, int32_t powerCost, int32_t cooldown) {
+static int32_t AddSpellCastTimeLine(CGTooltip* tooltip, const SpellRec* spell, Unit caster, BOOL isPet, BOOL isInspect, int32_t powerCost, int32_t cooldown) {
     const CImVector& textColor = *reinterpret_cast<const CImVector*>(&s_tooltipTextColor);
     char castTime[128];
     char recastTime[128];
     char format[128];
 
-    if (spell->m_effect[0] == SPELL_EFFECT_TRADE_SKILL || (spell->m_attributes & SPELL_ATTR0::SPELL_ATTR0_PASSIVE)) {
+    if (spell->Effect(0).kind == SPELL_EFFECT_TRADE_SKILL || (spell->m_attributes & SPELL_ATTR0::SPELL_ATTR0_PASSIVE)) {
         return 1;
     }
 
-    if (spell->m_effect[0] == SPELL_EFFECT_ATTACK) {
+    if (spell->Effect(0).kind == SPELL_EFFECT_ATTACK) {
         return 0;
     }
 
@@ -2788,7 +2865,7 @@ static int32_t AddSpellCastTimeLine(CGTooltip* tooltip, const SpellRec* spell, B
         FormatString("SPELL_ON_NEXT_SWING", -1, GENDER_NOT_APPLICABLE, castTime, sizeof(castTime));
     } else if (spell->m_attributes & SPELL_ATTR0::SPELL_ATTR0_USES_RANGED_SLOT) {
         FormatString("SPELL_ON_NEXT_RANGED", -1, GENDER_NOT_APPLICABLE, castTime, sizeof(castTime));
-    } else if (!spell->m_powerType && powerCost > 0) {
+    } else if (Spell_C_GetPowerType(spell, caster) == POWER_TYPE_MANA && powerCost > 0) {
         FormatString("SPELL_CAST_TIME_INSTANT", -1, GENDER_NOT_APPLICABLE, castTime, sizeof(castTime));
     } else {
         FormatString("SPELL_CAST_TIME_INSTANT_NO_MANA", -1, GENDER_NOT_APPLICABLE, castTime, sizeof(castTime));
@@ -3068,7 +3145,7 @@ static void AddSpellReagentLine(CGTooltip* tooltip, const SpellRec* spell, Playe
 static int32_t AddSpellEffectChanceLine(CGTooltip* tooltip, const SpellRec* spell, Player player, BOOL isTradeSkill) {
     const CImVector& textColor = *reinterpret_cast<const CImVector*>(&s_tooltipTextColor);
     char text[128];
-    int32_t effect = spell->m_effect[0];
+    int32_t effect = spell->Effect(0).kind;
 
     if (effect != SPELL_EFFECT_ATTACK && !(isTradeSkill && (effect == SPELL_EFFECT_DODGE || effect == SPELL_EFFECT_BLOCK || effect == SPELL_EFFECT_PARRY))) {
         return 0;
@@ -3107,7 +3184,7 @@ static int32_t AddSpellEffectChanceLine(CGTooltip* tooltip, const SpellRec* spel
     return 1;
 }
 
-static void AddSpellUseAllPowerLine(CGTooltip* tooltip, const SpellRec* spell, const PowerDisplayRec* display) {
+static void AddSpellUseAllPowerLine(CGTooltip* tooltip, const SpellRec* spell, Unit caster, const PowerDisplayRec* display) {
     const CImVector& textColor = *reinterpret_cast<const CImVector*>(&s_tooltipTextColor);
     char power[256];
     char text[128];
@@ -3116,7 +3193,13 @@ static void AddSpellUseAllPowerLine(CGTooltip* tooltip, const SpellRec* spell, c
         SStrPrintf(power, sizeof(power), FrameScript_GetFormat(display->m_globalStringBaseTag, -1, GENDER_NOT_APPLICABLE));
         SStrPrintf(text, sizeof(text), FrameScript_GetFormat("SPELL_USE_ALL_POWER_DISPLAY", -1, GENDER_NOT_APPLICABLE), power);
     } else {
-        const char* token = static_cast<uint32_t>(spell->m_powerType) > 6 ? "SPELL_USE_ALL_HEALTH" : s_useAllPowerTokens[spell->m_powerType];
+        const POWER_TYPE powerType = Spell_C_GetPowerType(spell, caster);
+
+        if (powerType >= NUM_POWER_TYPES) {
+            return;
+        }
+
+        const char* token = powerType < 0 ? "SPELL_USE_ALL_HEALTH" : s_useAllPowerTokens[powerType];
         SStrCopy(text, FrameScript_GetText(token, -1, GENDER_NOT_APPLICABLE), sizeof(text));
     }
 
@@ -3171,6 +3254,16 @@ int32_t CGTooltip::SetSpell(int32_t spellId, BOOL brief, uint32_t cooldown, BOOL
 
     const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
+    if (!spell && !append && !talent && ExtensionTables::IsSpellAwaited(spellId)) {
+        // Hidden without the tooltip's own part, which forgets the owner.
+        this->m_isShown = 0;
+        CSimpleFrame::HideThis();
+        s_awaited = { this, spellId, [=, this] {
+            this->SetSpell(spellId, brief, cooldown, isPet, showRank, isInspect, useRank, nullptr, talentGroup, append, usePreview, spellRank, rank, maxRank, showLearn);
+        } };
+        return 0;
+    }
+
     if (!spell) {
         if (!append) {
             this->Hide();
@@ -3198,8 +3291,8 @@ int32_t CGTooltip::SetSpell(int32_t spellId, BOOL brief, uint32_t cooldown, BOOL
     int32_t createsItem = 0;
 
     if (spell->m_attributes & SPELL_ATTR0::SPELL_ATTR0_IS_TRADESKILL) {
-        for (uint32_t i = 0; i < NUM_SPELL_EFFECTS; i++) {
-            int32_t effect = spell->m_effect[i];
+        for (uint32_t i = 0; i < spell->Effects().size(); i++) {
+            int32_t effect = spell->Effect(i).kind;
 
             if (effect == SPELL_EFFECT_ENCHANT_ITEM) {
                 tradeSkill = 1;
@@ -3250,7 +3343,7 @@ int32_t CGTooltip::SetSpell(int32_t spellId, BOOL brief, uint32_t cooldown, BOOL
     int32_t powerCost = Spell_C_GetPowerCost(spell, caster);
 
     if (!brief) {
-        powerCost = SetSpellPowerCost(cost, spell, caster, powerCost, display);
+        powerCost = SetSpellPowerCost(cost, spell, caster, display);
     }
 
     AddSpellRangeLines(this, spell, caster, brief, cost, range);
@@ -3263,7 +3356,7 @@ int32_t CGTooltip::SetSpell(int32_t spellId, BOOL brief, uint32_t cooldown, BOOL
     int32_t isTradeSkill = 0;
 
     if (!brief && !tradeSkill) {
-        isTradeSkill = AddSpellCastTimeLine(this, spell, isPet, isInspect, powerCost, recast);
+        isTradeSkill = AddSpellCastTimeLine(this, spell, caster, isPet, isInspect, powerCost, recast);
     }
 
     if (!isPet) {
@@ -3298,7 +3391,7 @@ int32_t CGTooltip::SetSpell(int32_t spellId, BOOL brief, uint32_t cooldown, BOOL
         }
 
         if (spell->m_attributesEx & SPELL_ATTR1::SPELL_ATTR1_USE_ALL_MANA) {
-            AddSpellUseAllPowerLine(this, spell, display);
+            AddSpellUseAllPowerLine(this, spell, caster, display);
         }
 
         if (spell->m_description_lang && *spell->m_description_lang) {
@@ -3310,11 +3403,11 @@ int32_t CGTooltip::SetSpell(int32_t spellId, BOOL brief, uint32_t cooldown, BOOL
             this->AddTalentLearnText(talent, talentGroup, prereqsMet, rank, maxRank, 0, useRank, isPet, usePreview);
         }
 
-        if (createsItem && spell->m_effectItemType[0]) {
+        if (createsItem && spell->Effect(0).item) {
             this->m_itemLinkInfo.Clear();
             WOWGUID requester = { 0 };
             WOWGUID itemGuid = { 0 };
-            this->SetItem(spell->m_effectItemType[0], &requester, &itemGuid, 0, 0, 0, 1, WOWGUID{ 0 }, 0, nullptr, 0, nullptr, 0, 0, 1);
+            this->SetItem(spell->Effect(0).item, &requester, &itemGuid, 0, 0, 0, 1, WOWGUID{ 0 }, 0, nullptr, 0, nullptr, 0, 0, 1);
         }
     }
 
@@ -4397,12 +4490,12 @@ static void AddItemTypeLines(CGTooltip* tooltip, const ItemStats_C* stats, Playe
             const SpellRec* spell = g_table<SpellRec>.Find(stats->m_spellId[i]);
 
             if (spell) {
-                for (uint32_t j = 0; j < NUM_SPELL_EFFECTS; j++) {
-                    if (spell->m_effect[j] != SPELL_EFFECT_APPLY_GLYPH) {
+                for (uint32_t j = 0; j < spell->Effects().size(); j++) {
+                    if (spell->Effect(j).kind != SPELL_EFFECT_APPLY_GLYPH) {
                         continue;
                     }
 
-                    const GlyphPropertiesRec* glyph = g_table<GlyphPropertiesRec>.Find(spell->m_effectMiscValue[j]);
+                    const GlyphPropertiesRec* glyph = g_table<GlyphPropertiesRec>.Find(spell->Effect(j).misc);
 
                     if (glyph) {
                         const char* text = glyph->m_glyphSlotFlags ? FrameScript_GetText("MINOR_GLYPH", -1, GENDER_NOT_APPLICABLE) : FrameScript_GetText("MAJOR_GLYPH", -1, GENDER_NOT_APPLICABLE);
@@ -5416,8 +5509,8 @@ static void AddItemRequirementLines(CGTooltip* tooltip, const ItemStats_C* stats
 
     const SpellRec* spell = g_table<SpellRec>.Find(stats->m_spellId[0]);
 
-    if (spell && spell->m_effect[0] == SPELL_EFFECT_LEARN_SPELL) {
-        int32_t taughtSpell = spell->m_effectTriggerSpell[0];
+    if (spell && spell->Effect(0).kind == SPELL_EFFECT_LEARN_SPELL) {
+        int32_t taughtSpell = spell->Effect(0).triggerSpell;
 
         if (!taughtSpell) {
             for (uint32_t i = 0; i < NUM_ITEM_SPELLS; i++) {
@@ -5430,7 +5523,7 @@ static void AddItemRequirementLines(CGTooltip* tooltip, const ItemStats_C* stats
 
         Unit learner;
 
-        if (spell->m_implicitTargetA[0] == SPELL_IMPLICIT_TARGET::TARGET_UNIT_PET || spell->m_implicitTargetB[0] == SPELL_IMPLICIT_TARGET::TARGET_UNIT_PET) {
+        if (spell->Effect(0).targetA == SPELL_IMPLICIT_TARGET::TARGET_UNIT_PET || spell->Effect(0).targetB == SPELL_IMPLICIT_TARGET::TARGET_UNIT_PET) {
             CGUnitData* unit = &player.Fields();
             learner = Unit::Find(unit->unitFieldCharm ? unit->unitFieldCharm : unit->unitFieldSummon);
         } else {
@@ -5810,11 +5903,11 @@ static int32_t AddItemSpellTriggerLines(CGTooltip* tooltip, const ItemStats_C* s
 
         if (stats->m_spellTrigger[i] == ITEM_SPELL_TRIGGER::ITEM_SPELL_TRIGGER_LEARN_SPELL) {
             created = spell;
-        } else if (spell->m_effect[0] == SPELL_EFFECT_LEARN_SPELL) {
-            created = g_table<SpellRec>.Find(spell->m_effectTriggerSpell[0]);
+        } else if (spell->Effect(0).kind == SPELL_EFFECT_LEARN_SPELL) {
+            created = g_table<SpellRec>.Find(spell->Effect(0).triggerSpell);
         }
 
-        if (created && (created->m_effect[0] == SPELL_EFFECT_CREATE_ITEM || created->m_effect[0] == SPELL_EFFECT_CREATE_ITEM_2 || created->m_effect[0] == SPELL_EFFECT_CREATE_RANDOM_ITEM) && created->m_effectItemType[0]) {
+        if (created && (created->Effect(0).kind == SPELL_EFFECT_CREATE_ITEM || created->Effect(0).kind == SPELL_EFFECT_CREATE_ITEM_2 || created->Effect(0).kind == SPELL_EFFECT_CREATE_RANDOM_ITEM) && created->Effect(0).item) {
             createsItem = 1;
         }
 
@@ -5856,7 +5949,7 @@ static int32_t AddItemSpellTriggerLines(CGTooltip* tooltip, const ItemStats_C* s
         if (created && createsItem) {
             WOWGUID requester = { 0 };
             WOWGUID itemGuid = { 0 };
-            tooltip->SetItem(created->m_effectItemType[0], &requester, &itemGuid, 0, 0, 0, 1, WOWGUID{ 0 }, 0, nullptr, hideCharges, nullptr, 0, 0, 1);
+            tooltip->SetItem(created->Effect(0).item, &requester, &itemGuid, 0, 0, 0, 1, WOWGUID{ 0 }, 0, nullptr, hideCharges, nullptr, 0, 0, 1);
             BOOL first = 1;
             int32_t missing = 0;
             text[0] = '\0';
@@ -6177,7 +6270,7 @@ static void AddItemDisenchantLine(CGTooltip* tooltip, const ItemStats_C* stats, 
     const SkillLineRec* skill = g_table<SkillLineRec>.Find(ability ? ability->m_skillLine : -1);
     const SpellRec* spell;
 
-    if (!skill || !ability || !(spell = g_table<SpellRec>.Find(Spell_C_GetTargetingSpell())) || spell->m_effect[0] != SPELL_EFFECT_DISENCHANT) {
+    if (!skill || !ability || !(spell = g_table<SpellRec>.Find(Spell_C_GetTargetingSpell())) || spell->Effect(0).kind != SPELL_EFFECT_DISENCHANT) {
         return;
     }
 
@@ -7329,8 +7422,8 @@ void CGTooltip::AddSkinnableText(Unit unit, char* buffer, uint32_t size) {
         const SpellRec* spell = g_table<SpellRec>.Find(spellID);
         STORM_ASSERT(spell);
 
-        for (uint32_t i = 0; spell && i < NUM_SPELL_EFFECTS; i++) {
-            if (spell->m_effect[i] != SPELL_EFFECT_SKINNING) {
+        for (uint32_t i = 0; spell && i < spell->Effects().size(); i++) {
+            if (spell->Effect(i).kind != SPELL_EFFECT_SKINNING) {
                 continue;
             }
 
@@ -9691,24 +9784,24 @@ static int32_t Script_SetTrainerService(lua_State* L) {
         luaL_error(L, "Invalid trainer service in SetTrainerService(index)");
     }
 
-    for (uint32_t i = 0; i < NUM_SPELL_EFFECTS; i++) {
-        if (spell->m_effect[i] != SPELL_EFFECT_LEARN_SPELL && spell->m_effect[i] != SPELL_EFFECT_LEARN_PET_SPELL) {
+    for (uint32_t i = 0; i < spell->Effects().size(); i++) {
+        if (spell->Effect(i).kind != SPELL_EFFECT_LEARN_SPELL && spell->Effect(i).kind != SPELL_EFFECT_LEARN_PET_SPELL) {
             continue;
         }
 
-        const SpellRec* learned = g_table<SpellRec>.Find(spell->m_effectTriggerSpell[i]);
+        const SpellRec* learned = g_table<SpellRec>.Find(spell->Effect(i).triggerSpell);
 
         if (!learned) {
             continue;
         }
 
-        if ((learned->m_attributes & SPELL_ATTR0::SPELL_ATTR0_IS_TRADESKILL) && (learned->m_effect[0] == SPELL_EFFECT_CREATE_ITEM || learned->m_effect[0] == SPELL_EFFECT_CREATE_ITEM_2 || learned->m_effect[0] == SPELL_EFFECT_CREATE_RANDOM_ITEM) && learned->m_effectItemType[0]) {
+        if ((learned->m_attributes & SPELL_ATTR0::SPELL_ATTR0_IS_TRADESKILL) && (learned->Effect(0).kind == SPELL_EFFECT_CREATE_ITEM || learned->Effect(0).kind == SPELL_EFFECT_CREATE_ITEM_2 || learned->Effect(0).kind == SPELL_EFFECT_CREATE_RANDOM_ITEM) && learned->Effect(0).item) {
             WOWGUID requester;
             requester.m_guid = static_cast<uint64_t>(static_cast<int64_t>(learned->m_ID)) | WOWGUID_SPELL_QUERY_TAG;
             WOWGUID itemGuid = WOWGUID();
-            tooltip->SetItem(learned->m_effectItemType[0], &requester, &itemGuid, 0, 0, 0, 0, WOWGUID(), 0, nullptr, 0, nullptr, 0, 0, 1);
+            tooltip->SetItem(learned->Effect(0).item, &requester, &itemGuid, 0, 0, 0, 0, WOWGUID(), 0, nullptr, 0, nullptr, 0, 0, 1);
         } else {
-            tooltip->SetSpell(learned->m_ID, 0, 0, spell->m_effect[i] == SPELL_EFFECT_LEARN_PET_SPELL, 0, 0, 0, nullptr, nullptr, 0, 0, -1, -1, 0, 0);
+            tooltip->SetSpell(learned->m_ID, 0, 0, spell->Effect(i).kind == SPELL_EFFECT_LEARN_PET_SPELL, 0, 0, 0, nullptr, nullptr, 0, 0, -1, -1, 0, 0);
         }
 
         return 0;
@@ -9757,7 +9850,7 @@ static int32_t Script_SetTradeSkillItem(lua_State* L) {
         return 0;
     }
 
-    if ((spell->m_effect[0] == SPELL_EFFECT_CREATE_ITEM || spell->m_effect[0] == SPELL_EFFECT_CREATE_ITEM_2 || spell->m_effect[0] == SPELL_EFFECT_CREATE_RANDOM_ITEM) && spell->m_effectItemType[0]) {
+    if ((spell->Effect(0).kind == SPELL_EFFECT_CREATE_ITEM || spell->Effect(0).kind == SPELL_EFFECT_CREATE_ITEM_2 || spell->Effect(0).kind == SPELL_EFFECT_CREATE_RANDOM_ITEM) && spell->Effect(0).item) {
         int32_t minPoints;
         int32_t maxPoints;
         Spell_C_GetMinMaxPoints(spell, 0, &minPoints, &maxPoints, 0, 0, 0, 0);
@@ -9765,14 +9858,14 @@ static int32_t Script_SetTradeSkillItem(lua_State* L) {
         tooltip->m_itemLinkInfo.m_stackCount = minPoints;
         tooltip->m_itemLinkInfo.m_maxStackCount = maxPoints;
 
-        if (spell->m_effect[0] == SPELL_EFFECT_CREATE_ITEM) {
-            tooltip->m_itemLinkInfo.m_spellCharges = Items::NumBaseCharges(spell->m_effectItemType[0]);
+        if (spell->Effect(0).kind == SPELL_EFFECT_CREATE_ITEM) {
+            tooltip->m_itemLinkInfo.m_spellCharges = Items::NumBaseCharges(spell->Effect(0).item);
         }
 
         WOWGUID requester;
         requester.m_guid = static_cast<uint64_t>(static_cast<int64_t>(skill->spellID)) | WOWGUID_SPELL_QUERY_TAG;
         WOWGUID itemGuid = WOWGUID();
-        tooltip->SetItem(spell->m_effectItemType[0], &requester, &itemGuid, 0, 0, 1, 0, WOWGUID(), 0, nullptr, 0, nullptr, 0, 0, 0);
+        tooltip->SetItem(spell->Effect(0).item, &requester, &itemGuid, 0, 0, 1, 0, WOWGUID(), 0, nullptr, 0, nullptr, 0, 0, 0);
         return 0;
     }
 

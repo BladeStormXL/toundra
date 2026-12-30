@@ -12,6 +12,7 @@
 #include "game/data/records/MapRec.h"
 #include "game/data/records/OverrideSpellDataRec.h"
 #include "game/data/records/SpellRec.h"
+#include "game/spells/ArrivedSpells.h"
 #include "game/spells/Spell_C.h"
 #include "game/spells/SpellEnums.h"
 #include "game/data/cache/ItemStats.h"
@@ -39,6 +40,7 @@
 #include "game/ui/macros/UIMacros.h"
 #include "game/network/client-services/ClientServices.h"
 #include "game/data/records/SummonPropertiesRec.h"
+#include <algorithm>
 #include <cstdint>
 #include "engine/ui/script/FrameScript_Object.h"
 #include "game/network/Types.h"
@@ -243,7 +245,7 @@ BOOL CGActionBar::IsAttackAction(uint32_t slot) {
     int32_t petSpell;
     const SpellRec* spell = g_table<SpellRec>.Find(CGActionBar::GetSpell(slot, petSpell));
 
-    if (spell && spell->m_effect[0] == SPELL_EFFECT_ATTACK) {
+    if (spell && spell->Effect(0).kind == SPELL_EFFECT_ATTACK) {
         return 1;
     }
 
@@ -1578,6 +1580,16 @@ void CGActionBar::UpdateEquipmentSet(uint32_t id) {
     }
 }
 
+void CGActionBar::OnSpellsArrived(std::span<const int32_t> spells) {
+    for (int32_t slot = 0; slot < NUM_ACTION_SLOTS; slot++) {
+        int32_t petSpell;
+
+        if (ArrivedSpells::Has(spells, CGActionBar::GetSpell(slot, petSpell))) {
+            CGActionBar::SetAction(slot, CGActionBar::m_slotActions[slot], 0, 0);
+        }
+    }
+}
+
 void CGActionBar::RemoveAction(uint32_t slot) {
     if (static_cast<int32_t>(slot) < 0 || slot >= CGActionBar::NUM_ACTION_SLOTS) {
         return;
@@ -1808,7 +1820,7 @@ void CGActionBar::UpdateItem(int32_t itemId) {
                     if (index < NUM_ITEM_SPELLS) {
                         uint32_t spellId = stats->m_spellId[index];
 
-                        if (spellId && spellId <= static_cast<uint32_t>(g_table<SpellRec>.MaxId()) && s_knownSpellBits.IsSet(spellId)) {
+                        if (spellId && HasSpell(spellId)) {
                             CGActionBar::SetAction(i, spellId, 1, 0);
                             continue;
                         }
@@ -1983,8 +1995,8 @@ void CGActionBar::UpdateCritter(int32_t critter) {
             continue;
         }
 
-        for (uint32_t i = 0; i < NUM_SPELL_EFFECTS; i++) {
-            if (spell->m_effect[i] == SPELL_EFFECT_SUMMON && g_table<SummonPropertiesRec>.Find(spell->m_effectMiscValueB[0]) && spell->m_effectMiscValue[i] == critter) {
+        for (uint32_t i = 0; i < spell->Effects().size(); i++) {
+            if (spell->Effect(i).kind == SPELL_EFFECT_SUMMON && g_table<SummonPropertiesRec>.Find(spell->Effect(0).miscB) && spell->Effect(i).misc == critter) {
                 int32_t noMana;
                 CGActionBar::m_slotUsable[slot] = CGActionBar::UpdateUsableAction(slot, noMana);
                 CGActionBar::m_slotNoMana[slot] = noMana;

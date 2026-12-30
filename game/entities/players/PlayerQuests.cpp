@@ -538,9 +538,9 @@ float Players::GetQuestXPMultiplier(Player player) {
             continue;
         }
 
-        for (uint32_t j = 0; j < NUM_SPELL_EFFECTS; j++) {
-            if (spell->m_effectAura[j] == SPELL_AURA_MOD_XP_QUEST_PCT) {
-                multiplier = (spell->m_effectBasePoints[j] + 1) * 0.01f + multiplier;
+        for (uint32_t j = 0; j < spell->Effects().size(); j++) {
+            if (spell->Effect(j).aura == SPELL_AURA_MOD_XP_QUEST_PCT) {
+                multiplier = (spell->Effect(j).basePoints + 1) * 0.01f + multiplier;
             }
         }
     }

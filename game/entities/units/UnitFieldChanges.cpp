@@ -159,7 +159,7 @@ int32_t UnitDisplayPowerUpdateHandler(WOWGUID guid, uint32_t fieldOffset, uint32
         return 1;
     }
 
-    Units::SetPredictedPower(unitPtr, powerType, unitPtr.Fields().unitFieldPower[powerType]);
+    Units::SetPredictedPower(unitPtr, powerType, Units::GetPower(unitPtr, powerType));
 
     return 1;
 }

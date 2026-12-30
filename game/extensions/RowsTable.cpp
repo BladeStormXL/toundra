@@ -4,6 +4,9 @@
 #include "engine/storm/storm.h"
 #include "game/data/Tables.h"
 #include "game/data/dbc/StockTables.h"
+#include "game/data/records/SpellRec.h"
+#include "game/ecs/Ecs.h"
+#include "game/extensions/AskedSpells.h"
 #include "game/extensions/GivenSpells.h"
 
 // The table "rows": the 3.3.5 tables the client holds, read by the number of a column in the file. Nothing here writes to
@@ -127,21 +130,66 @@ namespace ExtensionTables {
         return OnMainThread() && s_isGiving && spells && count ? GivenSpells::Take(spells, count) : 0;
     }
 
-    void GiveSpells() {
-        if (!s_giver || !OnMainThread()) {
-            return;
+    static int ApiSetSpellGiver(int (*exists)(int32_t id), int (*give)(int32_t id)) {
+        if (!OnMainThread()) {
+            return 0;
         }
 
-        s_isGiving = true;
-        RunFunction("rows", "set_giver", [](void*) { s_giver(); }, nullptr);
-        s_isGiving = false;
-        s_giver = nullptr;
-        GivenSpells::Place();
+        AskedSpells::SetGiver(exists, give);
+        return 1;
+    }
+
+    static int ApiGiveSpell(const ext_spell* spell, char* reason, uint32_t size) {
+        const auto answer = [&](const std::string& why) {
+            if (reason && size) {
+                SStrCopy(reason, why.c_str(), size);
+            }
+
+            return why.empty();
+        };
+
+        if (!OnMainThread()) {
+            return answer("this is not the main thread, or the client closes");
+        }
+
+        if (!spell) {
+            return answer("it is null");
+        }
+
+        const std::string why = s_isGiving ? GivenSpells::TakeOne(*spell) : AskedSpells::Take(spell);
+
+        if (!why.empty()) {
+            Ecs::ExtensionHostLog(EXT_LOG_ERROR, ("rows: spell " + std::to_string(spell->id) + " is refused: " + why).c_str());
+        }
+
+        return answer(why);
+    }
+
+    static const ext_spell* ApiSpell(int32_t id) {
+        const SpellRec* const spell = OnMainThread() && AskedSpells::HasBegun() ? g_table<SpellRec>.Find(id) : nullptr;
+        return spell ? GivenSpells::Describe(*spell) : nullptr;
+    }
+
+    static int ApiSpellExists(int32_t id) {
+        return OnMainThread() && AskedSpells::HasBegun() ? static_cast<int>(AskedSpells::Exists(id)) : 0;
+    }
+
+    void GiveSpells() {
+        if (s_giver && OnMainThread()) {
+            s_isGiving = true;
+            RunFunction("rows", "set_giver", [](void*) { s_giver(); }, nullptr);
+            s_isGiving = false;
+            s_giver = nullptr;
+            GivenSpells::Place();
+        }
+
+        AskedSpells::Begin();
     }
 
     // A call of another thread that is still running reads rows that stay until the program ends.
     void RowsForget() {
         s_giver = nullptr;
+        AskedSpells::SetGiver(nullptr, nullptr);
         Tables::UseEveryNewer();
         StopServing();
     }
@@ -157,5 +205,9 @@ namespace ExtensionTables {
         ApiUseNewer,
         ApiSetGiver,
         ApiGiveSpells,
+        ApiSetSpellGiver,
+        ApiGiveSpell,
+        ApiSpell,
+        ApiSpellExists,
     };
 }

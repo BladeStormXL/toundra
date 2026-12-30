@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <span>
 #include <windows.h>
 #include "game/entities/objects/WGUID.h"
 
@@ -67,6 +68,8 @@ class CGActionBar {
 
     static BOOL IsMacro(uint32_t slot);
     static void OnAuraChanged(int32_t spellId);
+    /** The buttons of these spells, which the client could not read before, are worked out again. */
+    static void OnSpellsArrived(std::span<const int32_t> spells);
     static uint32_t GetMacroID(uint32_t slot);
     static BOOL IsItem(uint32_t slot);
     static BOOL IsPetAction(uint32_t slot);

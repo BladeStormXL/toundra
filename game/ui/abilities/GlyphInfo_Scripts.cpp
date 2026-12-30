@@ -93,12 +93,12 @@ static int32_t Script_GlyphMatchesSocket(lua_State* L) {
         return 0;
     }
 
-    for (uint32_t i = 0; i < NUM_SPELL_EFFECTS; i++) {
-        if (spell->m_effect[i] != SPELL_EFFECT_APPLY_GLYPH) {
+    for (uint32_t i = 0; i < spell->Effects().size(); i++) {
+        if (spell->Effect(i).kind != SPELL_EFFECT_APPLY_GLYPH) {
             continue;
         }
 
-        const GlyphPropertiesRec* glyph = g_table<GlyphPropertiesRec>.Find(spell->m_effectMiscValue[i]);
+        const GlyphPropertiesRec* glyph = g_table<GlyphPropertiesRec>.Find(spell->Effect(i).misc);
         const GlyphSlotRec* slot = g_table<GlyphSlotRec>.Find(Players::GetGlyphSlot(player, index));
 
         if (!glyph || !slot) {

@@ -3534,8 +3534,8 @@ static int32_t Script_GetQuestLogRewardSpell(lua_State* L) {
         const SpellRec* effect = g_table<SpellRec>.Find(quest->m_effectOnPlayer);
 
         if (effect) {
-            for (uint32_t i = 0; i < NUM_SPELL_EFFECTS; i++) {
-                if (effect->m_effect[i] == SPELL_EFFECT_LEARN_SPELL || effect->m_effect[i] == SPELL_EFFECT_LEARN_PET_SPELL) {
+            for (uint32_t i = 0; i < effect->Effects().size(); i++) {
+                if (effect->Effect(i).kind == SPELL_EFFECT_LEARN_SPELL || effect->Effect(i).kind == SPELL_EFFECT_LEARN_PET_SPELL) {
                     learns = 1;
                     break;
                 }

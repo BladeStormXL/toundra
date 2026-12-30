@@ -1,12 +1,12 @@
 #pragma once
 
 #include <cstdint>
+#include <span>
 #include <windows.h>
 #include "engine/base/RCString.h"
 #include "engine/storm/stpl.h"
 #include "game/entities/objects/WGUID.h"
 #include "game/ui/unit-frames/TotemInfo.h"
-#include "engine/base/BitField.h"
 
 struct lua_State;
 class Unit;
@@ -105,6 +105,8 @@ class CGSpellBook {
     static int32_t FindRaidDispel(int32_t dispelType);
     static bool IsUnlearnedSpell(int32_t spellId);
     static void AddPetSpell(int32_t spellId);
+    /** Those of the pet that the client could not read before take their places. */
+    static void OnPetSpellsArrived(std::span<const int32_t> spells);
     static void DelSpellFromNameCache(int32_t spellId, int32_t petSpell);
     static uint32_t GetShapeshiftForm(int32_t requireForm);
     static BOOL CanShowAura(const SpellRec* spell, const WOWGUID* caster, bool helpful);
@@ -154,7 +156,6 @@ extern TSGrowableArray<int32_t> s_trackingSpells;
 
 extern uint32_t s_numSpells;
 extern uint32_t s_petSpellList[MAXIMUM_LEARNED_SPELLS];
-extern TSBitField<TSFixedArray<uint32_t> > s_knownSpellBits;
 
 int32_t FindSpellSlotByName(const char* name, const char* subtext, int32_t* petSpell);
 int32_t GetSpellIdByName(const char* name, int32_t* petSpell);

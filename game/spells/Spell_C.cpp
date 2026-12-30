@@ -216,10 +216,34 @@ static uint32_t s_lastFailedTime;
 
 static const UIErrors s_powerErrors[] = { ERR_OUT_OF_MANA, ERR_OUT_OF_RAGE, ERR_OUT_OF_FOCUS, ERR_OUT_OF_ENERGY, ERR_NOT_HAPPY_ENOUGH, ERR_OUT_OF_RUNES, ERR_OUT_OF_RUNIC_POWER };
 
-/// What is told when a spell needs more power than there is. A kind the list does not have is told as health, as in the tooltip.
-static UIErrors PowerError(int32_t powerType) {
-    const auto kind = static_cast<uint32_t>(powerType);
-    return kind < std::size(s_powerErrors) ? s_powerErrors[kind] : ERR_OUT_OF_HEALTH;
+/// What is told when a spell needs more power than there is, of the first kind that is short. The text goes with the error of a kind
+/// the interface has no line for.
+struct PowerError {
+    UIErrors error;
+    const char* text;
+};
+
+static bool HasPowerForCost(Unit unit, const SpellRec* spell, uint32_t cost);
+
+static PowerError PowerErrorOf(const SpellRec* spell, Unit unit) {
+    int32_t kind = Spell_C_GetPowerType(spell, unit);
+
+    for (uint32_t cost = 0; unit && cost < spell->CostCount(); cost++) {
+        if (Spell_C_CostCounts(spell, cost, unit) && !HasPowerForCost(unit, spell, cost)) {
+            kind = spell->Cost(cost).powerType;
+            break;
+        }
+    }
+
+    if (kind == POWER_TYPE_HEALTH) {
+        return { ERR_OUT_OF_HEALTH, "" };
+    }
+
+    if (static_cast<uint32_t>(kind) < std::size(s_powerErrors)) {
+        return { s_powerErrors[kind], "" };
+    }
+
+    return { ERR_SPELL_FAILED_S, FrameScript_GetText("SPELL_FAILED_NO_POWER", -1, GENDER_NOT_APPLICABLE) };
 }
 
 static int32_t s_spellPctModifiers[NUM_SPELL_CLASS_MASK_BITS][MAX_SPELL_MODIFIER];
@@ -353,8 +377,8 @@ bool Spell_C_IsRestrictedAbility(const SpellRec* spell) {
 }
 
 bool Spell_C_HasEffect(const SpellRec* spell, int32_t effect) {
-    for (uint32_t i = 0; i < sizeof(spell->m_effect) / sizeof(spell->m_effect[0]); i++) {
-        if (spell->m_effect[i] == effect) {
+    for (uint32_t i = 0; i < spell->Effects().size(); i++) {
+        if (spell->Effect(i).kind == effect) {
             return true;
         }
     }
@@ -374,18 +398,53 @@ int32_t Spell_C_IsOverride(int32_t spellId, const OverrideSpellDataRec* rec) {
     return 0;
 }
 
-int32_t Spell_C_GetPowerCost(const SpellRec* srec, Unit unit) {
-    STORM_ASSERT(srec);
+bool Spell_C_CostCounts(const SpellRec* spell, uint32_t cost, Unit unit) {
+    const int32_t aura = spell->Cost(cost).requiredAura;
+    return !aura || (unit && Units::HasAuraActive(unit, aura));
+}
+
+uint32_t Spell_C_GetMainCost(const SpellRec* spell, Unit unit) {
+    uint32_t cost = 0;
+
+    while (cost < spell->CostCount() && !Spell_C_CostCounts(spell, cost, unit)) {
+        cost++;
+    }
+
+    return cost;
+}
+
+POWER_TYPE Spell_C_GetPowerType(const SpellRec* spell, Unit unit) {
+    const uint32_t cost = Spell_C_GetMainCost(spell, unit);
+    return static_cast<POWER_TYPE>(spell->Cost(cost < spell->CostCount() ? cost : 0).powerType);
+}
+
+int32_t Spell_C_GetPowerCost(const SpellRec* spell, Unit unit) {
+    STORM_ASSERT(spell);
 
     if (!unit) {
         return -1;
     }
 
-    uint32_t rank = Units::GetSpellRank(unit, srec);
-    int32_t cost = srec->m_manaCost + srec->m_manaCostPerLevel * (static_cast<int32_t>(rank / SPELL_RANK_POINTS_PER_LEVEL) - srec->m_baseLevel);
+    const uint32_t cost = Spell_C_GetMainCost(spell, unit);
+    return cost < spell->CostCount() ? Spell_C_GetCostAmount(spell, cost, unit) : 0;
+}
 
-    if (srec->m_manaCostPct) {
-        cost += srec->m_manaCostPct * static_cast<int32_t>(Units::GetBasePowerForType(unit, static_cast<POWER_TYPE>(srec->m_powerType))) / SPELL_PERCENT_BASE;
+int32_t Spell_C_GetCostAmount(const SpellRec* srec, uint32_t which, Unit unit) {
+    if (!unit) {
+        return -1;
+    }
+
+    const SpellCost row = srec->Cost(which);
+    uint32_t rank = Units::GetSpellRank(unit, srec);
+    int32_t cost = row.cost + row.costPerLevel * (static_cast<int32_t>(rank / SPELL_RANK_POINTS_PER_LEVEL) - srec->m_baseLevel);
+
+    if (row.costPercent) {
+        cost += row.costPercent * static_cast<int32_t>(Units::GetBasePowerForType(unit, static_cast<POWER_TYPE>(row.powerType))) / SPELL_PERCENT_BASE;
+    }
+
+    // What changes the cost of a spell changes the one it is known by.
+    if (which != Spell_C_GetMainCost(srec, unit)) {
+        return cost <= 0 ? 0 : cost;
     }
 
     if ((srec->m_attributesExD & SPELL_ATTR4::SPELL_ATTR4_WEAPON_SPEED_COST_SCALING) && Units::IsActivePlayer(unit)) {
@@ -434,13 +493,13 @@ int32_t Spell_C_GetPowerCost(const SpellRec* srec, Unit unit) {
     }
 
     if ((unit->m_obj->m_type & TYPE_PLAYER) && Spell_C_HasEffect(srec, SPELL_EFFECT_CAST_BUTTON)) {
-        for (uint32_t i = 0; i < sizeof(srec->m_effect) / sizeof(srec->m_effect[0]); i++) {
-            if (srec->m_effect[i] != SPELL_EFFECT_CAST_BUTTON) {
+        for (uint32_t i = 0; i < srec->Effects().size(); i++) {
+            if (srec->Effect(i).kind != SPELL_EFFECT_CAST_BUTTON) {
                 continue;
             }
 
-            uint32_t first = srec->m_effectMiscValue[i];
-            int32_t count = srec->m_effectMiscValueB[i];
+            uint32_t first = srec->Effect(i).misc;
+            int32_t count = srec->Effect(i).miscB;
 
             if (first >= CGActionBar::NUM_MULTICAST_ACTION_SLOTS || first + count > CGActionBar::NUM_MULTICAST_ACTION_SLOTS) {
                 continue;
@@ -472,19 +531,32 @@ bool Spell_C_HaveSpellPower(Unit unit, const SpellRec* spell) {
         return false;
     }
 
-    POWER_TYPE powerType = static_cast<POWER_TYPE>(spell->m_powerType);
+    for (uint32_t cost = 0; cost < spell->CostCount(); cost++) {
+        if (Spell_C_CostCounts(spell, cost, unit) && !HasPowerForCost(unit, spell, cost)) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+static bool HasPowerForCost(Unit unit, const SpellRec* spell, uint32_t cost) {
+    const auto powerType = static_cast<POWER_TYPE>(spell->Cost(cost).powerType);
 
     if (powerType == POWER_TYPE_HEALTH) {
-        int32_t cost = Spell_C_GetPowerCost(spell, unit);
-        return cost < static_cast<int32_t>(Units::GetPredictedHealth(unit));
+        return Spell_C_GetCostAmount(spell, cost, unit) < static_cast<int32_t>(Units::GetPredictedHealth(unit));
     }
 
     if (powerType == POWER_TYPE_RUNES) {
         return Units::IsActivePlayer(unit) && CGRuneInfo::HasRunesForSpell(spell->m_ID, nullptr);
     }
 
-    int32_t power = Units::GetPredictedPower(unit, powerType);
-    return Spell_C_GetPowerCost(spell, unit) <= power;
+    // The server alone knows how much the unit has of the others.
+    if (!Units::HasPowerType(powerType)) {
+        return true;
+    }
+
+    return Spell_C_GetCostAmount(spell, cost, unit) <= Units::GetPredictedPower(unit, powerType);
 }
 
 int32_t QuestTextParser::Spell_C_SpellGetSpellIDForDifficulty(int32_t spellId) {
@@ -554,12 +626,12 @@ bool Spell_C_IsUsableAction(Unit unit, const SpellRec* spell, const WOWGUID& tar
         return false;
     }
 
-    if (spell->m_effect[0] == SPELL_EFFECT_TRADE_SKILL) {
+    if (spell->Effect(0).kind == SPELL_EFFECT_TRADE_SKILL) {
         return true;
     }
 
     if (Units::IsActivePlayer(unit)) {
-        bool attack = spell->m_effect[0] == SPELL_EFFECT_ATTACK || (spell->m_attributes & SPELL_ATTR0::SPELL_ATTR0_USES_RANGED_SLOT);
+        bool attack = spell->Effect(0).kind == SPELL_EFFECT_ATTACK || (spell->m_attributes & SPELL_ATTR0::SPELL_ATTR0_USES_RANGED_SLOT);
         uint32_t flags = Player::From(unit).PlayerData().playerFlags;
 
         if (flags & PLAYER_FLAGS::PLAYER_FLAG_DISABLE_ATTACKS) {
@@ -668,7 +740,7 @@ bool Spell_C_IsUsableAction(Unit unit, const SpellRec* spell, const WOWGUID& tar
         Unit targetUnit = Unit::Find(guid);
 
         if (g_autoSelfCastCVar->m_intValue) {
-            SPELL_IMPLICIT_TARGET implicit = spell->m_implicitTargetA[0];
+            SPELL_IMPLICIT_TARGET implicit = spell->Effect(0).targetA;
 
             if (!targetUnit || ((implicit == SPELL_IMPLICIT_TARGET::TARGET_UNIT_TARGET_ALLY || implicit == SPELL_IMPLICIT_TARGET::TARGET_UNIT_TARGET_PARTY || implicit == SPELL_IMPLICIT_TARGET::TARGET_UNIT_TARGET_RAID || implicit == SPELL_IMPLICIT_TARGET::TARGET_UNIT_TARGET_AREA_RAID_CLASS) && !Units::CanAssist(unit, targetUnit, false))) {
                 targetUnit = ClntObjMgrGetActivePlayerObj();
@@ -692,19 +764,19 @@ bool Spell_C_IsUsableAction(Unit unit, const SpellRec* spell, const WOWGUID& tar
                 return false;
             }
 
-            if (spell->m_implicitTargetA[0] == SPELL_IMPLICIT_TARGET::TARGET_UNIT_TARGET_ENEMY && !Units::CanAttack(unit, targetUnit)) {
+            if (spell->Effect(0).targetA == SPELL_IMPLICIT_TARGET::TARGET_UNIT_TARGET_ENEMY && !Units::CanAttack(unit, targetUnit)) {
                 return false;
             }
 
-            if (spell->m_implicitTargetA[0] == SPELL_IMPLICIT_TARGET::TARGET_UNIT_TARGET_ALLY && !Units::CanAssist(unit, targetUnit, false)) {
+            if (spell->Effect(0).targetA == SPELL_IMPLICIT_TARGET::TARGET_UNIT_TARGET_ALLY && !Units::CanAssist(unit, targetUnit, false)) {
                 return false;
             }
 
-            if (spell->m_implicitTargetA[0] == SPELL_IMPLICIT_TARGET::TARGET_UNIT_TARGET_PARTY && (!Units::IsInMyPartyOrRaid(unit, targetUnit) || !Units::CanAssist(unit, targetUnit, false))) {
+            if (spell->Effect(0).targetA == SPELL_IMPLICIT_TARGET::TARGET_UNIT_TARGET_PARTY && (!Units::IsInMyPartyOrRaid(unit, targetUnit) || !Units::CanAssist(unit, targetUnit, false))) {
                 return false;
             }
 
-            SPELL_IMPLICIT_TARGET implicit = spell->m_implicitTargetA[0];
+            SPELL_IMPLICIT_TARGET implicit = spell->Effect(0).targetA;
 
             if ((implicit == SPELL_IMPLICIT_TARGET::TARGET_UNIT_TARGET_RAID || implicit == SPELL_IMPLICIT_TARGET::TARGET_UNIT_TARGET_AREA_RAID_CLASS) && (!Units::IsInMyParty(unit, targetUnit) || !Units::CanAssist(unit, targetUnit, false))) {
                 return false;
@@ -1066,20 +1138,22 @@ void PendingSpellCast::OnSpellStartPacket(CDataStore* msg) {
     }
 
     if (hasPower && !(unit.Fields().unitFieldFlags2 & UNIT_FLAGS2::UNIT_FLAG2_DISABLE_PREDICTED_STATS)) {
-        if (spell->m_powerType == POWER_TYPE_HEALTH) {
+        const POWER_TYPE powerType = Spell_C_GetPowerType(spell, unit);
+
+        if (powerType == POWER_TYPE_HEALTH) {
             Units::SetPredictedHealth(unit, power);
-        } else if (spell->m_powerType == POWER_TYPE_RUNES) {
+        } else if (powerType == POWER_TYPE_RUNES) {
             if (caster == ClntObjMgrGetActivePlayer() && hasRunes) {
                 CGRuneInfo::SetPredictedRunes(runesBefore, runesAfter, runeCooldowns);
             }
         } else {
-            Units::SetPredictedPower(unit, static_cast<POWER_TYPE>(spell->m_powerType), power);
+            Units::SetPredictedPower(unit, powerType, power);
         }
 
-        if (spell->m_powerType == POWER_TYPE_HEALTH) {
+        if (powerType == POWER_TYPE_HEALTH) {
             Units::SetPredictedHealth(unit, power);
         } else {
-            Units::SetPredictedPower(unit, static_cast<POWER_TYPE>(spell->m_powerType), power);
+            Units::SetPredictedPower(unit, powerType, power);
         }
     }
 
@@ -1173,6 +1247,10 @@ int32_t Packet_Group_30(void* param, NETMESSAGE msgId, uint32_t time, CDataStore
 }
 
 void Units::SetPredictedPower(Unit unit, POWER_TYPE powerType, int32_t value) {
+    if (powerType >= NUM_POWER_TYPES) {
+        return;
+    }
+
     uint32_t maximum = powerType == POWER_TYPE_HEALTH ? unit.Fields().unitFieldMaxhealth : unit.Fields().unitFieldMaxpower[powerType];
 
     if (static_cast<int32_t>(maximum) < value) {
@@ -1904,20 +1982,22 @@ void PendingSpellCast::OnSpellGo(CDataStore* msg) {
     }
 
     if (unit && hasPower) {
-        if (spell->m_powerType == POWER_TYPE_HEALTH) {
+        const POWER_TYPE powerType = Spell_C_GetPowerType(spell, unit);
+
+        if (powerType == POWER_TYPE_HEALTH) {
             if (!(unit.Fields().unitFieldFlags2 & UNIT_FLAGS2::UNIT_FLAG2_DISABLE_PREDICTED_STATS)) {
                 Units::SetPredictedHealth(unit, power);
             }
-        } else if (spell->m_powerType == POWER_TYPE_RUNES) {
+        } else if (powerType == POWER_TYPE_RUNES) {
             if (caster == ClntObjMgrGetActivePlayer() && hasRunes) {
                 CGRuneInfo::SetPredictedRunes(runesBefore, runesAfter, runeCooldowns);
             }
         } else {
             if (!(unit.Fields().unitFieldFlags2 & UNIT_FLAGS2::UNIT_FLAG2_DISABLE_PREDICTED_STATS)) {
-                Units::SetPredictedPower(unit, static_cast<POWER_TYPE>(spell->m_powerType), power);
+                Units::SetPredictedPower(unit, powerType, power);
             }
 
-            if (spell->m_powerType == POWER_TYPE_MANA) {
+            if (powerType == POWER_TYPE_MANA) {
                 Units::SetManaRegenInterrupt(unit);
             }
         }
@@ -2207,8 +2287,8 @@ void PendingSpellCast::OnSpellGo(CDataStore* msg) {
             CGTradeSkillInfo::DoRecast(spellId);
         }
 
-        for (uint32_t effect = 0; effect < NUM_SPELL_EFFECTS; effect++) {
-            if (spell->m_effect[effect] != SPELL_EFFECT_OPEN_LOCK) {
+        for (uint32_t effect = 0; effect < spell->Effects().size(); effect++) {
+            if (spell->Effect(effect).kind != SPELL_EFFECT_OPEN_LOCK) {
                 continue;
             }
 
@@ -2239,8 +2319,8 @@ void PendingSpellCast::OnSpellGo(CDataStore* msg) {
                 break;
             }
 
-            for (uint32_t i = 0; i < NUM_SPELL_EFFECTS; i++) {
-                if (spell->m_effect[i] != SPELL_EFFECT_OPEN_LOCK) {
+            for (uint32_t i = 0; i < spell->Effects().size(); i++) {
+                if (spell->Effect(i).kind != SPELL_EFFECT_OPEN_LOCK) {
                     continue;
                 }
 
@@ -2253,7 +2333,7 @@ void PendingSpellCast::OnSpellGo(CDataStore* msg) {
 
                             break;
                         case LOCK_KEY_SKILL:
-                            if (spell->m_effectMiscValue[i] == lock->m_Index[j]) {
+                            if (spell->Effect(i).misc == lock->m_Index[j]) {
                                 action = lock->m_Action[j];
                             }
 
@@ -2281,8 +2361,8 @@ void PendingSpellCast::OnSpellGo(CDataStore* msg) {
             break;
         }
 
-        for (uint32_t i = 0; i < NUM_SPELL_EFFECTS; i++) {
-            int32_t effect = spell->m_effect[i];
+        for (uint32_t i = 0; i < spell->Effects().size(); i++) {
+            int32_t effect = spell->Effect(i).kind;
 
             if (effect == SPELL_EFFECT_PICKPOCKET || effect == SPELL_EFFECT_SKINNING || effect == SPELL_EFFECT_SKIN_PLAYER_CORPSE || ((effect == SPELL_EFFECT_DISENCHANT || effect == SPELL_EFFECT_PROSPECTING || effect == SPELL_EFFECT_MILLING) && CGGameUI::IsAutoLooting())) {
                 if (!player.State().m_looting.m_autoLoot) {
@@ -2828,8 +2908,8 @@ void Spell_C_CursorWorldObjectRotate() {
 }
 
 bool SpellIsTrackingAura(const SpellRec* spell) {
-    for (int32_t i = 0; i < NUM_SPELL_EFFECTS; i++) {
-        int32_t aura = spell->m_effectAura[i];
+    for (uint32_t i = 0; i < spell->Effects().size(); i++) {
+        int32_t aura = spell->Effect(i).aura;
 
         if (aura == SPELL_AURA_TRACK_CREATURES || aura == SPELL_AURA_TRACK_RESOURCES || aura == SPELL_AURA_TRACK_STEALTHED) {
             return true;
@@ -2943,8 +3023,8 @@ void Spell_C_CancelAutoRepeat(bool notifyServer) {
 }
 
 bool SpellRec::HasAura(const SpellRec* spell, int32_t aura) {
-    for (int32_t i = 0; i < NUM_SPELL_EFFECTS; i++) {
-        if (spell->m_effectAura[i] == aura) {
+    for (uint32_t i = 0; i < spell->Effects().size(); i++) {
+        if (spell->Effect(i).aura == aura) {
             return true;
         }
     }
@@ -3013,14 +3093,14 @@ int32_t SpellRec::IsHelpfulOrHarmful(const SpellRec* srec) {
         return SPELL_DISPOSITION_HARMFUL;
     }
 
-    for (uint32_t i = 0; i < NUM_SPELL_EFFECTS; i++) {
-        if (TargetsEnemies(srec->m_implicitTargetA[i]) || TargetsEnemies(srec->m_implicitTargetB[i])) {
+    for (uint32_t i = 0; i < srec->Effects().size(); i++) {
+        if (TargetsEnemies(srec->Effect(i).targetA) || TargetsEnemies(srec->Effect(i).targetB)) {
             return SPELL_DISPOSITION_HARMFUL;
         }
     }
 
-    for (uint32_t i = 0; i < NUM_SPELL_EFFECTS; i++) {
-        if (TargetsFriends(srec->m_implicitTargetA[i], srec->m_effectAura[i]) || TargetsFriends(srec->m_implicitTargetB[i], srec->m_effectAura[i])) {
+    for (uint32_t i = 0; i < srec->Effects().size(); i++) {
+        if (TargetsFriends(srec->Effect(i).targetA, srec->Effect(i).aura) || TargetsFriends(srec->Effect(i).targetB, srec->Effect(i).aura)) {
             return SPELL_DISPOSITION_HELPFUL;
         }
     }
@@ -3029,15 +3109,15 @@ int32_t SpellRec::IsHelpfulOrHarmful(const SpellRec* srec) {
 }
 
 bool SpellRec::WillSummonCritter(const SpellRec* spell) {
-    if (spell->m_effect[0] == SPELL_EFFECT_SUMMON) {
-        const SummonPropertiesRec* properties = g_table<SummonPropertiesRec>.Find(spell->m_effectMiscValueB[0]);
+    if (spell->Effect(0).kind == SPELL_EFFECT_SUMMON) {
+        const SummonPropertiesRec* properties = g_table<SummonPropertiesRec>.Find(spell->Effect(0).miscB);
 
         if (properties && properties->m_slot == SUMMON_SLOT_CRITTER) {
             return true;
         }
     }
 
-    return spell->m_effectAura[0] == SPELL_AURA_MOUNTED;
+    return spell->Effect(0).aura == SPELL_AURA_MOUNTED;
 }
 
 int32_t Spell_C_GetSpellReagentUses(const SpellRec* spell) {
@@ -3081,7 +3161,7 @@ bool SpellHistory::GetSpellCooldown(int32_t spellId, int32_t itemId, uint32_t* d
 
     const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
-    if (!spell || spell->m_effect[0] == SPELL_EFFECT_ATTACK || spell->m_effect[0] == SPELL_EFFECT_TRADE_SKILL) {
+    if (!spell || spell->Effect(0).kind == SPELL_EFFECT_ATTACK || spell->Effect(0).kind == SPELL_EFFECT_TRADE_SKILL) {
         return false;
     }
 
@@ -3299,28 +3379,12 @@ static bool Spell_C_ModifySpellValue(const SpellRec* spell, CUnreal& value, SPEL
     return true;
 }
 
-const int32_t* SpellRec::GetClassMask(const SpellRec* spell, int32_t effectIndex) {
-    switch (effectIndex) {
-        case 0:
-            return spell->m_effectSpellClassMaskA;
-
-        case 1:
-            return spell->m_effectSpellClassMaskB;
-
-        case 2:
-            return spell->m_effectSpellClassMaskC;
-    }
-
-    STORM_ASSERT(!"effectIndex is out of bounds!?");
-    return nullptr;
-}
-
 bool SpellRec::IsAffectedBy(const SpellRec* spell, const SpellRec* modifier, int32_t effect) {
     if (!spell || !modifier || spell->m_spellClassSet != modifier->m_spellClassSet) {
         return false;
     }
 
-    const int32_t* mask = SpellRec::GetClassMask(modifier, effect);
+    const int32_t(&mask)[NUM_SPELL_CLASSES_MASK] = modifier->Effect(effect).classMask;
 
     for (uint32_t i = 0; i < NUM_SPELL_CLASSES_MASK; i++) {
         if (mask[i] & spell->m_spellClassMask[i]) {
@@ -3353,19 +3417,24 @@ uint32_t Spell_C_GetSpellLevel(const SpellRec* spell, BOOL isPet, BOOL isUnit) {
     return static_cast<uint32_t>(Units::GetSpellRank(unit, spell)) / SPELL_RANK_POINTS_PER_LEVEL;
 }
 
-int32_t Spell_C_GetPowerCostPerSecond(const SpellRec* srec, Unit unit) {
-    STORM_ASSERT(srec);
+int32_t Spell_C_GetPowerCostPerSecond(const SpellRec* spell, Unit unit) {
+    STORM_ASSERT(spell);
+    const uint32_t cost = Spell_C_GetMainCost(spell, unit);
+    return cost < spell->CostCount() ? Spell_C_GetCostPerSecond(spell, cost, unit) : 0;
+}
 
+int32_t Spell_C_GetCostPerSecond(const SpellRec* srec, uint32_t which, Unit unit) {
     if (!unit) {
         return 0;
     }
 
+    const SpellCost row = srec->Cost(which);
     uint32_t rank = Units::GetSpellRank(unit, srec);
-    int32_t cost = srec->m_manaPerSecond + srec->m_manaPerSecondPerLevel * (static_cast<int32_t>(rank / SPELL_RANK_POINTS_PER_LEVEL) - srec->m_baseLevel);
+    int32_t cost = row.perSecond + row.perSecondPerLevel * (static_cast<int32_t>(rank / SPELL_RANK_POINTS_PER_LEVEL) - srec->m_baseLevel);
     int32_t flat;
     int32_t pct;
 
-    if (cost > 0 && Spell_C_GetSpellModifiers(srec, SPELLMOD_COST, flat, pct)) {
+    if (cost > 0 && which == Spell_C_GetMainCost(srec, unit) && Spell_C_GetSpellModifiers(srec, SPELLMOD_COST, flat, pct)) {
         return cost * pct / SPELL_PERCENT_BASE;
     }
 
@@ -3560,7 +3629,7 @@ void Spell_C_GetMinMaxPoints(const SpellRec* spell, uint32_t effectIndex, float*
 
     bool periodic;
     bool rounded;
-    bool damage = GetEffectModifierType(spell->m_effect[effectIndex], &periodic, spell->m_effectAura[effectIndex], &rounded);
+    bool damage = GetEffectModifierType(spell->Effect(effectIndex).kind, &periodic, spell->Effect(effectIndex).aura, &rounded);
     int32_t level = spellLevel;
 
     if (!level) {
@@ -3575,9 +3644,9 @@ void Spell_C_GetMinMaxPoints(const SpellRec* spell, uint32_t effectIndex, float*
         level = 0;
     }
 
-    CUnreal perLevel = *reinterpret_cast<const CUnreal*>(&spell->m_effectRealPointsPerLevel[effectIndex]);
-    CUnreal minValue = CUnreal::FromInt(spell->m_effectBasePoints[effectIndex] + 1) + perLevel * CUnreal::FromInt(level);
-    CUnreal maxValue = CUnreal::FromInt(spell->m_effectBasePoints[effectIndex] + spell->m_effectDieSides[effectIndex]) + perLevel * CUnreal::FromInt(level);
+    CUnreal perLevel = *reinterpret_cast<const CUnreal*>(&spell->Effect(effectIndex).pointsPerLevel);
+    CUnreal minValue = CUnreal::FromInt(spell->Effect(effectIndex).basePoints + 1) + perLevel * CUnreal::FromInt(level);
+    CUnreal maxValue = CUnreal::FromInt(spell->Effect(effectIndex).basePoints + spell->Effect(effectIndex).dieSides) + perLevel * CUnreal::FromInt(level);
 
     if (!noModifiers) {
         Spell_C_ModifySpellValue(spell, minValue, SPELLMOD_ALL_EFFECTS);
@@ -3604,7 +3673,7 @@ void Spell_C_GetMinMaxPoints(const SpellRec* spell, uint32_t effectIndex, float*
             }
         }
 
-        int32_t aura = spell->m_effectAura[effectIndex];
+        int32_t aura = spell->Effect(effectIndex).aura;
 
         if (aura == SPELL_AURA_MOD_THREAT || aura == SPELL_AURA_MOD_TOTAL_THREAT || aura == SPELL_AURA_MOD_CRITICAL_THREAT) {
             Spell_C_ModifySpellValue(spell, minValue, SPELLMOD_THREAT);
@@ -3663,8 +3732,8 @@ int32_t Spell_C_GetDuration(const SpellRec* spell, BOOL isPet, BOOL isUnit, int3
         return duration;
     }
 
-    for (uint32_t i = 0; i < NUM_SPELL_EFFECTS; i++) {
-        if (spell->m_effectAuraPeriod[i]) {
+    for (uint32_t i = 0; i < spell->Effects().size(); i++) {
+        if (spell->Effect(i).auraPeriod) {
             if (((spell->m_attributesExE & SPELL_ATTR5::SPELL_ATTR5_SPELL_HASTE_AFFECTS_PERIODIC) || Units::AffectedByAura(player, SPELL_AURA_PERIODIC_HASTE, spell)) && !(spell->m_attributesExC & SPELL_ATTR3::SPELL_ATTR3_IGNORE_CASTER_MODIFIERS) && player.Fields().unitModCastSpeed >= SPELL_MIN_PERIODIC_HASTE_MULTIPLIER) {
                 duration = CMath::fint_(duration * player.Fields().unitModCastSpeed);
             }
@@ -3685,7 +3754,7 @@ bool Spell_C_HasNoReagentCost(Player player, const SpellRec* spell) {
         return false;
     }
 
-    for (uint32_t i = 0; i < NUM_SPELL_CLASSES_MASK; i++) {
+    for (uint32_t i = 0; i < NUM_FILE_CLASS_MASK_WORDS; i++) {
         if (spell->m_spellClassMask[i] & Players::GetNoReagentCostMask(player, i)) {
             return true;
         }
@@ -4141,16 +4210,16 @@ static bool SpellCancelsAura(const SpellRec* spell, const SpellRec* aura, uint32
         return false;
     }
 
-    for (uint32_t i = 0; i < sizeof(spell->m_effect) / sizeof(spell->m_effect[0]); i++) {
-        if (spell->m_effect[i] != SPELL_EFFECT_APPLY_AURA) {
+    for (uint32_t i = 0; i < spell->Effects().size(); i++) {
+        if (spell->Effect(i).kind != SPELL_EFFECT_APPLY_AURA) {
             continue;
         }
 
-        int32_t misc = spell->m_effectMiscValue[i];
+        int32_t misc = spell->Effect(i).misc;
 
-        switch (spell->m_effectAura[i]) {
+        switch (spell->Effect(i).aura) {
             case SPELL_AURA_STATE_IMMUNITY:
-                if (misc == aura->m_effectAura[auraEffect]) {
+                if (misc == aura->Effect(auraEffect).aura) {
                     return true;
                 }
 
@@ -4172,7 +4241,7 @@ static bool SpellCancelsAura(const SpellRec* spell, const SpellRec* aura, uint32
                 break;
 
             case SPELL_AURA_MECHANIC_IMMUNITY:
-                if (misc == aura->m_mechanic || misc == aura->m_effectMechanic[auraEffect]) {
+                if (misc == aura->m_mechanic || misc == aura->Effect(auraEffect).mechanic) {
                     return true;
                 }
 
@@ -4189,12 +4258,12 @@ uint32_t GetRequiredAuraVisionBitmask(const SpellRec* spell) {
     const uint32_t vision = BitOf(spell->m_requiredAuraVision - 1);
     uint32_t mask = !spell->m_requiredAuraVision ? 0 : vision ? vision : NOBODY;
 
-    for (uint32_t i = 0; i < sizeof(spell->m_effectAura) / sizeof(spell->m_effectAura[0]); i++) {
-        if (spell->m_effectAura[i] == SPELL_AURA_MOD_STEALTH_DETECT) {
+    for (uint32_t i = 0; i < spell->Effects().size(); i++) {
+        if (spell->Effect(i).aura == SPELL_AURA_MOD_STEALTH_DETECT) {
             mask |= AURA_VISION_FLAG_STEALTH_DETECT;
         }
 
-        if (spell->m_effectAura[i] == SPELL_AURA_MOD_INVISIBILITY_DETECT && (!spell->m_effectMiscValue[i] || spell->m_effectMiscValue[i] == SPELL_INVISIBILITY_DETECT_SUBTYPE_UNKNOWN_10)) {
+        if (spell->Effect(i).aura == SPELL_AURA_MOD_INVISIBILITY_DETECT && (!spell->Effect(i).misc || spell->Effect(i).misc == SPELL_INVISIBILITY_DETECT_SUBTYPE_UNKNOWN_10)) {
             mask |= AURA_VISION_FLAG_INVISIBILITY_DETECT;
         }
     }
@@ -4361,8 +4430,8 @@ bool Spell_C_CancelsAuraEffect(Unit unit, const SpellRec* spell, int32_t auraTyp
             continue;
         }
 
-        for (uint32_t j = 0; j < sizeof(aura->m_effectAura) / sizeof(aura->m_effectAura[0]); j++) {
-            if (aura->m_effectAura[j] != auraType) {
+        for (uint32_t j = 0; j < aura->Effects().size(); j++) {
+            if (aura->Effect(j).aura != auraType) {
                 continue;
             }
 
@@ -4370,8 +4439,8 @@ bool Spell_C_CancelsAuraEffect(Unit unit, const SpellRec* spell, int32_t auraTyp
 
             if (!SpellCancelsAura(spell, aura, j)) {
                 if (reason) {
-                    if (aura->m_effectMechanic[j]) {
-                        *reason = aura->m_effectMechanic[j];
+                    if (aura->Effect(j).mechanic) {
+                        *reason = aura->Effect(j).mechanic;
                     } else if (aura->m_mechanic) {
                         *reason = aura->m_mechanic;
                     }
@@ -4695,12 +4764,12 @@ int32_t Packet_SMSG_PLAY_SPELL_IMPACT(void* param, NETMESSAGE msgId, uint32_t ti
 }
 
 bool SpellAppliesNonStanceShapeshift(const SpellRec* spell) {
-    for (uint32_t i = 0; i < sizeof(spell->m_effectAura) / sizeof(spell->m_effectAura[0]); i++) {
-        if (spell->m_effectAura[i] != SPELL_AURA_MOD_SHAPESHIFT) {
+    for (uint32_t i = 0; i < spell->Effects().size(); i++) {
+        if (spell->Effect(i).aura != SPELL_AURA_MOD_SHAPESHIFT) {
             continue;
         }
 
-        const SpellShapeshiftFormRec* form = g_table<SpellShapeshiftFormRec>.Find(spell->m_effectMiscValue[i]);
+        const SpellShapeshiftFormRec* form = g_table<SpellShapeshiftFormRec>.Find(spell->Effect(i).misc);
 
         if (!form || !(form->m_flags & SPELL_SHAPESHIFT_FORM_FLAG_STANCE)) {
             return true;
@@ -4797,14 +4866,16 @@ float Spell_C_GetSpellRadius() {
         return 0.0f;
     }
 
-    const SpellRadiusRec* radiusRec = spell->RadiusRow(0);
-    float radius = radiusRec ? radiusRec->m_radius + static_cast<int32_t>(caster.Fields().unitFieldLevel) * radiusRec->m_radiusPerLevel : 0.0f;
+    // Of a spell as the 3.3.5 file has them the third effect is not looked at.
+    const uint32_t count = static_cast<uint32_t>(spell->Effects().size());
+    const uint32_t looked = count > NUM_SPELL_EFFECTS ? count : 2;
+    float radius = 0.0f;
 
-    radiusRec = spell->RadiusRow(1);
-    float radius2 = radiusRec ? radiusRec->m_radius + static_cast<int32_t>(caster.Fields().unitFieldLevel) * radiusRec->m_radiusPerLevel : 0.0f;
-
-    if (radius2 >= radius) {
-        radius = radius2;
+    for (uint32_t i = 0; i < looked; i++) {
+        if (const SpellRadiusRec* radiusRec = spell->RadiusRow(i)) {
+            const float other = radiusRec->m_radius + static_cast<int32_t>(caster.Fields().unitFieldLevel) * radiusRec->m_radiusPerLevel;
+            radius = i ? std::max(radius, other) : other;
+        }
     }
 
     int32_t flat;
@@ -4915,8 +4986,8 @@ void Spell_C_DelayCooldown(int32_t index, int32_t spellId, int32_t delay) {
 }
 
 static bool SpellHasUnitAuraEffect(const SpellRec* spell) {
-    for (uint32_t i = 0; i < sizeof(spell->m_effect) / sizeof(spell->m_effect[0]); i++) {
-        if (Spell_IsUnitAuraEffect(spell->m_effect[i])) {
+    for (uint32_t i = 0; i < spell->Effects().size(); i++) {
+        if (Spell_IsUnitAuraEffect(spell->Effect(i).kind)) {
             return true;
         }
     }
@@ -4935,19 +5006,19 @@ bool Spell_C_IsActiveSpell(const SpellRec* spell, Unit unit) {
 
     Unit vehicle = Units::GetVehicleUnit(unit);
 
-    for (uint32_t i = 0; i < sizeof(spell->m_effect) / sizeof(spell->m_effect[0]); i++) {
-        if (spell->m_effect[i] != SPELL_EFFECT_SUMMON) {
+    for (uint32_t i = 0; i < spell->Effects().size(); i++) {
+        if (spell->Effect(i).kind != SPELL_EFFECT_SUMMON) {
             continue;
         }
 
-        if (vehicle && vehicle->m_obj->m_entryID == spell->m_effectMiscValue[i] && vehicle.Fields().unitFieldCreatedby == ClntObjMgrGetActivePlayer()) {
+        if (vehicle && vehicle->m_obj->m_entryID == spell->Effect(i).misc && vehicle.Fields().unitFieldCreatedby == ClntObjMgrGetActivePlayer()) {
             return true;
         }
 
-        const SummonPropertiesRec* properties = g_table<SummonPropertiesRec>.Find(spell->m_effectMiscValueB[0]);
+        const SummonPropertiesRec* properties = g_table<SummonPropertiesRec>.Find(spell->Effect(0).miscB);
 
         if (properties && properties->m_slot == SUMMON_SLOT_CRITTER) {
-            return unit.Fields().unitFieldCritter.GetEntry() == spell->m_effectMiscValue[i];
+            return unit.Fields().unitFieldCritter.GetEntry() == spell->Effect(i).misc;
         }
     }
 
@@ -4968,11 +5039,11 @@ bool Spell_C_IsActiveSpell(const SpellRec* spell, Unit unit) {
         }
     }
 
-    if (spell->m_effectAura[0] == SPELL_AURA_MOUNTED) {
+    if (spell->Effect(0).aura == SPELL_AURA_MOUNTED) {
         for (uint32_t i = 0; i < Units::GetAuraCount(unit); i++) {
             const SpellRec* aura = g_table<SpellRec>.Find(self.State().m_auras->m_data[i].m_spellId);
 
-            if (aura && aura->m_effectAura[0] == SPELL_AURA_MOUNTED && aura->m_effectMiscValue[0] == spell->m_effectMiscValue[0]) {
+            if (aura && aura->Effect(0).aura == SPELL_AURA_MOUNTED && aura->Effect(0).misc == spell->Effect(0).misc) {
                 active = true;
                 break;
             }
@@ -5004,14 +5075,14 @@ void Spell_C_CancelAura(const SpellRec* spell, Unit unit, int32_t auraIndex) {
         return;
     }
 
-    for (uint32_t i = 0; i < sizeof(spell->m_effect) / sizeof(spell->m_effect[0]); i++) {
-        if (spell->m_effect[i] != SPELL_EFFECT_SUMMON) {
+    for (uint32_t i = 0; i < spell->Effects().size(); i++) {
+        if (spell->Effect(i).kind != SPELL_EFFECT_SUMMON) {
             continue;
         }
 
-        const SummonPropertiesRec* properties = g_table<SummonPropertiesRec>.Find(spell->m_effectMiscValueB[0]);
+        const SummonPropertiesRec* properties = g_table<SummonPropertiesRec>.Find(spell->Effect(0).miscB);
 
-        if (properties && properties->m_slot == SUMMON_SLOT_CRITTER && unit.Fields().unitFieldCritter.GetEntry() == spell->m_effectMiscValue[i]) {
+        if (properties && properties->m_slot == SUMMON_SLOT_CRITTER && unit.Fields().unitFieldCritter.GetEntry() == spell->Effect(i).misc) {
             CDataStore msg;
             msg.Put(static_cast<uint32_t>(CMSG_DISMISS_CRITTER));
             msg.Put(unit.Fields().unitFieldCritter.m_guid);
@@ -5028,7 +5099,7 @@ void Spell_C_CancelAura(const SpellRec* spell, Unit unit, int32_t auraIndex) {
         for (uint32_t i = 0; i < Units::GetAuraCount(unit); i++) {
             const SpellRec* mount = g_table<SpellRec>.Find(unit.State().m_auras->m_data[i].m_spellId);
 
-            if (mount && mount->m_effectAura[0] == SPELL_AURA_MOUNTED && mount->m_effectMiscValue[0] == spell->m_effectMiscValue[0] && mount->m_ID != spell->m_ID) {
+            if (mount && mount->Effect(0).aura == SPELL_AURA_MOUNTED && mount->Effect(0).misc == spell->Effect(0).misc && mount->m_ID != spell->m_ID) {
                 Spell_C_CancelAura(mount, unit, -1);
                 return;
             }
@@ -5048,18 +5119,18 @@ void Spell_C_CancelAura(const SpellRec* spell, Unit unit, int32_t auraIndex) {
             }
         }
 
-        for (uint32_t i = 0; i < sizeof(spell->m_effectAura) / sizeof(spell->m_effectAura[0]); i++) {
-            if (spell->m_effectAura[i] != SPELL_AURA_MOD_SHAPESHIFT) {
+        for (uint32_t i = 0; i < spell->Effects().size(); i++) {
+            if (spell->Effect(i).aura != SPELL_AURA_MOD_SHAPESHIFT) {
                 continue;
             }
 
-            const SpellShapeshiftFormRec* form = g_table<SpellShapeshiftFormRec>.Find(spell->m_effectMiscValue[i]);
+            const SpellShapeshiftFormRec* form = g_table<SpellShapeshiftFormRec>.Find(spell->Effect(i).misc);
 
             if (!form || (form->m_flags & SPELL_SHAPESHIFT_FORM_FLAG_NOT_TOGGLEABLE)) {
                 return;
             }
 
-            if (Units::GetShapeshiftForm(unit) == static_cast<uint32_t>(spell->m_effectMiscValue[i])) {
+            if (Units::GetShapeshiftForm(unit) == static_cast<uint32_t>(spell->Effect(i).misc)) {
                 Units::PreemptivelyCancelShapeshift(unit);
                 break;
             }
@@ -5074,8 +5145,8 @@ void Spell_C_CancelAura(const SpellRec* spell, Unit unit, int32_t auraIndex) {
         FrameScript_SignalEvent(SCRIPT_EVENT_AREA_SPIRIT_HEALER_OUT_OF_RANGE, nullptr);
     }
 
-    for (uint32_t i = 0; i < sizeof(spell->m_effectAura) / sizeof(spell->m_effectAura[0]); i++) {
-        if (spell->m_effectAura[i] != SPELL_AURA_CONTROL_VEHICLE) {
+    for (uint32_t i = 0; i < spell->Effects().size(); i++) {
+        if (spell->Effect(i).aura != SPELL_AURA_CONTROL_VEHICLE) {
             continue;
         }
 
@@ -5116,8 +5187,8 @@ void Spell_C_CancelAura(const SpellRec* spell, Unit unit, int32_t auraIndex) {
 
     Unit vehicleUnit = Units::GetVehicleUnit(unit);
 
-    for (uint32_t i = 0; i < sizeof(spell->m_effect) / sizeof(spell->m_effect[0]); i++) {
-        if (spell->m_effect[i] == SPELL_EFFECT_SUMMON && vehicleUnit && vehicleUnit->m_obj->m_entryID == spell->m_effectMiscValue[i]) {
+    for (uint32_t i = 0; i < spell->Effects().size(); i++) {
+        if (spell->Effect(i).kind == SPELL_EFFECT_SUMMON && vehicleUnit && vehicleUnit->m_obj->m_entryID == spell->Effect(i).misc) {
             CGInputControl* control = CGInputControl::GetActive();
             STORM_ASSERT(control);
 
@@ -5240,11 +5311,11 @@ bool Spell_C_IsCurrentSpell(int32_t spellId) {
 
     Player player = ClntObjMgrGetActivePlayerObj();
 
-    if (spell->m_effect[0] == SPELL_EFFECT_ATTACK) {
+    if (spell->Effect(0).kind == SPELL_EFFECT_ATTACK) {
         return player && player.State().m_fight.m_combat.m_attacking;
     }
 
-    if (spell->m_effect[0] == SPELL_EFFECT_TRADE_SKILL) {
+    if (spell->Effect(0).kind == SPELL_EFFECT_TRADE_SKILL) {
         if (player) {
             const SkillLineAbilityRec* ability = Units::LookupAbility(player, spell->m_ID);
 
@@ -5620,7 +5691,8 @@ void ShowPetSpellFailed(PendingSpellCast* cast, const SpellRec* spell, int32_t r
                 FormatString(display->m_globalStringBaseTag, -1, GENDER_NOT_APPLICABLE, power, sizeof(power) - 1); // Native limit is one byte less than the buffer capacity.
                 CGGameUI::DisplayError(ERR_OUT_OF_POWER_DISPLAY, power);
             } else {
-                CGGameUI::DisplayError(PowerError(spell->m_powerType));
+                const PowerError power = PowerErrorOf(spell, ClntObjMgrGetActivePlayerObj());
+                CGGameUI::DisplayError(power.error, power.text);
             }
 
             break;
@@ -6148,7 +6220,7 @@ void Spell_C_SpellFailed(PendingSpellCast* cast, const SpellRec* spell, int32_t 
 
     char format[1024];
     format[0] = 0;
-    bool pet = spell->m_effect[0] == SPELL_EFFECT_LEARN_PET_SPELL || (spell->m_effect[0] == SPELL_EFFECT_LEARN_SPELL && spell->m_implicitTargetA[0] == SPELL_IMPLICIT_TARGET::TARGET_UNIT_PET);
+    bool pet = spell->Effect(0).kind == SPELL_EFFECT_LEARN_PET_SPELL || (spell->Effect(0).kind == SPELL_EFFECT_LEARN_SPELL && spell->Effect(0).targetA == SPELL_IMPLICIT_TARGET::TARGET_UNIT_PET);
 
     if (pet) {
         char token[64];
@@ -6271,11 +6343,13 @@ void Spell_C_SpellFailed(PendingSpellCast* cast, const SpellRec* spell, int32_t 
                 char power[128];
                 FormatString(display->m_globalStringBaseTag, -1, GENDER_NOT_APPLICABLE, power, sizeof(power) - 1); // Native limit is one byte less than the buffer capacity.
                 CGGameUI::DisplayError(ERR_OUT_OF_POWER_DISPLAY, power);
+                text[0] = 0;
             } else {
-                error = PowerError(spell->m_powerType);
+                const PowerError power = PowerErrorOf(spell, player);
+                error = power.error;
+                SStrCopy(text, power.text, sizeof(text));
             }
 
-            text[0] = 0;
             message = text;
             break;
         }
@@ -6792,8 +6866,8 @@ bool Spell_C_RangeCheckSelected(Unit caster, const SpellRec* spell, WOWGUID targ
     uint32_t needTargets = static_cast<uint16_t>(spell->m_targets);
     bool pet = false;
 
-    for (uint32_t i = 0; i < sizeof(spell->m_implicitTargetA) / sizeof(spell->m_implicitTargetA[0]); i++) {
-        switch (spell->m_implicitTargetA[i]) {
+    for (uint32_t i = 0; i < spell->Effects().size(); i++) {
+        switch (spell->Effect(i).targetA) {
             case SPELL_IMPLICIT_TARGET::TARGET_UNIT_CASTER:
                 if (needTargets & SPELL_TARGET_TYPE::TARGET_FLAG_UNIT_DEAD) {
                     needTargets &= (SPELL_TARGET_TYPE::TARGET_FLAG_LOW_16_MASK & ~SPELL_TARGET_TYPE::TARGET_FLAG_UNIT_DEAD);
@@ -7115,8 +7189,8 @@ static bool CheckItemRequirement(const PendingSpellCast* cast, const SpellRec* s
         return true;
     }
 
-    for (uint32_t i = 0; i < sizeof(spell->m_effect) / sizeof(spell->m_effect[0]); i++) {
-        int32_t effect = spell->m_effect[i];
+    for (uint32_t i = 0; i < spell->Effects().size(); i++) {
+        int32_t effect = spell->Effect(i).kind;
 
         if ((effect == SPELL_EFFECT_ENCHANT_ITEM || effect == SPELL_EFFECT_ENCHANT_ITEM_TEMPORARY || effect == SPELL_EFFECT_ENCHANT_ITEM_PRISMATIC) && !CheckEnchantItemLevel(cast, spell, stats, item, reason)) {
             return false;
@@ -7197,12 +7271,12 @@ static bool ValidateSpellTarget(Unit caster, const SpellRec* spell, uint32_t cou
     bool dispel = false;
     bool steal = false;
 
-    for (uint32_t j = 0; j < sizeof(spell->m_effect) / sizeof(spell->m_effect[0]); j++) {
-        if (spell->m_effect[j] == SPELL_EFFECT_DISPEL || spell->m_effect[j] == SPELL_EFFECT_DISPEL_MECHANIC) {
+    for (uint32_t j = 0; j < spell->Effects().size(); j++) {
+        if (spell->Effect(j).kind == SPELL_EFFECT_DISPEL || spell->Effect(j).kind == SPELL_EFFECT_DISPEL_MECHANIC) {
             dispel = true;
         }
 
-        if (spell->m_effect[j] == SPELL_EFFECT_STEAL_BENEFICIAL_BUFF) {
+        if (spell->Effect(j).kind == SPELL_EFFECT_STEAL_BENEFICIAL_BUFF) {
             steal = true;
         }
     }
@@ -7223,14 +7297,14 @@ static bool ValidateSpellTarget(Unit caster, const SpellRec* spell, uint32_t cou
             continue;
         }
 
-        for (uint32_t j = 0; j < sizeof(spell->m_effect) / sizeof(spell->m_effect[0]); j++) {
-            int32_t effect = spell->m_effect[j];
+        for (uint32_t j = 0; j < spell->Effects().size(); j++) {
+            int32_t effect = spell->Effect(j).kind;
 
             if (effect != SPELL_EFFECT_DISPEL && effect != SPELL_EFFECT_DISPEL_MECHANIC && effect != SPELL_EFFECT_STEAL_BENEFICIAL_BUFF) {
                 continue;
             }
 
-            int32_t misc = spell->m_effectMiscValue[j];
+            int32_t misc = spell->Effect(j).misc;
             bool mechanic = effect == SPELL_EFFECT_DISPEL_MECHANIC;
             bool isSteal = effect == SPELL_EFFECT_STEAL_BENEFICIAL_BUFF;
             int32_t harmful;
@@ -7258,8 +7332,8 @@ static bool ValidateSpellTarget(Unit caster, const SpellRec* spell, uint32_t cou
     }
 
     if (!immune) {
-        for (uint32_t j = 0; j < sizeof(spell->m_effect) / sizeof(spell->m_effect[0]); j++) {
-            int32_t effect = spell->m_effect[j];
+        for (uint32_t j = 0; j < spell->Effects().size(); j++) {
+            int32_t effect = spell->Effect(j).kind;
 
             if (effect && effect != SPELL_EFFECT_DISPEL && effect != SPELL_EFFECT_DISPEL_MECHANIC && effect != SPELL_EFFECT_STEAL_BENEFICIAL_BUFF) {
                 return true;
@@ -7389,8 +7463,8 @@ void Spell_C::SendPendingCast(PendingSpellCast* cast, bool hideVisuals) {
     TSStackArray<Unit> targets(static_cast<Unit*>(alloca(sizeof(Unit) * 2)), 2, 0);
     bool casterIncluded = false;
 
-    for (uint32_t i = 0; i < sizeof(spell->m_implicitTargetA) / sizeof(spell->m_implicitTargetA[0]); i++) {
-        if (spell->m_implicitTargetA[i] == SPELL_IMPLICIT_TARGET::TARGET_UNIT_CASTER || spell->m_implicitTargetB[i] == SPELL_IMPLICIT_TARGET::TARGET_UNIT_CASTER) {
+    for (uint32_t i = 0; i < spell->Effects().size(); i++) {
+        if (spell->Effect(i).targetA == SPELL_IMPLICIT_TARGET::TARGET_UNIT_CASTER || spell->Effect(i).targetB == SPELL_IMPLICIT_TARGET::TARGET_UNIT_CASTER) {
             targets.m_count = 1;
             targets.m_data[0] = caster;
             casterIncluded = true;
@@ -7440,8 +7514,8 @@ void Spell_C::SendPendingCast(PendingSpellCast* cast, bool hideVisuals) {
         Units::CancelShapeshift(caster);
     }
 
-    for (uint32_t i = 0; i < sizeof(spell->m_effectAura) / sizeof(spell->m_effectAura[0]); i++) {
-        if (spell->m_effectAura[i] == SPELL_AURA_MOUNTED) {
+    for (uint32_t i = 0; i < spell->Effects().size(); i++) {
+        if (spell->Effect(i).aura == SPELL_AURA_MOUNTED) {
             if (!Units::CanCurrentFormMount(caster) && Units::CanAutoUnshift(caster)) {
                 Units::CancelShapeshiftForMount(caster);
             }
@@ -7659,7 +7733,7 @@ static bool Spell_C_BeginCast(Unit caster, const SpellRec* spell, WOWGUID target
     s_needTargets = needTargets;
     bool noTarget = false;
 
-    switch (spell->m_implicitTargetA[0]) {
+    switch (spell->Effect(0).targetA) {
         case SPELL_IMPLICIT_TARGET::TARGET_UNIT_CASTER:
             if (needTargets & SPELL_TARGET_TYPE::TARGET_FLAG_UNIT_DEAD) {
                 s_needTargets = needTargets & ~SPELL_TARGET_TYPE::TARGET_FLAG_UNIT_DEAD;
@@ -7773,8 +7847,8 @@ static bool Spell_C_BeginCast(Unit caster, const SpellRec* spell, WOWGUID target
         Player player = Player::From(caster);
         bool found = false;
 
-        for (uint32_t i = 0; i < sizeof(spell->m_effect) / sizeof(spell->m_effect[0]); i++) {
-            if (spell->m_effect[i] != SPELL_EFFECT_ENCHANT_ITEM_TEMPORARY) {
+        for (uint32_t i = 0; i < spell->Effects().size(); i++) {
+            if (spell->Effect(i).kind != SPELL_EFFECT_ENCHANT_ITEM_TEMPORARY) {
                 continue;
             }
 
@@ -7803,7 +7877,7 @@ static bool Spell_C_BeginCast(Unit caster, const SpellRec* spell, WOWGUID target
                     if (!mainEnchant) {
                         chosen = mainHand;
                     } else if (offEnchant) {
-                        uint32_t misc = spell->m_effectMiscValue[i];
+                        uint32_t misc = spell->Effect(i).misc;
 
                         if (mainEnchant == misc) {
                             if (offEnchant == misc) {
@@ -7928,7 +8002,7 @@ bool Spell_C_CastSpell(Unit caster, int32_t spellId, Item item, WOWGUID target, 
     cast->m_petGuid = petGuid;
     bool melee;
 
-    if (spell->m_effect[0] == SPELL_EFFECT_ATTACK || (spell->m_attributes & SPELL_ATTR0::SPELL_ATTR0_USES_RANGED_SLOT) || (spell->m_attributesExB & SPELL_ATTR2::SPELL_ATTR2_AUTO_REPEAT)) {
+    if (spell->Effect(0).kind == SPELL_EFFECT_ATTACK || (spell->m_attributes & SPELL_ATTR0::SPELL_ATTR0_USES_RANGED_SLOT) || (spell->m_attributesExB & SPELL_ATTR2::SPELL_ATTR2_AUTO_REPEAT)) {
         melee = true;
     } else {
         melee = false;
@@ -7992,13 +8066,13 @@ bool Spell_C_CastSpell(Unit caster, int32_t spellId, Item item, WOWGUID target, 
                 }
 
                 if ((unit->m_obj->m_type & TYPE_PLAYER) && (seat->m_flags & VEHICLE_SEAT_FLAGS::VEHICLE_SEAT_FLAG_CONTROLLED_SUMMON_RESTRICTION_MASK)) {
-                    for (uint32_t i = 0; i < sizeof(spell->m_effect) / sizeof(spell->m_effect[0]); i++) {
+                    for (uint32_t i = 0; i < spell->Effects().size(); i++) {
                         for (int32_t j = 0; j < 4; j++) {
-                            if (spell->m_effect[i] != j) {
+                            if (spell->Effect(i).kind != j) {
                                 continue;
                             }
 
-                            const SummonPropertiesRec* properties = g_table<SummonPropertiesRec>.Find(spell->m_effectMiscValueB[i]);
+                            const SummonPropertiesRec* properties = g_table<SummonPropertiesRec>.Find(spell->Effect(i).miscB);
 
                             if (properties && properties->m_control) {
                                 Spell_C_SpellFailed(cast, spell, SPELL_FAILED_CANT_DO_THAT_RIGHT_NOW, -1, -1, false);
@@ -8011,10 +8085,10 @@ bool Spell_C_CastSpell(Unit caster, int32_t spellId, Item item, WOWGUID target, 
         }
     }
 
-    int32_t effect = spell->m_effect[0];
+    int32_t effect = spell->Effect(0).kind;
 
     if (effect != SPELL_EFFECT_DUEL && effect != SPELL_EFFECT_SUMMON_RAF_FRIEND && effect != SPELL_EFFECT_TALENT_SPEC_SELECT && !CGSpellBook::IsTrackingSpell(spellId) && !SpellRec::WillSummonCritter(spell)) {
-        uint32_t action = spell->m_effect[0] == SPELL_EFFECT_TRADE_SKILL || (spell->m_attributes & SPELL_ATTR0::SPELL_ATTR0_IS_TRADESKILL) ? UI_ACTION::UI_ACTION_TRADE_SKILL : UI_ACTION::UI_ACTION_CAST_SPELL;
+        uint32_t action = spell->Effect(0).kind == SPELL_EFFECT_TRADE_SKILL || (spell->m_attributes & SPELL_ATTR0::SPELL_ATTR0_IS_TRADESKILL) ? UI_ACTION::UI_ACTION_TRADE_SKILL : UI_ACTION::UI_ACTION_CAST_SPELL;
 
         if (!CGGameUI::CanPerformAction(action)) {
             ReleasePendingSpellCast(cast);
@@ -8022,7 +8096,7 @@ bool Spell_C_CastSpell(Unit caster, int32_t spellId, Item item, WOWGUID target, 
         }
     }
 
-    effect = spell->m_effect[0];
+    effect = spell->Effect(0).kind;
 
     if (spell->m_startRecoveryTime && !CGUIMacros::IsActionAllowed(UI_ACTION::UI_ACTION_CAST_SPELL)) {
         ReleasePendingSpellCast(cast);
@@ -8054,7 +8128,7 @@ bool Spell_C_CastSpell(Unit caster, int32_t spellId, Item item, WOWGUID target, 
         return false;
     }
 
-    effect = spell->m_effect[0];
+    effect = spell->Effect(0).kind;
 
     if (effect == SPELL_EFFECT_ATTACK) {
         if (Units::OnAttackIconPressed(unit, target, 0, ATTACK_REQUEST_MELEE)) {
@@ -8208,8 +8282,8 @@ bool Spell_C_CastSpell(Unit caster, int32_t spellId, Item item, WOWGUID target, 
         s_cursorWorldObjectHousing = 0;
         s_cursorWorldObjectScale = 1.0f;
 
-        for (uint32_t i = 0; i < sizeof(spell->m_effect) / sizeof(spell->m_effect[0]); i++) {
-            int32_t objectEffect = spell->m_effect[i];
+        for (uint32_t i = 0; i < spell->Effects().size(); i++) {
+            int32_t objectEffect = spell->Effect(i).kind;
 
             if (objectEffect == SPELL_EFFECT_TRANS_DOOR || objectEffect == SPELL_EFFECT_SUMMON_OBJECT_SLOT1 || objectEffect == SPELL_EFFECT_SUMMON_OBJECT_SLOT2 || objectEffect == SPELL_EFFECT_SUMMON_OBJECT_SLOT3 || objectEffect == SPELL_EFFECT_SUMMON_OBJECT_SLOT4 || objectEffect == SPELL_EFFECT_SUMMON_OBJECT_WILD || objectEffect == SPELL_EFFECT_CREATE_HOUSE) {
                 if (objectEffect == SPELL_EFFECT_CREATE_HOUSE) {
@@ -8217,7 +8291,7 @@ bool Spell_C_CastSpell(Unit caster, int32_t spellId, Item item, WOWGUID target, 
                 }
 
                 WOWGUID guid = { static_cast<uint64_t>(static_cast<int64_t>(spell->m_ID)) | WOWGUID_SPELL_QUERY_TAG };
-                GameObjectStats_C* stats = g_gameObjectDBCache.GetRecord(spell->m_effectMiscValue[i], guid, GameObjectStatsCallback, reinterpret_cast<void*>(static_cast<uintptr_t>(s_targetingSpell->m_data.m_castCount)), false);
+                GameObjectStats_C* stats = g_gameObjectDBCache.GetRecord(spell->Effect(i).misc, guid, GameObjectStatsCallback, reinterpret_cast<void*>(static_cast<uintptr_t>(s_targetingSpell->m_data.m_castCount)), false);
 
                 if (stats) {
                     const GameObjectDisplayInfoRec* display = g_table<GameObjectDisplayInfoRec>.Find(stats->m_displayID);
@@ -8299,8 +8373,8 @@ bool Spell_C_HandleSpriteClick(CGObject_C* object, PendingSpellCast* cast) {
 
     uint32_t needTargets = s_needTargets;
 
-    if (spell->m_effect[0] != SPELL_EFFECT_DUEL) {
-        uint32_t action = spell->m_effect[0] == SPELL_EFFECT_TRADE_SKILL || (spell->m_attributes & SPELL_ATTR0::SPELL_ATTR0_IS_TRADESKILL) ? UI_ACTION::UI_ACTION_TRADE_SKILL : UI_ACTION::UI_ACTION_CAST_SPELL;
+    if (spell->Effect(0).kind != SPELL_EFFECT_DUEL) {
+        uint32_t action = spell->Effect(0).kind == SPELL_EFFECT_TRADE_SKILL || (spell->m_attributes & SPELL_ATTR0::SPELL_ATTR0_IS_TRADESKILL) ? UI_ACTION::UI_ACTION_TRADE_SKILL : UI_ACTION::UI_ACTION_CAST_SPELL;
 
         if (!CGGameUI::CanPerformAction(action)) {
             return false;
@@ -8514,12 +8588,12 @@ bool Spell_C_HandleGlyphClick(int32_t socket) {
         return false;
     }
 
-    for (uint32_t i = 0; i < sizeof(spell->m_effect) / sizeof(spell->m_effect[0]); i++) {
-        if (spell->m_effect[i] != SPELL_EFFECT_APPLY_GLYPH) {
+    for (uint32_t i = 0; i < spell->Effects().size(); i++) {
+        if (spell->Effect(i).kind != SPELL_EFFECT_APPLY_GLYPH) {
             continue;
         }
 
-        const GlyphPropertiesRec* properties = g_table<GlyphPropertiesRec>.Find(spell->m_effectMiscValue[i]);
+        const GlyphPropertiesRec* properties = g_table<GlyphPropertiesRec>.Find(spell->Effect(i).misc);
         const GlyphSlotRec* slot = g_table<GlyphSlotRec>.Find(Players::GetGlyphSlot(player, socket));
 
         if (!properties || !slot) {
@@ -8533,7 +8607,7 @@ bool Spell_C_HandleGlyphClick(int32_t socket) {
         }
 
         for (uint32_t j = 0; j < NUM_GLYPH_SLOTS; j++) {
-            if (Players::GetGlyph(player, j) == static_cast<uint32_t>(spell->m_effectMiscValue[i])) {
+            if (Players::GetGlyph(player, j) == static_cast<uint32_t>(spell->Effect(i).misc)) {
                 Spell_C_SpellFailed(s_targetingSpell, spell, SPELL_FAILED_UNIQUE_GLYPH, -1, -1, false);
                 return false;
             }
@@ -9026,15 +9100,15 @@ PendingSpellCast* Spell_C_GetDelayedTrajectoryCast() {
 }
 
 bool SpellIsCallCompanion(const SpellRec* spell) {
-    if (spell->m_effect[0] == SPELL_EFFECT_SUMMON) {
-        const SummonPropertiesRec* properties = g_table<SummonPropertiesRec>.Find(spell->m_effectMiscValueB[0]);
+    if (spell->Effect(0).kind == SPELL_EFFECT_SUMMON) {
+        const SummonPropertiesRec* properties = g_table<SummonPropertiesRec>.Find(spell->Effect(0).miscB);
 
         if (properties && properties->m_slot == SUMMON_SLOT_CRITTER) {
             return true;
         }
     }
 
-    return spell->m_effectAura[0] == SPELL_AURA_MOUNTED;
+    return spell->Effect(0).aura == SPELL_AURA_MOUNTED;
 }
 
 void Spell_C_ExpireDestLocSpellCasts(uint32_t time) {
@@ -9308,8 +9382,8 @@ static int32_t Script_CancelUnitBuff(lua_State* L) {
     const SpellRec* spell = g_table<SpellRec>.Find(Units::GetAuraSpellId(mover, slot));
 
     if (spell) {
-        for (uint32_t i = 0; i < NUM_SPELL_EFFECTS; i++) {
-            if (spell->m_effectAura[i] == SPELL_AURA_CONTROL_VEHICLE) {
+        for (uint32_t i = 0; i < spell->Effects().size(); i++) {
+            if (spell->Effect(i).aura == SPELL_AURA_CONTROL_VEHICLE) {
                 Units::VehicleExit(mover);
                 break;
             }

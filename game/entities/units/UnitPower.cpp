@@ -77,6 +77,18 @@ void Units::ModifyPredictedHealth(Unit unit, int32_t delta) {
     }
 }
 
+bool Units::HasPowerType(int32_t powerType) {
+    return powerType >= 0 && powerType < NUM_POWER_TYPES;
+}
+
+uint32_t Units::GetPower(Unit unit, int32_t powerType) {
+    return Units::HasPowerType(powerType) ? unit.Fields().unitFieldPower[powerType] : 0;
+}
+
+uint32_t Units::GetMaxPower(Unit unit, int32_t powerType) {
+    return Units::HasPowerType(powerType) ? unit.Fields().unitFieldMaxpower[powerType] : 0;
+}
+
 void Units::InitPredictedPower(Unit unit) {
     for (uint32_t i = 0; i < NUM_POWER_TYPES; i++) {
         unit.State().m_power.m_predictedPower[i] = unit.Fields().unitFieldPower[i];
@@ -96,6 +108,10 @@ int32_t Units::GetPredictedHealth(Unit unit) {
 }
 
 int32_t Units::GetPredictedPower(Unit unit, POWER_TYPE powerType) {
+    if (powerType >= NUM_POWER_TYPES) {
+        return 0;
+    }
+
     if (g_predictedPowerCVar->m_intValue) {
         return unit.State().m_power.m_predictedPower[powerType];
     }
@@ -112,7 +128,7 @@ void Units::ModifyPredictedPower(Unit unit, POWER_TYPE powerType, int32_t delta)
         return;
     }
 
-    if (powerType != unit.Fields().displayPower) {
+    if (powerType != unit.Fields().displayPower || powerType >= NUM_POWER_TYPES) {
         return;
     }
 
@@ -172,6 +188,10 @@ BOOL Packet_SMSG_POWER_UPDATE(void* param, NETMESSAGE msgId, uint32_t time, CDat
 }
 
 void Units::DoPowerRegen(Unit unit, POWER_TYPE powerType, uint32_t elapsed) {
+    if (!Units::HasPowerType(powerType)) {
+        return;
+    }
+
     if (Units::IsActivePlayer(unit) && (Player::From(unit).PlayerData().m_powerRegenDisabledMask & (1 << powerType))) {
         return;
     }
@@ -192,7 +212,7 @@ void Units::DoPowerRegen(Unit unit, POWER_TYPE powerType, uint32_t elapsed) {
         if (channelSpell) {
             const SpellRec* spell = g_table<SpellRec>.Find(channelSpell);
 
-            if (spell && !(spell->m_attributesExB & SPELL_ATTR2::SPELL_ATTR2_DONT_BLOCK_MANA_REGEN) && !spell->m_powerType && Spell_C_GetPowerCost(spell, unit) > 0) {
+            if (spell && !(spell->m_attributesExB & SPELL_ATTR2::SPELL_ATTR2_DONT_BLOCK_MANA_REGEN) && Spell_C_GetPowerType(spell, unit) == POWER_TYPE_MANA && Spell_C_GetPowerCost(spell, unit) > 0) {
                 interrupted = true;
             }
         }
@@ -360,6 +380,10 @@ float Units::GetPowerRegenBase(POWER_TYPE powerType, uint8_t inCombat) {
 }
 
 float Units::GetPowerRegen(Unit unit, POWER_TYPE powerType, bool inCombat) {
+    if (!Units::HasPowerType(powerType)) {
+        return 0.0f;
+    }
+
     if (inCombat) {
         return Units::GetPowerRegenBase(powerType, 1) + unit.Fields().unitFieldPowerRegenInterruptedFlatModifier[powerType];
     }

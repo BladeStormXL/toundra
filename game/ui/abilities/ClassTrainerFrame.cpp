@@ -393,8 +393,8 @@ void CGClassTrainer::RefreshList() {
         int32_t total = 0;
         int32_t known = 0;
 
-        for (uint32_t e = 0; e < NUM_SPELL_EFFECTS; e++) {
-            int32_t effect = spell->m_effect[e];
+        for (uint32_t e = 0; e < spell->Effects().size(); e++) {
+            int32_t effect = spell->Effect(e).kind;
 
             if (!effect) {
                 continue;
@@ -409,7 +409,7 @@ void CGClassTrainer::RefreshList() {
                 for (int32_t i = 0; i < NUM_PLAYER_SKILLS; i++) {
                     uint16_t skillId = Units::IsActivePlayer(player) ? player.PlayerData().m_playerSkillInfo[i].m_skillId : 0;
 
-                    if (skillId == spell->m_effectMiscValue[e]) {
+                    if (skillId == spell->Effect(e).misc) {
                         uint16_t step = Units::IsActivePlayer(player) ? player.PlayerData().m_playerSkillInfo[i].m_step : 0;
 
                         if (step >= maxPoints) {
@@ -425,8 +425,8 @@ void CGClassTrainer::RefreshList() {
 
             int32_t spellId;
 
-            if (effect == SPELL_EFFECT_LEARN_SPELL && spell->m_implicitTargetA[e] != SPELL_IMPLICIT_TARGET::TARGET_UNIT_PET) {
-                spellId = spell->m_effectTriggerSpell[e];
+            if (effect == SPELL_EFFECT_LEARN_SPELL && spell->Effect(e).targetA != SPELL_IMPLICIT_TARGET::TARGET_UNIT_PET) {
+                spellId = spell->Effect(e).triggerSpell;
                 teaches = true;
             } else {
                 if (teaches) {
@@ -483,8 +483,8 @@ void CGClassTrainer::RefreshList() {
             const SpellRec* stepSpell = g_table<SpellRec>.Find(CGClassTrainer::m_services.m_data[s]->stepSpellID);
 
             if (stepSpell) {
-                for (uint32_t e = 0; e < NUM_SPELL_EFFECTS; e++) {
-                    if (stepSpell->m_effect[e] == SPELL_EFFECT_SKILL_STEP && stepSpell->m_effectMiscValue[e] == CGClassTrainer::m_services.m_data[s]->skillReq) {
+                for (uint32_t e = 0; e < stepSpell->Effects().size(); e++) {
+                    if (stepSpell->Effect(e).kind == SPELL_EFFECT_SKILL_STEP && stepSpell->Effect(e).misc == CGClassTrainer::m_services.m_data[s]->skillReq) {
                         int32_t minPoints;
                         int32_t maxPoints;
                         Spell_C_GetMinMaxPoints(stepSpell, e, &minPoints, &maxPoints, 0, 0, 0, 0);
@@ -680,8 +680,8 @@ static int32_t GetSkillLineFromService(int32_t spellId) {
 
     int32_t effect = -1;
 
-    for (int32_t i = 0; i < NUM_SPELL_EFFECTS; i++) {
-        if (spell->m_effect[i] == SPELL_EFFECT_LEARN_SPELL && spell->m_implicitTargetA[i] != SPELL_IMPLICIT_TARGET::TARGET_UNIT_PET) {
+    for (uint32_t i = 0; i < spell->Effects().size(); i++) {
+        if (spell->Effect(i).kind == SPELL_EFFECT_LEARN_SPELL && spell->Effect(i).targetA != SPELL_IMPLICIT_TARGET::TARGET_UNIT_PET) {
             effect = i;
             break;
         }
@@ -693,7 +693,7 @@ static int32_t GetSkillLineFromService(int32_t spellId) {
         return 0;
     }
 
-    return Units::GetAbilitySkillLine(player, effect < 0 ? spell->m_ID : spell->m_effectTriggerSpell[effect]);
+    return Units::GetAbilitySkillLine(player, effect < 0 ? spell->m_ID : spell->Effect(effect).triggerSpell);
 }
 
 void CGClassTrainer::AddServices(uint32_t count, const int32_t* spellIds, const int32_t* moneyCosts, const int32_t* const* pointCosts, const uint8_t* levelReqs, const int32_t* skillReqs, const int32_t* skillRankReqs, const int32_t* stepSpells, const int32_t* const* abilityReqs, const uint8_t* states, const char* greeting) {
@@ -734,8 +734,8 @@ void CGClassTrainer::AddServices(uint32_t count, const int32_t* spellIds, const 
                 if (spell->m_attributes & SPELL_ATTR0::SPELL_ATTR0_PASSIVE) {
                     skillLine = 3;
                 } else {
-                    for (int32_t j = 0; j < NUM_SPELL_EFFECTS; j++) {
-                        if (spell->m_effect[j] == SPELL_EFFECT_SKILL_STEP) {
+                    for (uint32_t j = 0; j < spell->Effects().size(); j++) {
+                        if (spell->Effect(j).kind == SPELL_EFFECT_SKILL_STEP) {
                             skillLine = 1;
                             break;
                         }
@@ -947,8 +947,8 @@ static int32_t Script_IsTrainerServiceSkillStep(lua_State* L) {
             const SpellRec* spell = g_table<SpellRec>.Find(service->spellID);
 
             if (spell) {
-                for (uint32_t i = 0; i < NUM_SPELL_EFFECTS; i++) {
-                    if (spell->m_effect[i] == SPELL_EFFECT_SKILL_STEP) {
+                for (uint32_t i = 0; i < spell->Effects().size(); i++) {
+                    if (spell->Effect(i).kind == SPELL_EFFECT_SKILL_STEP) {
                         lua_pushnumber(L, 1.0);
                         return 1;
                     }
@@ -1022,8 +1022,8 @@ static int32_t Script_GetTrainerServiceSkillLine(lua_State* L) {
         const SpellRec* spell = g_table<SpellRec>.Find(service->spellID);
 
         if (spell) {
-            for (uint32_t i = 0; i < NUM_SPELL_EFFECTS; i++) {
-                int32_t effect = spell->m_effect[i];
+            for (uint32_t i = 0; i < spell->Effects().size(); i++) {
+                int32_t effect = spell->Effect(i).kind;
 
                 if (!effect) {
                     continue;
@@ -1032,9 +1032,9 @@ static int32_t Script_GetTrainerServiceSkillLine(lua_State* L) {
                 const SkillLineRec* skill;
 
                 if (effect == SPELL_EFFECT_SKILL_STEP) {
-                    skill = g_table<SkillLineRec>.Find(spell->m_effectMiscValue[i]);
+                    skill = g_table<SkillLineRec>.Find(spell->Effect(i).misc);
                 } else {
-                    int32_t spellId = effect != SPELL_EFFECT_LEARN_SPELL || spell->m_implicitTargetA[i] == SPELL_IMPLICIT_TARGET::TARGET_UNIT_PET ? spell->m_ID : spell->m_effectTriggerSpell[i];
+                    int32_t spellId = effect != SPELL_EFFECT_LEARN_SPELL || spell->Effect(i).targetA == SPELL_IMPLICIT_TARGET::TARGET_UNIT_PET ? spell->m_ID : spell->Effect(i).triggerSpell;
                     const SkillLineAbilityRec* ability = SpellTableLookupAbility(player.Fields().raceID, player.Fields().classId, spellId);
 
                     if (!ability) {
@@ -1164,7 +1164,7 @@ static int32_t Script_GetTrainerServiceIcon(lua_State* L) {
 
     std::optional<ItemRec> item;
 
-    if (CGClassTrainer::m_trainerType == TRAINER_TYPE_TRADESKILLS && (spell->m_effect[0] == SPELL_EFFECT_CREATE_ITEM || spell->m_effect[0] == SPELL_EFFECT_CREATE_ITEM_2 || spell->m_effect[0] == SPELL_EFFECT_CREATE_RANDOM_ITEM) && (item = Items::RowOf(spell->m_effectItemType[0]))) {
+    if (CGClassTrainer::m_trainerType == TRAINER_TYPE_TRADESKILLS && (spell->Effect(0).kind == SPELL_EFFECT_CREATE_ITEM || spell->Effect(0).kind == SPELL_EFFECT_CREATE_ITEM_2 || spell->Effect(0).kind == SPELL_EFFECT_CREATE_RANDOM_ITEM) && (item = Items::RowOf(spell->Effect(0).item))) {
         char texture[260];
         Items::GetInventoryArtPath(texture, sizeof(texture), item->m_displayInfoID);
         lua_pushstring(L, texture);
@@ -1289,8 +1289,8 @@ static int32_t Script_GetTrainerServiceStepReq(lua_State* L) {
             met = 0;
             int32_t effect;
 
-            for (effect = 0; effect < NUM_SPELL_EFFECTS; effect++) {
-                if (spell->m_effect[effect] == SPELL_EFFECT_SKILL_STEP) {
+            for (effect = 0; effect < spell->Effects().size(); effect++) {
+                if (spell->Effect(effect).kind == SPELL_EFFECT_SKILL_STEP) {
                     break;
                 }
             }
@@ -1299,7 +1299,7 @@ static int32_t Script_GetTrainerServiceStepReq(lua_State* L) {
                 for (int32_t i = 0; i < NUM_PLAYER_SKILLS; i++) {
                     uint16_t skillId = Units::IsActivePlayer(player) ? player.PlayerData().m_playerSkillInfo[i].m_skillId : 0;
 
-                    if (skillId == spell->m_effectMiscValue[effect]) {
+                    if (skillId == spell->Effect(effect).misc) {
                         int32_t minPoints;
                         int32_t maxPoints;
                         Spell_C_GetMinMaxPoints(spell, effect, &minPoints, &maxPoints, 0, 0, 0, 0);
@@ -1352,10 +1352,10 @@ static int32_t Script_GetTrainerServiceDescription(lua_State* L) {
                 return 1;
             }
 
-            if ((spell->m_attributes & SPELL_ATTR0::SPELL_ATTR0_IS_TRADESKILL) && (spell->m_effect[0] == SPELL_EFFECT_CREATE_ITEM || spell->m_effect[0] == SPELL_EFFECT_CREATE_ITEM_2 || spell->m_effect[0] == SPELL_EFFECT_CREATE_RANDOM_ITEM) && spell->m_effectItemType[0]) {
+            if ((spell->m_attributes & SPELL_ATTR0::SPELL_ATTR0_IS_TRADESKILL) && (spell->Effect(0).kind == SPELL_EFFECT_CREATE_ITEM || spell->Effect(0).kind == SPELL_EFFECT_CREATE_ITEM_2 || spell->Effect(0).kind == SPELL_EFFECT_CREATE_RANDOM_ITEM) && spell->Effect(0).item) {
                 WOWGUID guid;
                 guid.m_guid = static_cast<uint32_t>(spell->m_ID) | WOWGUID_SPELL_QUERY_TAG;
-                ItemStats_C* stats = g_itemDBCache.GetRecord(spell->m_effectItemType[0], guid, TrainerItemCallback, nullptr, false);
+                ItemStats_C* stats = g_itemDBCache.GetRecord(spell->Effect(0).item, guid, TrainerItemCallback, nullptr, false);
 
                 if (stats && stats->m_description && *stats->m_description) {
                     lua_pushstring(L, stats->m_description);
@@ -1384,8 +1384,8 @@ static int32_t Script_GetTrainerServiceStepIncrease(lua_State* L) {
         if (spell) {
             int32_t effect;
 
-            for (effect = 0; effect < NUM_SPELL_EFFECTS; effect++) {
-                if (spell->m_effect[effect] == SPELL_EFFECT_SKILL_STEP) {
+            for (effect = 0; effect < spell->Effects().size(); effect++) {
+                if (spell->Effect(effect).kind == SPELL_EFFECT_SKILL_STEP) {
                     break;
                 }
             }
@@ -1399,8 +1399,8 @@ static int32_t Script_GetTrainerServiceStepIncrease(lua_State* L) {
                 if (step) {
                     int32_t stepEffect;
 
-                    for (stepEffect = 0; stepEffect < NUM_SPELL_EFFECTS; stepEffect++) {
-                        if (step->m_effect[stepEffect] == SPELL_EFFECT_SKILL_STEP) {
+                    for (stepEffect = 0; stepEffect < step->Effects().size(); stepEffect++) {
+                        if (step->Effect(stepEffect).kind == SPELL_EFFECT_SKILL_STEP) {
                             break;
                         }
                     }
@@ -1415,7 +1415,7 @@ static int32_t Script_GetTrainerServiceStepIncrease(lua_State* L) {
                 int32_t increase = maxPoints - previous;
                 const SkillLineRec* skillLine;
 
-                if (maxPoints != previous && (skillLine = g_table<SkillLineRec>.Find(spell->m_effectMiscValue[effect]))) {
+                if (maxPoints != previous && (skillLine = g_table<SkillLineRec>.Find(spell->Effect(effect).misc))) {
                     char format[256];
                     char text[256];
                     SStrCopy(format, FrameScript_GetFormat("INCREASE_POTENTIAL", -1, GENDER_NOT_APPLICABLE), sizeof(format));
@@ -1596,12 +1596,12 @@ static int32_t Script_GetTrainerServiceItemLink(lua_State* L) {
     if (index < CGClassTrainer::m_numServices && (service = CGClassTrainer::m_services.m_data[index])) {
         const SpellRec* spell = g_table<SpellRec>.Find(service->spellID);
 
-        if (spell && CGClassTrainer::m_trainerType == TRAINER_TYPE_TRADESKILLS && (spell->m_effect[0] == SPELL_EFFECT_CREATE_ITEM || spell->m_effect[0] == SPELL_EFFECT_CREATE_ITEM_2 || spell->m_effect[0] == SPELL_EFFECT_CREATE_RANDOM_ITEM) && spell->m_effectItemType[0]) {
+        if (spell && CGClassTrainer::m_trainerType == TRAINER_TYPE_TRADESKILLS && (spell->Effect(0).kind == SPELL_EFFECT_CREATE_ITEM || spell->Effect(0).kind == SPELL_EFFECT_CREATE_ITEM_2 || spell->Effect(0).kind == SPELL_EFFECT_CREATE_RANDOM_ITEM) && spell->Effect(0).item) {
             WOWGUID none = WOWGUID();
-            ItemStats_C* stats = g_itemDBCache.GetRecord(spell->m_effectItemType[0], none, nullptr, nullptr, false);
+            ItemStats_C* stats = g_itemDBCache.GetRecord(spell->Effect(0).item, none, nullptr, nullptr, false);
 
             if (stats) {
-                lua_pushstring(L, CGTooltip::GetItemHyperlinkString(spell->m_effectItemType[0], stats->m_quality, 0, 0, 0));
+                lua_pushstring(L, CGTooltip::GetItemHyperlinkString(spell->Effect(0).item, stats->m_quality, 0, 0, 0));
                 return 1;
             }
         }

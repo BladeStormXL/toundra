@@ -793,8 +793,8 @@ void CGPetInfo::FindPossessedSpell() {
             continue;
         }
 
-        for (uint32_t j = 0; j < NUM_SPELL_EFFECTS; j++) {
-            int32_t auraType = spell->m_effectAura[j];
+        for (uint32_t j = 0; j < spell->Effects().size(); j++) {
+            int32_t auraType = spell->Effect(j).aura;
 
             if (auraType == SPELL_AURA_MOD_POSSESS || auraType == SPELL_AURA_MOD_POSSESS_PET || auraType == SPELL_AURA_MOD_CHARM || (auraType == SPELL_AURA_CONTROL_VEHICLE && onCharmVehicle)) {
                 CGPetInfo::SetPossessedSpell(aura->m_spellId);
@@ -802,12 +802,12 @@ void CGPetInfo::FindPossessedSpell() {
             }
         }
 
-        for (uint32_t j = 0; j < NUM_SPELL_EFFECTS; j++) {
-            if (spell->m_effect[j] != SPELL_EFFECT_SUMMON) {
+        for (uint32_t j = 0; j < spell->Effects().size(); j++) {
+            if (spell->Effect(j).kind != SPELL_EFFECT_SUMMON) {
                 continue;
             }
 
-            const SummonPropertiesRec* properties = g_table<SummonPropertiesRec>.Find(spell->m_effectMiscValueB[j]);
+            const SummonPropertiesRec* properties = g_table<SummonPropertiesRec>.Find(spell->Effect(j).miscB);
 
             if (properties && properties->m_control == SUMMON_CONTROL_POSSESSED) {
                 CGPetInfo::SetPossessedSpell(aura->m_spellId);

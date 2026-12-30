@@ -207,7 +207,7 @@ void CGTradeSkillInfo::ClearItemCallbacks() {
         const SpellRec* spell = g_table<SpellRec>.Find(CGTradeSkillInfo::m_displayList.m_data[i]->spellID);
 
         if (spell) {
-            g_itemDBCache.CancelCallback(spell->m_effectItemType[0], TradeSkillListItemCallback, nullptr);
+            g_itemDBCache.CancelCallback(spell->Effect(0).item, TradeSkillListItemCallback, nullptr);
         }
     }
 
@@ -457,10 +457,10 @@ void CGTradeSkillInfo::RefreshList(int32_t full) {
                 }
             }
 
-            if ((spell->m_effect[0] == SPELL_EFFECT_CREATE_ITEM || spell->m_effect[0] == SPELL_EFFECT_CREATE_ITEM_2 || spell->m_effect[0] == SPELL_EFFECT_CREATE_RANDOM_ITEM) && spell->m_effectItemType[0]) {
+            if ((spell->Effect(0).kind == SPELL_EFFECT_CREATE_ITEM || spell->Effect(0).kind == SPELL_EFFECT_CREATE_ITEM_2 || spell->Effect(0).kind == SPELL_EFFECT_CREATE_RANDOM_ITEM) && spell->Effect(0).item) {
                 WOWGUID requester;
                 requester.m_guid = static_cast<uint32_t>(spellId) | WOWGUID_SPELL_QUERY_TAG;
-                ItemStats_C* stats = g_itemDBCache.GetRecord(spell->m_effectItemType[0], requester, TradeSkillListItemCallback, nullptr, false);
+                ItemStats_C* stats = g_itemDBCache.GetRecord(spell->Effect(0).item, requester, TradeSkillListItemCallback, nullptr, false);
 
                 if (!stats) {
                     CGTradeSkillInfo::m_itemsPending++;
@@ -888,7 +888,7 @@ bool CGTradeSkillInfo::GetTradeSkillListLink(int32_t spellId, char* buffer, uint
 
     const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
-    if (!spell || spell->m_effect[0] != SPELL_EFFECT_TRADE_SKILL) {
+    if (!spell || spell->Effect(0).kind != SPELL_EFFECT_TRADE_SKILL) {
         return false;
     }
 
@@ -958,7 +958,7 @@ bool Profession_FilterSpell(int32_t spellId, int32_t minLevel, int32_t maxLevel,
     }
 
     WOWGUID none = WOWGUID();
-    ItemStats_C* stats = g_itemDBCache.GetRecord(spell->m_effectItemType[0], none, nullptr, nullptr, false);
+    ItemStats_C* stats = g_itemDBCache.GetRecord(spell->Effect(0).item, none, nullptr, nullptr, false);
 
     if (stats && ((minLevel && static_cast<int32_t>(stats->m_requiredLevel) < minLevel) || (maxLevel && static_cast<int32_t>(stats->m_requiredLevel) > maxLevel))) {
         return false;
@@ -1658,7 +1658,7 @@ static int32_t Script_GetTradeSkillInfo(lua_State* L) {
 
                 const SkillLineRec* skillLine;
 
-                if (spell->m_effect[0] == SPELL_EFFECT_CREATE_ITEM || spell->m_effect[0] == SPELL_EFFECT_CREATE_ITEM_2 || spell->m_effect[0] == SPELL_EFFECT_CREATE_RANDOM_ITEM || !(skillLine = g_table<SkillLineRec>.Find(CGTradeSkillInfo::m_skillLineID))) {
+                if (spell->Effect(0).kind == SPELL_EFFECT_CREATE_ITEM || spell->Effect(0).kind == SPELL_EFFECT_CREATE_ITEM_2 || spell->Effect(0).kind == SPELL_EFFECT_CREATE_RANDOM_ITEM || !(skillLine = g_table<SkillLineRec>.Find(CGTradeSkillInfo::m_skillLineID))) {
                     lua_pushnil(L);
                 } else {
                     lua_pushstring(L, skillLine->m_alternateVerb);
@@ -1690,8 +1690,8 @@ static int32_t Script_GetTradeSkillIcon(lua_State* L) {
         const SpellRec* spell = g_table<SpellRec>.Find(info->spellID);
 
         if (spell) {
-            if ((spell->m_effect[0] == SPELL_EFFECT_CREATE_ITEM || spell->m_effect[0] == SPELL_EFFECT_CREATE_ITEM_2 || spell->m_effect[0] == SPELL_EFFECT_CREATE_RANDOM_ITEM) && spell->m_effectItemType[0]) {
-                const std::optional<ItemRec> item = Items::RowOf(spell->m_effectItemType[0]);
+            if ((spell->Effect(0).kind == SPELL_EFFECT_CREATE_ITEM || spell->Effect(0).kind == SPELL_EFFECT_CREATE_ITEM_2 || spell->Effect(0).kind == SPELL_EFFECT_CREATE_RANDOM_ITEM) && spell->Effect(0).item) {
+                const std::optional<ItemRec> item = Items::RowOf(spell->Effect(0).item);
 
                 if (item) {
                     char texture[260];
@@ -1837,8 +1837,8 @@ static int32_t Script_GetTradeSkillItemLink(lua_State* L) {
     char buffer[1024];
     ItemStats_C* stats;
 
-    if (spell->m_effect[0] == SPELL_EFFECT_CREATE_ITEM || spell->m_effect[0] == SPELL_EFFECT_CREATE_ITEM_2 || spell->m_effect[0] == SPELL_EFFECT_CREATE_RANDOM_ITEM) {
-        int32_t itemId = spell->m_effectItemType[0];
+    if (spell->Effect(0).kind == SPELL_EFFECT_CREATE_ITEM || spell->Effect(0).kind == SPELL_EFFECT_CREATE_ITEM_2 || spell->Effect(0).kind == SPELL_EFFECT_CREATE_RANDOM_ITEM) {
+        int32_t itemId = spell->Effect(0).item;
         WOWGUID none = WOWGUID();
 
         if ((stats = g_itemDBCache.GetRecord(itemId, none, nullptr, nullptr, false))) {

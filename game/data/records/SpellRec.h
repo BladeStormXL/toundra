@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <span>
 #include "engine/formats/tables/StockRows.h"
 #include <windows.h>
 #include "game/spells/SpellEnums.h"
@@ -14,6 +15,42 @@ class SpellDurationRec;
 class SpellRadiusRec;
 class SpellRangeRec;
 struct SpellValues;
+
+/// One of the things a spell does.
+struct SpellEffect {
+    int32_t kind; // SPELL_EFFECT_; 0: nothing
+    int32_t dieSides;
+    float pointsPerLevel;
+    int32_t basePoints;
+    int32_t mechanic;
+    SPELL_IMPLICIT_TARGET targetA;
+    SPELL_IMPLICIT_TARGET targetB;
+    int32_t radiusIndex; // SpellRadius; 0 in a given spell, whose radius is a value: ask RadiusRow
+    int32_t aura; // SPELL_AURA_, of an effect that puts one on
+    int32_t auraPeriod;
+    float amplitude;
+    int32_t chainTargets;
+    int32_t item;
+    int32_t misc;
+    int32_t miscB;
+    int32_t triggerSpell;
+    float pointsPerCombo;
+    int32_t classMask [NUM_SPELL_CLASSES_MASK]; // the spells of the class it changes, against SpellRec::m_spellClassMask
+    float chainAmplitude;
+    float bonusCoefficient;
+};
+
+/// One of the things a caster pays for a spell. A spell of the 3.3.5 file has one.
+struct SpellCost {
+    int32_t powerType = 0;
+    int32_t cost = 0;
+    int32_t costPerLevel = 0;
+    int32_t costPercent = 0; // of the base power
+    int32_t perSecond = 0;
+    int32_t perSecondPerLevel = 0;
+    int32_t requiredAura = 0; // the spell whose aura the caster needs for this cost to count; 0: it always does
+    const char* text = "";    // the name of the text of the interface for a power the client has no name for
+};
 
 class SpellRec {
     public:
@@ -158,26 +195,8 @@ class SpellRec {
     int32_t m_equippedItemClass;
     int32_t m_equippedItemSubclass;
     int32_t m_equippedItemInvTypes;
-    int32_t m_effect [NUM_SPELL_EFFECTS];
-    int32_t m_effectDieSides [NUM_SPELL_EFFECTS];
-    float m_effectRealPointsPerLevel [NUM_SPELL_EFFECTS];
-    int32_t m_effectBasePoints [NUM_SPELL_EFFECTS];
-    int32_t m_effectMechanic [NUM_SPELL_EFFECTS];
-    SPELL_IMPLICIT_TARGET m_implicitTargetA [NUM_SPELL_EFFECTS];
-    SPELL_IMPLICIT_TARGET m_implicitTargetB [NUM_SPELL_EFFECTS];
-    int32_t m_effectRadiusIndex [NUM_SPELL_EFFECTS];
-    int32_t m_effectAura [NUM_SPELL_EFFECTS];
-    int32_t m_effectAuraPeriod [NUM_SPELL_EFFECTS];
-    float m_effectAmplitude [NUM_SPELL_EFFECTS];
-    int32_t m_effectChainTargets [NUM_SPELL_EFFECTS];
-    int32_t m_effectItemType [NUM_SPELL_EFFECTS];
-    int32_t m_effectMiscValue [NUM_SPELL_EFFECTS];
-    int32_t m_effectMiscValueB [NUM_SPELL_EFFECTS];
-    int32_t m_effectTriggerSpell [NUM_SPELL_EFFECTS];
-    float m_effectPointsPerCombo [NUM_SPELL_EFFECTS];
-    int32_t m_effectSpellClassMaskA [NUM_SPELL_EFFECTS];
-    int32_t m_effectSpellClassMaskB [NUM_SPELL_EFFECTS];
-    int32_t m_effectSpellClassMaskC [NUM_SPELL_EFFECTS];
+    /// Those of a spell of the 3.3.5 file, which has three, some of them empty. Ask Effects() and Effect(): a given spell has others.
+    SpellEffect m_fileEffects [NUM_SPELL_EFFECTS];
     int32_t m_spellVisualID [NUM_SPELL_VISUALS];
     int32_t m_spellIconID;
     int32_t m_activeIconID;
@@ -196,7 +215,6 @@ class SpellRec {
     SPELL_DAMAGE_CLASS m_defenseType;
     int32_t m_preventionType; // SPELL_PREVENTION_TYPE
     int32_t m_stanceBarOrder;
-    float m_effectChainAmplitude [NUM_SPELL_EFFECTS];
     int32_t m_minFactionID;
     int32_t m_minReputation;
     int32_t m_requiredAuraVision;
@@ -206,17 +224,26 @@ class SpellRec {
     int32_t m_runeCostID;
     int32_t m_spellMissileID;
     int32_t m_powerDisplayID;
-    float m_effectBonusCoefficient [NUM_SPELL_EFFECTS];
     int32_t m_descriptionVariablesID;
     int32_t m_difficulty;
     /// What a spell an extension gave says by value; null for a spell of the 3.3.5 file. The functions below look at it, and nobody else.
     const SpellValues* m_given = nullptr;
 
+    /// Its effects by their places, MAX_SPELL_EFFECTS at most. An empty one, of kind 0, does nothing: the places of a spell may have holes.
+    std::span<const SpellEffect> Effects() const;
+    /// The effect at a place; one that does nothing when the spell has none there. The first says what the spell mainly is.
+    const SpellEffect& Effect(uint32_t place) const;
+
     /// The rows of the small tables this spell names, or the values it was given with. Null: it has none.
     const SpellCastTimesRec* CastTimeRow() const;
     const SpellDurationRec* DurationRow() const;
     const SpellRangeRec* RangeRow() const;
+    /// Null too for a place where it has no effect.
     const SpellRadiusRec* RadiusRow(uint32_t effect) const;
+
+    /// What it costs, in the order the costs are looked at; one at least. Which of them count depends on the caster: Spell_C_GetCost.
+    uint32_t CostCount() const;
+    SpellCost Cost(uint32_t place) const;
 
     /// The path of its icon, or the number of its file in digits; null: it has none. `isActive`: the one it shows while it is on, when
     /// it has another for that.
@@ -226,7 +253,6 @@ class SpellRec {
     static bool HasAura(const SpellRec* spell, int32_t aura);
     static int32_t IsHelpfulOrHarmful(const SpellRec* srec);
     static bool WillSummonCritter(const SpellRec* spell);
-    static const int32_t* GetClassMask(const SpellRec* spell, int32_t effectIndex);
     static bool IsAffectedBy(const SpellRec* spell, const SpellRec* modifier, int32_t effect);
     static bool UsableInShapeshift(const SpellRec* spell, int32_t form);
     static bool NotUsableInShapeshiftForm(const SpellRec* spell, int32_t form);
@@ -294,26 +320,24 @@ class SpellRec {
             &SpellRec::m_equippedItemClass,
             &SpellRec::m_equippedItemSubclass,
             &SpellRec::m_equippedItemInvTypes,
-            &SpellRec::m_effect,
-            &SpellRec::m_effectDieSides,
-            &SpellRec::m_effectRealPointsPerLevel,
-            &SpellRec::m_effectBasePoints,
-            &SpellRec::m_effectMechanic,
-            &SpellRec::m_implicitTargetA,
-            &SpellRec::m_implicitTargetB,
-            &SpellRec::m_effectRadiusIndex,
-            &SpellRec::m_effectAura,
-            &SpellRec::m_effectAuraPeriod,
-            &SpellRec::m_effectAmplitude,
-            &SpellRec::m_effectChainTargets,
-            &SpellRec::m_effectItemType,
-            &SpellRec::m_effectMiscValue,
-            &SpellRec::m_effectMiscValueB,
-            &SpellRec::m_effectTriggerSpell,
-            &SpellRec::m_effectPointsPerCombo,
-            &SpellRec::m_effectSpellClassMaskA,
-            &SpellRec::m_effectSpellClassMaskB,
-            &SpellRec::m_effectSpellClassMaskC,
+            Formats::Each(&SpellRec::m_fileEffects, &SpellEffect::kind),
+            Formats::Each(&SpellRec::m_fileEffects, &SpellEffect::dieSides),
+            Formats::Each(&SpellRec::m_fileEffects, &SpellEffect::pointsPerLevel),
+            Formats::Each(&SpellRec::m_fileEffects, &SpellEffect::basePoints),
+            Formats::Each(&SpellRec::m_fileEffects, &SpellEffect::mechanic),
+            Formats::Each(&SpellRec::m_fileEffects, &SpellEffect::targetA),
+            Formats::Each(&SpellRec::m_fileEffects, &SpellEffect::targetB),
+            Formats::Each(&SpellRec::m_fileEffects, &SpellEffect::radiusIndex),
+            Formats::Each(&SpellRec::m_fileEffects, &SpellEffect::aura),
+            Formats::Each(&SpellRec::m_fileEffects, &SpellEffect::auraPeriod),
+            Formats::Each(&SpellRec::m_fileEffects, &SpellEffect::amplitude),
+            Formats::Each(&SpellRec::m_fileEffects, &SpellEffect::chainTargets),
+            Formats::Each(&SpellRec::m_fileEffects, &SpellEffect::item),
+            Formats::Each(&SpellRec::m_fileEffects, &SpellEffect::misc),
+            Formats::Each(&SpellRec::m_fileEffects, &SpellEffect::miscB),
+            Formats::Each(&SpellRec::m_fileEffects, &SpellEffect::triggerSpell),
+            Formats::Each(&SpellRec::m_fileEffects, &SpellEffect::pointsPerCombo),
+            Formats::EachFirstOf<NUM_FILE_CLASS_MASK_WORDS>(&SpellRec::m_fileEffects, &SpellEffect::classMask),
             &SpellRec::m_spellVisualID,
             &SpellRec::m_spellIconID,
             &SpellRec::m_activeIconID,
@@ -327,12 +351,12 @@ class SpellRec {
             &SpellRec::m_startRecoveryTime,
             &SpellRec::m_maxTargetLevel,
             &SpellRec::m_spellClassSet,
-            &SpellRec::m_spellClassMask,
+            Formats::FirstOf<NUM_FILE_CLASS_MASK_WORDS>(&SpellRec::m_spellClassMask),
             &SpellRec::m_maxTargets,
             &SpellRec::m_defenseType,
             &SpellRec::m_preventionType,
             &SpellRec::m_stanceBarOrder,
-            &SpellRec::m_effectChainAmplitude,
+            Formats::Each(&SpellRec::m_fileEffects, &SpellEffect::chainAmplitude),
             &SpellRec::m_minFactionID,
             &SpellRec::m_minReputation,
             &SpellRec::m_requiredAuraVision,
@@ -342,7 +366,7 @@ class SpellRec {
             &SpellRec::m_runeCostID,
             &SpellRec::m_spellMissileID,
             &SpellRec::m_powerDisplayID,
-            &SpellRec::m_effectBonusCoefficient,
+            Formats::Each(&SpellRec::m_fileEffects, &SpellEffect::bonusCoefficient),
             &SpellRec::m_descriptionVariablesID,
             &SpellRec::m_difficulty);
     }

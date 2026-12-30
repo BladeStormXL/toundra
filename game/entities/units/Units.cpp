@@ -1692,15 +1692,15 @@ void Units::FillPartyMemberPetState(Unit unit, CGPartyPetState* state) {
     state->m_maxHealth = unit.Fields().unitFieldMaxhealth;
     uint8_t powerType = unit.Fields().displayPower;
     state->m_powerType = powerType;
-    state->m_power = unit.Fields().unitFieldPower[powerType];
-    state->m_maxPower = unit.Fields().unitFieldMaxpower[powerType];
+    state->m_power = Units::GetPower(unit, powerType);
+    state->m_maxPower = Units::GetMaxPower(unit, powerType);
 
     uint32_t count = 0;
 
     for (uint32_t i = 0; i < Units::GetAuraCount(unit); i++) {
         AuraData* aura = Units::GetAura(unit, i);
 
-        if (aura->m_spellId && (aura->m_flags & AURA_FLAG_EFFECT_MASK)) {
+        if (aura->m_spellId && aura->IsActive()) {
             state->m_auras[count] = aura->m_spellId;
             state->m_auraFlags[count] = aura->m_flags;
             count++;
