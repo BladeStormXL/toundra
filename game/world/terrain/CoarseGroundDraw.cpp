@@ -553,7 +553,7 @@ void CoarseGroundDraw::View::CullHorizon() {
 }
 
 bool CoarseGroundDraw::View::Replaces(const CMapChunk& chunk) {
-    const uint8_t found = this->m_tiles.empty() ? uint8_t(0) : this->m_numbers[TileOf(chunk)];
+    const uint16_t found = this->m_tiles.empty() ? uint16_t(0) : this->m_numbers[TileOf(chunk)];
 
     if (!found) {
         return false;
