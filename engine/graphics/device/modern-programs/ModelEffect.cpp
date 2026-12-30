@@ -75,8 +75,8 @@ bool IsCover(ModelEffectPart part) {
 }
 
 /// Whether the part is a light that reads no texture of its batch.
-bool IsLightOverOpaque(const ModelKind& batch, ModelEffectPart part) {
-    return part == ModelEffectPart::BodyLight && !LightReadsTextures(batch.blend);
+bool IsLightOverOpaque(ModelBlend batch, ModelEffectPart part) {
+    return part == ModelEffectPart::BodyLight && !LightReadsTextures(batch);
 }
 
 bool Multiplies(ModelBlend blend) {
@@ -254,7 +254,7 @@ bool ChooseModelEffectPrograms(const ModelKind& batch, ModelEffectPart part, Pro
             return true;
         }
 
-        if (IsLightOverOpaque(batch, part)) {
+        if (IsLightOverOpaque(batch.blend, part)) {
             programs.vertex = { LIGHT_OPAQUE_VERTEX_CONTAINER, VERTEX_COPIES + (batch.vertices == ModelVertices::InView ? GLOW_IN_VIEW : bones), Stage::Vertex };
             programs.pixel = { LIGHT_OPAQUE_CONTAINER, LitPixelEntry(batch, true), Stage::Pixel };
             return true;
@@ -302,7 +302,7 @@ uint32_t ListModelEffectInputs(const ModelKind& batch, ModelEffectPart part, std
     }
 
     inputs[count++] = ModelVertexData::Normal;
-    const bool isLightOverOpaque = IsLightOverOpaque(batch, part);
+    const bool isLightOverOpaque = IsLightOverOpaque(batch.blend, part);
     inputs[count++] = drawn.firstSet == 1 && !isLightOverOpaque ? ModelVertexData::Coordinates2 : ModelVertexData::Coordinates1;
 
     // The others name both sets always.
@@ -314,7 +314,7 @@ uint32_t ListModelEffectInputs(const ModelKind& batch, ModelEffectPart part, std
 }
 
 bool HasOwnPlaces(const ModelKind& batch, ModelEffectPart part) {
-    return IsCover(part) || (DescribeDrawnBatch(batch).firstSet == 1 && !IsLightOverOpaque(batch, part));
+    return IsCover(part) || (DescribeDrawnBatch(batch).firstSet == 1 && !IsLightOverOpaque(batch.blend, part));
 }
 
 bool FillModelEffectSurface(const SceneFrame& frame, const ModelMaterial& material, const ModelState& state, const ModelQuality& quality, std::span<const ModelPlacement> copies, const ModelEffects& effects, const ModelEffectDraw& draw, std::span<std::byte> to) {
@@ -344,6 +344,12 @@ bool FillModelEffectSurface(const SceneFrame& frame, const ModelMaterial& materi
             // The opacity of the batch comes with the vertices.
             WriteRow(WithW(effects.light->colour, 0.0f), EFFECT_ROW, to);
             WriteRow({ 1.0f, effects.light->amount, 0.0f, 0.0f }, COLOUR_ROW, to);
+
+            // The first picture is the ball then: it is laid by the normal, also where the batch has a reflection there.
+            if (IsLightOverOpaque(material.blend, draw.part)) {
+                Give(0.0f, to.subspan(offsetof(SurfaceBlock, alpha.y)));
+            }
+
             break;
 
         case ModelEffectPart::Layer:
