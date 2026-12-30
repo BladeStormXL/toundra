@@ -1,7 +1,6 @@
 #include "game/spells/SpellDensity.h"
-#include <cstdlib>
+#include <algorithm>
 #include "engine/console/ConsoleVar.h"
-#include "engine/console/IConsole.h"
 #include "engine/console/Types.h"
 #include "game/data/Tables.h"
 #include "game/data/db2/MissileRows.h"
@@ -18,22 +17,6 @@ using SpellDensity::Played;
 
 CVar* s_setting;
 CVar* s_faint;
-
-/// Between the least and the most there is a number that is no choice.
-bool Accept(CVar* cvar, const char*, const char* text, void*) {
-    const long value = strtol(text, nullptr, 10);
-
-    if (value == SpellDensity::SETTING_ESSENTIAL || value == SpellDensity::SETTING_REDUCED || value == SpellDensity::SETTING_EVERYTHING) {
-        return true;
-    }
-
-    ConsolePrintf("%s is 1, 2 or 4.", cvar->m_key.m_str);
-    return false;
-}
-
-bool IsEverything() {
-    return !s_setting || s_setting->m_intValue >= SpellDensity::SETTING_EVERYTHING;
-}
 
 bool IsFiltered(WOWGUID caster) {
     if (!caster.IsPlayer()) {
@@ -75,6 +58,14 @@ bool SpellDensity::IsOfGroup(WOWGUID guid, WOWGUID oneself) {
     return guid.IsPlayer() && guid.m_guid != oneself.m_guid && CGGameUI::IsPartyMember(guid);
 }
 
+bool SpellDensity::IsEverything() {
+    return !s_setting || s_setting->m_intValue >= SETTING_EVERYTHING;
+}
+
+Played SpellDensity::Shared(uint32_t kitId, const Played& played, std::span<const WOWGUID> givers, WOWGUID oneself) {
+    return std::ranges::all_of(givers, [oneself](WOWGUID giver) { return IsOfGroup(giver, oneself); }) ? played : Played{ kitId };
+}
+
 Played SpellDensity::OfKit(uint32_t kitId, WOWGUID caster) {
     if (IsEverything()) {
         return { kitId };
@@ -89,7 +80,7 @@ Played SpellDensity::OfMissile(const SpellVisualMissileRow& missile, WOWGUID cas
 }
 
 void SpellDensity::Register() {
-    s_setting = CVar::Register("spellVisualDensityFilterSetting", "How much is seen of the spells of the other players of the group or raid, where the newer tables say what may go: 1 the essential, 2 less, 4 everything. From the next spell on", CVAR_FLAGS::CVAR_ARCHIVE, "4", Accept,
+    s_setting = CVar::Register("spellVisualDensityFilterSetting", "How much is seen of the spells of the other players of the group or raid, where the newer tables say what may go: 1 the essential, 2 or 3 less, 4 everything. From the next spell on", CVAR_FLAGS::CVAR_ARCHIVE, "4", nullptr,
         CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Whole(SETTING_ESSENTIAL, SETTING_EVERYTHING));
     s_faint = CVar::Register("spellVisualDensityFilterAlpha", "How much is seen of a spell that spellVisualDensityFilterSetting makes less visible (0.05-1). From the next spell on", CVAR_FLAGS::CVAR_ARCHIVE, "0.35", nullptr, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Between(0.05f, 1.0f));
 }

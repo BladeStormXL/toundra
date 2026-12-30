@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <span>
 #include "game/entities/objects/WGUID.h"
 
 struct DensityFilter;
@@ -22,7 +23,7 @@ struct SpellVisualMissileRow;
  */
 namespace SpellDensity {
 
-/// The values of spellVisualDensityFilterSetting: there is no other.
+/// The values of spellVisualDensityFilterSetting. 3 has no filter of its own in the tables: it is as 2.
 enum Setting : int32_t {
     SETTING_ESSENTIAL = 1,
     SETTING_REDUCED = 2,
@@ -46,9 +47,19 @@ Played Decide(uint32_t rowId, const DensityFilter& filter, bool isOther, float f
 /// Whether this is another player of the group or raid of `oneself`.
 bool IsOfGroup(WOWGUID guid, WOWGUID oneself);
 
+/// Whether no spell is looked at.
+bool IsEverything();
+
 /// @param caster  whose spell it is; an area stands for who left it
 Played OfKit(uint32_t kitId, WOWGUID caster);
 Played OfMissile(const SpellVisualMissileRow& missile, WOWGUID caster);
+
+/// What plays for the kit of an aura. A unit shows it once for all who gave it that aura: it is whole as soon as one of them is not another
+/// of the group, whoever came first.
+///
+/// @param played  the answer for the one whose aura starts
+/// @param givers  all who gave the unit an aura of this spell
+Played Shared(uint32_t kitId, const Played& played, std::span<const WOWGUID> givers, WOWGUID oneself);
 
 /// Makes the settings.
 void Register();

@@ -1073,6 +1073,18 @@ void Drop(CGObject_C* holder, const SpellVisualEventRow& row, uint32_t spellId, 
     }
 }
 
+/// Ends what else this row started: the tints, the opacities and what is on the surface. A row that starts the same kit again takes its own
+/// back by itself; this is for one that starts less of it or another kit, which no row does as long as everything is seen.
+void DropOther(CGObject_C* holder, const SpellVisualEventRow& row, uint32_t spellId, WOWGUID caster) {
+    const WOWGUID owner = OwnerOf(row, caster);
+
+    if (Unit unit = UnitOf(holder)) {
+        NewerProcedures::End(unit, [&](const CEffect& effect) { return effect.m_newerEvent == &row && effect.m_spellId == spellId && effect.m_newerCaster == owner; });
+    }
+
+    MaterialEffects::End(holder, [&](const MaterialEffects::Origin& origin, bool) { return origin.event == &row && origin.spellId == spellId && origin.caster == owner; });
+}
+
 void PlaySoundsOfChain(const NewerVisuals::Moment& moment, const SpellVisualEventRow& row, uint32_t chainId, const Where& where) {
     for (const uint32_t soundId : NewerChains::SoundsOf(chainId)) {
         PlaySound(moment, row, soundId, where);
@@ -1124,15 +1136,26 @@ void PlayChain(const NewerVisuals::Moment& moment, const SpellVisualEventRow& ro
     effect->Release();
 }
 
-/// Shows a procedure of a kit on the unit the event is on. One at a place has no unit.
-void PlayProcedure(const NewerVisuals::Moment& moment, const SpellVisualEventRow& row, uint32_t procedureId, const Played& kit, const Where& where) {
+/// Whether the procedure of a kit draws a chain.
+bool IsChain(const SpellVisualKitEffectRow& effect) {
+    const SpellProceduralEffectRow* procedure = effect.effectType == SpellVisualKitEffectRow::TYPE_PROCEDURE ? g_table<SpellProceduralEffectRow>.Find(effect.effect) : nullptr;
+    return procedure && NewerChains::IsChain(*procedure);
+}
+
+/// Shows a procedure of a kit on the unit the event is on. One at a place has no unit. Of a kit that is less visible only the chains are: the
+/// trails of the weapons, the tints, the flashes and the opacity of the unit keep their full strength.
+///
+/// @param chains  what plays for its chains (PlayKit): one that is of another kit does not start here
+void PlayProcedure(const NewerVisuals::Moment& moment, const SpellVisualEventRow& row, uint32_t procedureId, const Played& kit, const Played& chains, const Where& where) {
     const SpellProceduralEffectRow* procedure = g_table<SpellProceduralEffectRow>.Find(procedureId);
     Unit unit = where.inWorld ? nullptr : UnitOf(where.holder);
 
     if (!procedure) {
         LeftOut(NewerVisuals::REASON_ROW_MISSING, procedureId, "the procedure row");
     } else if (NewerChains::IsChain(*procedure)) {
-        PlayChain(moment, row, NewerChains::OfProcedure(moment, *procedure, where.inWorld), kit, where);
+        if (chains.rowId == kit.rowId) {
+            PlayChain(moment, row, NewerChains::OfProcedure(moment, *procedure, where.inWorld), chains, where);
+        }
     } else if (kit.IsLeftOut()) {
         return;
     } else if (!unit || !NewerProcedures::Plays(*procedure)) {
@@ -1209,10 +1232,11 @@ bool IsSeen(uint32_t effectType) {
  * All it starts is of the row of the event, whichever kit plays: the end finds it by that row. The animations are always those of the kit of
  * the event. A cast, a channel and an aura read them from it for as long as they last, and would not know of another.
  *
- * @param only  this model of the kit alone, after its own delay; null: the whole kit, whose delayed models are put off
- * @param kit   what plays for the kit of the event
+ * @param only    this model of the kit alone, after its own delay; null: the whole kit, whose delayed models are put off
+ * @param kit     what plays for the kit of the event
+ * @param chains  the same for its chains, which are of the caster alone even where the unit shows the rest once for several
  */
-void PlayKit(const NewerVisuals::Moment& moment, const SpellVisualEventRow& row, const SpellVisualKitModelAttachRow* only, const Played& kit, const Where& where) {
+void PlayKit(const NewerVisuals::Moment& moment, const SpellVisualEventRow& row, const SpellVisualKitModelAttachRow* only, const Played& kit, const Played& chains, const Where& where) {
     if (only) {
         ShowModel(moment, row, *only, kit.seen, where);
         return;
@@ -1225,6 +1249,7 @@ void PlayKit(const NewerVisuals::Moment& moment, const SpellVisualEventRow& row,
 
     const std::span<const SpellVisualKitEffectRow* const> effects = EffectsOf(kit.rowId);
     const bool isOther = kit.rowId != static_cast<uint32_t>(row.kitId);
+    const bool hasItsChains = chains.rowId == kit.rowId;
 
     if (effects.empty() && !isOther) {
         s_counts.leftOut[NewerVisuals::REASON_KIT_EMPTY]++;
@@ -1233,6 +1258,10 @@ void PlayKit(const NewerVisuals::Moment& moment, const SpellVisualEventRow& row,
 
     if (!OneShot(row)) {
         Drop(where.holder, row, moment.spellId, moment.caster);
+
+        if (!SpellDensity::IsEverything()) {
+            DropOther(where.holder, row, moment.spellId, moment.caster);
+        }
     }
 
     s_counts.events++;
@@ -1284,7 +1313,10 @@ void PlayKit(const NewerVisuals::Moment& moment, const SpellVisualEventRow& row,
                 break;
 
             case SpellVisualKitEffectRow::TYPE_BEAM:
-                PlayChain(moment, row, NewerChains::OfBeam(moment, effect->effect, where.inWorld), kit, where);
+                if (hasItsChains) {
+                    PlayChain(moment, row, NewerChains::OfBeam(moment, effect->effect, where.inWorld), chains, where);
+                }
+
                 break;
 
             case SpellVisualKitEffectRow::TYPE_PROCEDURE:
@@ -1309,16 +1341,59 @@ void PlayKit(const NewerVisuals::Moment& moment, const SpellVisualEventRow& row,
 
     for (const SpellVisualKitEffectRow* effect : effects) {
         if (effect->effectType == SpellVisualKitEffectRow::TYPE_PROCEDURE) {
-            PlayProcedure(moment, row, effect->effect, kit, where);
+            PlayProcedure(moment, row, effect->effect, kit, chains, where);
+        }
+    }
+
+    for (const SpellVisualKitEffectRow* effect : hasItsChains ? std::span<const SpellVisualKitEffectRow* const>() : EffectsOf(chains.rowId)) {
+        if (IsChain(*effect)) {
+            PlayProcedure(moment, row, effect->effect, chains, chains, where);
+        } else if (effect->effectType == SpellVisualKitEffectRow::TYPE_BEAM) {
+            PlayChain(moment, row, NewerChains::OfBeam(moment, effect->effect, where.inWorld), chains, where);
         }
     }
 }
 
+/// Who gave the unit the auras of this spell that it shows.
+std::vector<WOWGUID> GiversOf(Unit unit, uint32_t spellId) {
+    std::vector<WOWGUID> givers;
+
+    for (uint32_t index = 0; index < Units::GetAuraCount(unit); index++) {
+        if (unit.State().m_auras->m_handItemSpellIds[index] == spellId) {
+            const WOWGUID creator = unit.State().m_auras->m_shownCreators[index];
+            givers.push_back(creator ? creator : unit->m_obj->m_guid);
+        }
+    }
+
+    return givers;
+}
+
+/// What plays for the kit of an event once the time has come, from the answer for the caster alone. A unit shows an aura once for all who gave
+/// it: that of another of the group must not take away one's own, a stranger's or a creature's. Once these are gone, what shows stays whole
+/// until the aura ends or starts again.
+Played SharedOf(const NewerVisuals::Moment& moment, const SpellVisualEventRow& row, const Played& kit) {
+    const Played whole = KitOf(row);
+
+    if (row.startEvent != Event::EVENT_AURA_START || (kit.rowId == whole.rowId && kit.seen == whole.seen)) {
+        return kit;
+    }
+
+    const Unit bearer = UnitOf(ObjectOf(moment.target));
+    return bearer ? SpellDensity::Shared(whole.rowId, kit, GiversOf(bearer, moment.spellId), ClntObjMgrGetActivePlayer()) : kit;
+}
+
 void StartRow(const NewerVisuals::Moment& moment, const SpellVisualEventRow& row, const SpellVisualKitModelAttachRow* only, const Played& kit) {
+    const Played shown = SharedOf(moment, row, kit);
+
+    // The kit has started again since, whole, and has put off this model for itself.
+    if (only && (shown.rowId != kit.rowId || shown.seen != kit.seen)) {
+        return;
+    }
+
     Where where;
 
     if (Resolve(moment, row, where, true)) {
-        PlayKit(moment, row, only, kit, where);
+        PlayKit(moment, row, only, shown, kit, where);
     }
 }
 
@@ -1379,15 +1454,8 @@ void EndChainsOfAura(CGObject_C* bearer, const SpellVisualRow& visual, uint32_t 
 
 /// Whether the unit still shows an aura of this spell that this caster gave.
 bool HasAuraOf(Unit unit, uint32_t spellId, WOWGUID caster) {
-    for (uint32_t index = 0; index < Units::GetAuraCount(unit); index++) {
-        const WOWGUID creator = unit.State().m_auras->m_shownCreators[index];
-
-        if (unit.State().m_auras->m_handItemSpellIds[index] == spellId && (creator ? creator : unit->m_obj->m_guid) == caster) {
-            return true;
-        }
-    }
-
-    return false;
+    const std::vector<WOWGUID> givers = GiversOf(unit, spellId);
+    return std::find(givers.begin(), givers.end(), caster) != givers.end();
 }
 
 /// Of an aura the unit has of another caster too, forgets what waited to start for the caster whose aura goes.
@@ -1797,7 +1865,7 @@ void StartOfEmote(CGObject_C* holder, const SpellVisualEventRow& row, const Spel
     moment.ofEmote = true;
     Where where;
     where.holder = holder;
-    PlayKit(moment, row, only, KitOf(row), where);
+    PlayKit(moment, row, only, KitOf(row), KitOf(row), where);
 }
 
 void EndOfEmote(CGObject_C* holder, const SpellVisualEventRow& row) {
