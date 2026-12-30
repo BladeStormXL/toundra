@@ -59,6 +59,7 @@ class CScriptRegion : public CScriptObject, public CLayoutFrame {
 
     CScriptRegion();
     /** What animations of an extension make of it now, or null. */
+    void DropKeptCell(); // The picture is another one than that a group of animations left.
     const AnimatedLook* GetAnimatedLook() const { return this->m_animated && this->m_animated->isActive ? &this->m_animated->look : nullptr; }
     void GetActiveAnimInfo(int32_t type, int32_t& active, int32_t& activeOfType);
     BOOL HasActiveAnimGroup();

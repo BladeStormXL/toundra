@@ -25,6 +25,7 @@ namespace TargetedAnimations {
     /** What the groups do when they end, for SetGroupEnd. */
     enum GroupEnd : uint32_t {
         KEEP_ALPHA = 0x1, // The targets of its alpha animations keep the last alpha, as if a script had set it.
+        KEEP_FRAMES = 0x2, // Those of its sheets still show the last cell, until the group plays again or the picture changes.
     };
 
     /** Whether the region has such a thing to change. */
@@ -44,6 +45,8 @@ namespace TargetedAnimations {
     void GroupBegins(CSimpleAnimGroup& group);
     /** It is over, but the scripts do not know yet. */
     void GroupEnds(CSimpleAnimGroup& group);
+    /** Asked to stop, also when it had ended before. */
+    void GroupStops(CSimpleAnimGroup& group);
     void AnimationMoves(CSimpleAnim& animation, CSimpleAnimGroup* from);
     void AnimationDies(CSimpleAnim& animation);
     void RegionDies(CScriptRegion& region);

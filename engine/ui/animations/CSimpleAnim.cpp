@@ -1374,6 +1374,10 @@ void CSimpleAnimGroup::NotifyOrderChanged(CSimpleAnim* anim, int32_t oldOrder) {
 }
 
 void CSimpleAnimGroup::Stop(bool requested) {
+    if (this->m_targetedCount) {
+        TargetedAnimations::GroupStops(*this);
+    }
+
     if (!this->m_loopState || (this->m_flags & GROUP_FLAGS::FLAG_STOPPING)) {
         return;
     }

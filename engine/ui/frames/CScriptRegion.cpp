@@ -289,6 +289,13 @@ void CScriptRegion::AddAnimAlpha(int16_t alpha) {
 void CScriptRegion::OnAnimatedLook(bool isChanged) {
 }
 
+void CScriptRegion::DropKeptCell() {
+    if (this->m_animated) {
+        this->m_animated->keptCell.reset();
+        this->m_animated->keeper = nullptr;
+    }
+}
+
 uint8_t CScriptRegion::OwnAlpha(bool isAnimated) {
     return 0xFF;
 }
