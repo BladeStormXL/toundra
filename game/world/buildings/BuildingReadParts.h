@@ -376,6 +376,19 @@ inline const char* FillPortalRefs(std::span<BuildingPortalRef> out, Bytes portal
     return nullptr;
 }
 
+/**
+ * Reads which portal references of the root are a group's own. One without any may say anything of where they start: the parts of a group
+ * that was split hold 65535 there.
+ *
+ * @param header    of the group, of GROUP_HEADER_SIZE bytes or more
+ * @return          null when the root has them all, else why it does not
+ */
+inline const char* ReadPortalRange(BuildingGroup& group, Bytes header, uint32_t portalRefCount) {
+    group.portalCount = Load<uint16_t>(header, 0x26);
+    group.portalStart = group.portalCount ? Load<uint16_t>(header, 0x24) : 0;
+    return group.portalStart + group.portalCount > portalRefCount ? "portals past the end of the root's list" : nullptr;
+}
+
 inline void FillVisibleBlocks(std::span<BuildingVisibleBlock> out, Bytes visibleBlocks) {
     for (size_t i = 0; i < out.size(); i++) {
         out[i].firstVertex = Load<uint16_t>(visibleBlocks, i * VISIBLE_BLOCK_SIZE);
