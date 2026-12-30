@@ -24,6 +24,9 @@ class ModelBoneSetFile;
  * that has none is that of the 3.3.5 files, put on as on a 3.3.5 body.
  */
 struct NewerCharacter {
+    /// The point of a newer body the buckle of a belt is laid at.
+    static constexpr MODEL_ATTACHMENT_ID BUCKLE_LINK = static_cast<MODEL_ATTACHMENT_ID>(53);
+
     /// A texture of the model that is made of several pictures.
     struct Sheet {
         /// CharacterTexture::type.
@@ -97,8 +100,6 @@ struct NewerCharacter {
     std::shared_ptr<const ItemLook> wornLooks[NUM_ITEM_SLOT];
     /// ItemLooks::Revision when `wornLooks` were last looked at.
     uint32_t looksRevision = 0;
-    /// Whether a slot may have models of a 3.3.5 look on the body.
-    bool hasStock[NUM_ITEM_SLOT] = {};
     /// The glow of each item: a row of ItemVisuals.
     int32_t visuals[NUM_ITEM_SLOT] = {};
     /// The list of choices `look` was taken with, and the one the character shows whole: CharacterChoices::RevisionOf.

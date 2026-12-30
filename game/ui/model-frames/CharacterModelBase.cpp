@@ -190,7 +190,13 @@ CM2Model* CGCharacterModelBase::GetDuplicateUnitCharacterModel(Unit unit) {
         return nullptr;
     }
 
-    return this->GetScene()->DuplicateModel(unit->m_worldModel, 0);
+    CM2Model* const copy = this->GetScene()->DuplicateModel(unit->m_worldModel, 0);
+
+    if (const CCharacterComponent* component = unit.State().m_appearance->m_characterComponent; copy && component) {
+        component->HideWornOn(*copy);
+    }
+
+    return copy;
 }
 
 void CGCharacterModelBase::OnModelLoaded(CM2Model* model) {

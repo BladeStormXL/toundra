@@ -16,6 +16,9 @@ class CCharacterComponent;
  * the list does not name, or names in a way that cannot be drawn (ChoiceFate), is said by the five numbers of the
  * character, then by its class, then by the first choice.
  *
+ * What a character wears may be hidden by subject too, at the places of WORN_PLACES (HideWorn): that is kept beside the list, for the
+ * bodies of both kinds, and lives until it is taken back or Forget.
+ *
  * A list lives until Clear or Forget. What a character shows stays until the new look is whole. A list that puts another
  * body in place of the one of the model has the character made again (CharacterSubject::remake).
  *
@@ -30,6 +33,16 @@ namespace CharacterChoices {
 constexpr uint64_t CREATION = 0;
 /// The longest list.
 constexpr uint32_t LONGEST = 64;
+
+/// What becomes of what was to be hidden.
+enum class WornFate : uint8_t {
+    /// A place that is not known was named: nothing changed.
+    Refused,
+    /// Hidden, or kept for what comes.
+    Done,
+    /// The same, but the character wears a piece there that moves with the bones of its body, and is drawn.
+    InPiece,
+};
 
 struct State {
     /// Of the last Set or Clear, 0: never set. One counter for all subjects, which only grows.
@@ -81,6 +94,14 @@ uint32_t List(uint64_t subject, GivenChoice* out, ChoiceFate* fates, uint32_t ca
 uint32_t Look(uint64_t subject, GivenChoice* out, uint32_t capacity);
 
 /**
+ * Hides what the characters of a subject wear at some places, and shows it at all the others. The models alone are hidden: what else
+ * hangs at the same point is drawn. A character that is drawn changes with its present body.
+ *
+ * @param places    WORN_PLACES; 0 shows all
+ */
+WornFate HideWorn(uint64_t subject, uint32_t places);
+
+/**
  * Sets the function told when a character first shows its look whole, then each time the revision it shows changes. It
  * is called between two frames, never from inside Set or Clear, and may call both. A copy is not told, nor an item put
  * on. One function; null removes it.
@@ -88,8 +109,8 @@ uint32_t Look(uint64_t subject, GivenChoice* out, uint32_t capacity);
 void SetShown(void (*function)(uint64_t subject, uint32_t revision));
 
 /**
- * Forgets every list and the function of SetShown: who gave them goes, and the client with it. No character is changed
- * for it. The revisions go on.
+ * Forgets every list, the function of SetShown and what was hidden: who gave them goes. What the characters wear is shown again; no
+ * other thing is changed for it. The revisions go on.
  */
 void Forget();
 
@@ -97,6 +118,12 @@ void Forget();
 
 /** The list of a subject; empty when it has none. */
 std::span<const GivenChoice> Of(uint64_t subject);
+
+/** The WORN_PLACES that are hidden for a subject. */
+uint32_t HiddenOf(uint64_t subject);
+
+/** Hides on a character what is hidden for its subject. Its owner is told between two frames when that is seen. */
+void HideWornOf(CCharacterComponent& component);
 
 /** State::revision. */
 uint32_t RevisionOf(uint64_t subject);

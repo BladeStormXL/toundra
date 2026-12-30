@@ -5,7 +5,8 @@
 #include <vector>
 #include "game/entities/appearance/CharacterChoices.h"
 
-// The table "looks": the lists of choices of the characters of players, which CharacterChoices keeps and has drawn.
+// The table "looks": the lists of choices of the characters of players and what they wear that is hidden, which CharacterChoices keeps
+// and has drawn.
 
 namespace ExtensionTables {
     static_assert(EXT_LOOK_CREATION == CharacterChoices::CREATION && EXT_LOOK_CHOICES_MAX == CharacterChoices::LONGEST);
@@ -16,6 +17,8 @@ namespace ExtensionTables {
 
     static_assert(IsFate(EXT_LOOK_KEPT, ChoiceFate::Kept) && IsFate(EXT_LOOK_UNKNOWN_CHOICE, ChoiceFate::UnknownChoice) && IsFate(EXT_LOOK_OTHER_MODEL, ChoiceFate::OtherModel) && IsFate(EXT_LOOK_OPTION_MISMATCH, ChoiceFate::OptionMismatch));
     static_assert(IsFate(EXT_LOOK_DUPLICATE_OPTION, ChoiceFate::DuplicateOption) && IsFate(EXT_LOOK_NEEDS_CHOICE, ChoiceFate::NeedsChoice) && IsFate(EXT_LOOK_NOT_JUDGED, ChoiceFate::NotJudged));
+
+    static_assert(EXT_LOOK_LEFT_SHOULDER == WORN_LEFT_SHOULDER && EXT_LOOK_RIGHT_SHOULDER == WORN_RIGHT_SHOULDER && EXT_LOOK_HELMET == WORN_HELMET && EXT_LOOK_BELT_BUCKLE == WORN_BUCKLE);
 
     static void (*s_shown)(uint64_t subject, uint32_t revision);
 
@@ -119,6 +122,21 @@ namespace ExtensionTables {
         }
     }
 
+    static int ApiHideWorn(uint64_t subject, uint32_t places) {
+        if (!OnMainThread()) {
+            return 0;
+        }
+
+        switch (CharacterChoices::HideWorn(subject, places)) {
+            case CharacterChoices::WornFate::Done:
+                return 1;
+            case CharacterChoices::WornFate::InPiece:
+                return 2;
+            default:
+                return 0;
+        }
+    }
+
     void LooksForget() {
         StopServing();
         CharacterChoices::Forget();
@@ -134,5 +152,6 @@ namespace ExtensionTables {
         ApiList,
         ApiShown,
         ApiSetShown,
+        ApiHideWorn,
     };
 }

@@ -676,6 +676,10 @@ void RenderPortraitTexture(CSimpleTexture* texture, Unit unit) {
         return;
     }
 
+    if (const CCharacterComponent* component = unit.State().m_appearance->m_characterComponent) {
+        component->HideWornOn(*model);
+    }
+
     HCAMERA createdCamera = nullptr;
     HCAMERA camera;
 
