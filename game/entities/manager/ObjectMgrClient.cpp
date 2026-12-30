@@ -5,6 +5,7 @@
 #include <new>
 #include <vector>
 #include "game/entities/manager/ObjectMgrClient.h"
+#include "game/entities/effects/WorldModels.h"
 #include "game/ecs/Ecs.h"
 #include "game/data/records/MapRec.h"
 #include "game/data/db2/CreatureLooks.h"
@@ -1347,6 +1348,7 @@ static void ObjDelete(CGObject_C* object) {
     mgr->m_lazyCleanupObjects.Insert(object, hashval, key);
     s_curMgr->m_lazyCleanupFifo[object->m_typeId - 1].LinkToTail(object);
     Ecs::ObjectAbsent(object->m_entity);
+    WorldModels::UnitLeft(object->m_obj->m_guid);
 }
 
 // SMSG_UPDATE_OBJECT block type. Names follow the 0.5.3 symbols; 3.3.5 adds

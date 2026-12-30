@@ -37,6 +37,7 @@ add_library(Model2 STATIC
     ModelSkeletonFile.cpp
     ModelStockShaders.cpp
     ModelSurfaces.cpp
+    PlayedAnimation.cpp
 )
 
 target_include_directories(Model2

@@ -25,6 +25,7 @@
 #include "game/entities/vehicles/Vehicle_C.h"
 #include <cstdint>
 #include "game/entities/movement/Movement.h"
+#include "game/entities/movement/SplineMove.h"
 #include "game/entities/units/AuraData.h"
 #include "game/entities/units/Types.h"
 #include "game/entities/units/Unit.h"
@@ -144,6 +145,24 @@ static void Cast(void* object, ext_cast* out) {
     // The number of the cast the unit is in, as the script functions give it with the cast shown.
     out->cast_count = cast.m_castingSpellId ? unit.State().m_spells.m_castCount : 0;
     out->flags = (cast.m_castingSpellId || cast.m_channelSpellId) && Units::IsCastNotInterruptible(unit) ? EXT_CAST_NOT_INTERRUPTIBLE : 0;
+}
+
+// How the unit moves by itself: what carries it is no movement of its own.
+static void Motion(void* object, ext_motion* out) {
+    const CMovement_C& movement = *Unit::From(static_cast<CGObject_C*>(object)).State().m_movement;
+    const uint32_t flags = movement.m_flags;
+    const bool isFalling = (flags & MOVEMENTFLAG_FALL_MASK) != 0;
+    const bool isOnPath = movement.IsSplineMover() && !(movement.m_spline->flags & SPLINEFLAG_FROZEN);
+    // Who is thrown has no key down: the fall keeps the speed it began with, 0 for one straight up.
+    const bool isThrown = isFalling && movement.m_currentSpeed > 0.0f;
+
+    out->flags = ((flags & MOVEMENTFLAG_TRANSLATION_MASK) || isOnPath || isThrown ? EXT_MOTION_MOVING : 0u)
+        | (flags & MOVEMENTFLAG_TURN_MASK ? EXT_MOTION_TURNING : 0u)
+        | (isFalling ? EXT_MOTION_FALLING : 0u)
+        | (flags & MOVEMENTFLAG_SWIMMING ? EXT_MOTION_SWIMMING : 0u)
+        | (flags & MOVEMENTFLAG_FLYING ? EXT_MOTION_FLYING : 0u)
+        | (movement.GetTransportGUID() ? EXT_MOTION_TRANSPORT : 0u);
+    out->reserved = 0;
 }
 
 // The entity that owned a box died or released it: its memory goes, and nothing else is touched.
@@ -288,6 +307,7 @@ void EcsClientInitialize() {
     client.now = Now;
     client.auras = Auras;
     client.cast = Cast;
+    client.motion = Motion;
     client.freeBox = FreeBox;
     Ecs::SetClient(client);
 }

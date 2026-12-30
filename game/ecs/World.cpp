@@ -41,9 +41,14 @@ namespace Ecs {
         ClientLog(nullptr, level, text);
     }
 
-    // Filled from the client, at the poll or by a `get`; else the copy is written in place when the client says so.
+    // Filled from the client, once a frame or by a `get`; else the copy is written in place when the client says so.
     static bool IsFilled(uint32_t copy) {
         return copy != COPY_AURA_CHANGES;
+    }
+
+    // At the start of which phase a filled copy that has readers is written.
+    static Phase PhaseOf(uint32_t copy) {
+        return copy == COPY_MOTION ? PHASE_AFTER_MOVE : PHASE_AFTER_NETWORK;
     }
 
     // What each phase has to do, for the test of RunPhase.
@@ -70,10 +75,10 @@ namespace Ecs {
 
         g_phaseWork[PHASE_AFTER_NETWORK] += static_cast<uint32_t>(host->changed.size() + host->notes.size());
 
-        // A copy that a system of any phase reads is written at the end of the network poll.
+        // A copy is written in its phase when a system of any phase reads it.
         if (host->worldPresent) {
             for (uint32_t copy = 0; copy < NUM_COPIES; copy++) {
-                g_phaseWork[PHASE_AFTER_NETWORK] += IsFilled(copy) ? host->copyReaders[copy] : 0;
+                g_phaseWork[PhaseOf(copy)] += IsFilled(copy) ? host->copyReaders[copy] : 0;
             }
         }
     }
@@ -462,6 +467,8 @@ namespace Ecs {
                 return sizeof(ext_auras);
             case COPY_CAST:
                 return sizeof(ext_cast);
+            case COPY_MOTION:
+                return sizeof(ext_motion);
             default:
                 return sizeof(ext_aura_changes);
         }
@@ -539,6 +546,13 @@ namespace Ecs {
             auras->total = total;
             auras->now_ms = now;
             auras->reserved = 0;
+        } else if (copy == COPY_MOTION) {
+            ext_motion* motion = static_cast<ext_motion*>(out);
+            *motion = {};
+
+            if (client.motion) {
+                client.motion(object, motion);
+            }
         } else {
             ext_cast* cast = static_cast<ext_cast*>(out);
 
@@ -937,11 +951,11 @@ namespace Ecs {
         if (phase == PHASE_AFTER_NETWORK) {
             GiveOutLives();
             GiveOutFields();
+        }
 
-            for (uint32_t copy = 0; copy < NUM_COPIES; copy++) {
-                if (host->copyReaders[copy]) {
-                    PublishCopy(copy);
-                }
+        for (uint32_t copy = 0; copy < NUM_COPIES; copy++) {
+            if (host->copyReaders[copy] && PhaseOf(copy) == phase) {
+                PublishCopy(copy);
             }
         }
 

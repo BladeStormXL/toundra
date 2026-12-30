@@ -45,6 +45,8 @@ namespace Ecs {
         uint32_t (*auras)(void* object, ext_aura* out, uint32_t most);
         /** The cast and the channel a unit or a player shows; now_ms and reserved are not its to fill. */
         void (*cast)(void* object, ext_cast* out);
+        /** How a unit or a player moves now, a row of EXT_MOTION_*. */
+        void (*motion)(void* object, ext_motion* out);
         /** Gives back the memory of a box, and nothing else: no object, no entity may be touched from here. */
         void (*freeBox)(uint32_t box, void* data);
     };

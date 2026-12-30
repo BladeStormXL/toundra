@@ -506,7 +506,7 @@ const CreatureModelRow* Units::GetModelData(Unit unit) {
 float UnitBase::GetTrueScale(const CGObject_C& object) {
     Unit unit = Unit::Of(object);
 
-    float scale = unit.State().m_appearance->m_modelScale * unit->m_scaleModifier * unit->m_scale;
+    float scale = Units::GetOwnBodyScale(unit);
 
     if (Units::Mount(unit).m_model) {
         return scale * unit.State().m_mountScale;
@@ -596,16 +596,8 @@ CAaBox Units::GetStandBox(Unit unit) {
     return box;
 }
 
-CAaBox Units::GetBodyBox(Unit unit) {
-    const CreatureModelRow* row = nullptr;
-
-    if (Units::Mount(unit).m_model) {
-        const CreatureDisplayRow* display = CreatureLooks::FindDisplay(Units::Mount(unit).m_displayId);
-        row = display ? CreatureLooks::ModelOf(*display) : nullptr;
-    } else {
-        row = Units::GetModelData(unit);
-    }
-
+// Of a model that is loaded, with its row or null.
+static CAaBox BoxOf(const CreatureModelRow* row, CM2Model& model) {
     if (row && CreatureLooks::IsNewer(*row)) {
         const CAaBox box = CAaBox(C3Vector(row->geoBox[0], row->geoBox[1], row->geoBox[2]), C3Vector(row->geoBox[3], row->geoBox[4], row->geoBox[5]));
 
@@ -614,7 +606,24 @@ CAaBox Units::GetBodyBox(Unit unit) {
         }
     }
 
-    return unit->GetObjectModel()->GetBoundingBox();
+    return model.GetBoundingBox();
+}
+
+CAaBox Units::GetBodyBox(Unit unit) {
+    if (!Units::Mount(unit).m_model) {
+        return Units::GetOwnBodyBox(unit);
+    }
+
+    const CreatureDisplayRow* display = CreatureLooks::FindDisplay(Units::Mount(unit).m_displayId);
+    return BoxOf(display ? CreatureLooks::ModelOf(*display) : nullptr, *unit->GetObjectModel());
+}
+
+CAaBox Units::GetOwnBodyBox(Unit unit) {
+    return BoxOf(Units::GetModelData(unit), *unit->m_worldModel);
+}
+
+float Units::GetOwnBodyScale(Unit unit) {
+    return unit.State().m_appearance->m_modelScale * unit->m_scaleModifier * unit->m_scale;
 }
 
 void Units::UpdateSelectionRadius(Unit unit) {

@@ -36,6 +36,10 @@ namespace Units {
      * the body. A 3.3.5 model is measured by its file, as in the original game.
      */
     CAaBox GetBodyBox(Unit unit);
+    /// The same without its mount. Of a body that is loaded.
+    CAaBox GetOwnBodyBox(Unit unit);
+    /// How large its body is drawn, on a mount too.
+    float GetOwnBodyScale(Unit unit);
     void UpdateSelectionRadius(Unit unit);
     void SetCharacterModel(Unit unit, CM2Model* model);
     float GetModelScale(Unit unit, uint32_t displayId);

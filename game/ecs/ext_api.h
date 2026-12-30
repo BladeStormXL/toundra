@@ -139,6 +139,25 @@ typedef struct ext_aura_changes {
     uint32_t reserved; /* 0 */
 } ext_aura_changes;
 
+enum {
+    EXT_MOTION_MOVING = 0x01,    /* it goes: by keys, on a path of the server, thrown or pulled */
+    EXT_MOTION_TURNING = 0x02,   /* it turns on the spot or as it goes, by its keys */
+    EXT_MOTION_FALLING = 0x04,   /* it jumps or falls */
+    EXT_MOTION_SWIMMING = 0x08,
+    EXT_MOTION_FLYING = 0x10,
+    EXT_MOTION_TRANSPORT = 0x20  /* on a boat, a lift or in a vehicle. What carries it is no reason for EXT_MOTION_MOVING */
+};
+
+/*
+ * "client.Motion.1", units and players: how it moves, as the client knows it. component_find makes it as "client.Auras.1", with the
+ * same rules, but its rows are written after the movement of the frame, before the systems of AfterMove; `get` writes it at the
+ * call. A client that does not have it answers 0.
+ */
+typedef struct ext_motion {
+    uint32_t flags;    /* EXT_MOTION_* */
+    uint32_t reserved; /* 0 */
+} ext_motion;
+
 /* ---- Systems */
 
 enum {
@@ -280,6 +299,7 @@ EXT_SIZE_IS(ext_aura, 24);
 EXT_SIZE_IS(ext_auras, 1552);
 EXT_SIZE_IS(ext_cast, 40);
 EXT_SIZE_IS(ext_aura_changes, 8);
+EXT_SIZE_IS(ext_motion, 8);
 EXT_SIZE_IS(ext_rows, 48);
 EXT_SIZE_IS(ext_life, 40);
 EXT_SIZE_IS(ext_field_change, 24);
@@ -315,6 +335,8 @@ EXT_OFFSET_IS(ext_cast, flags, 37);
 EXT_OFFSET_IS(ext_cast, reserved, 38);
 EXT_OFFSET_IS(ext_aura_changes, number, 0);
 EXT_OFFSET_IS(ext_aura_changes, reserved, 4);
+EXT_OFFSET_IS(ext_motion, flags, 0);
+EXT_OFFSET_IS(ext_motion, reserved, 4);
 
 EXT_EXPORT const ext_manifest* ext_describe(void);
 EXT_EXPORT int32_t ext_load(const ext_api* api); /* EXT_OK, or anything else to refuse */

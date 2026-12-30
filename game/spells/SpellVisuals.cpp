@@ -1,5 +1,6 @@
 #include "game/spells/SpellVisuals.h"
 #include "game/spells/AreaModels.h"
+#include "game/entities/effects/WorldModels.h"
 #include "game/spells/NewerChains.h"
 #include "game/spells/NewerVisuals.h"
 #include <new>
@@ -286,6 +287,7 @@ void SpellVisualsClear() {
     NewerTrails::Clear();
     NewerChains::Clear();
     AreaModels::Clear();
+    WorldModels::Clear();
     s_lightningObjects.Clear();
 }
 
@@ -649,6 +651,7 @@ void SpellVisualsTick() {
     s_lightningManager->Update(elapsed);
     s_eclipse.Update(time);
     AreaModels::Tick();
+    WorldModels::Tick();
     MountTransitionObject* transition = s_mountTransitions.Head();
 
     while (!s_mountTransitions.IsEnd(transition)) {

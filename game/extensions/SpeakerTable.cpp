@@ -165,7 +165,7 @@ namespace ExtensionTables {
         return lua_tainted || lua_hostaside;
     }
 
-    static bool IsInWorld() {
+    bool IsInWorld() {
         return Unit::Find(ClntObjMgrGetActivePlayer()) && CGWorldFrame::GetActive() && !LoadingScreenDrawing();
     }
 

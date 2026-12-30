@@ -177,6 +177,10 @@ class CM2Scene {
     /// It is a scene of a window, as a portrait or the sheet of a character: its models are drawn as those of a place of their own, which has
     /// nothing of the world. Who makes the scene says so.
     bool m_isWindow = false;
+    /// Called by Animate, once the models that will be posed are known and before any of them is: a model that is attached to no other can still
+    /// be placed, faded and hidden, and one is posed at once by who asks for one of its points. No model may be made, released, attached or
+    /// detached there, nor SetAnimating called. Null for none.
+    void (*m_beforePoses)(CM2Scene& scene) = nullptr;
     /// How long its models take from one level of detail to the next, in seconds; 0 for a change at once. The owner of the scene sets it.
     float m_levelFadeSeconds = 0.0f;
     /// How many elements of each of m_passElements are of the back.
@@ -218,6 +222,8 @@ class CM2Scene {
     void BeginHitTest();
     int32_t ComputeRayDirAndLen(const C3Vector& start, const C3Vector& end, float t, float* length, C3Vector* dir);
     CM2Model* CreateModel(FileKey file, uint32_t flags);
+    /// Null for a file that is not there, for which CreateModel makes a cube.
+    CM2Model* CreateModelIfThere(FileKey file);
     void Draw(M2PASS pass) {
         this->Draw(pass, M2_HALF_WHOLE);
     }

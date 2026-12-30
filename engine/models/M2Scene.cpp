@@ -551,6 +551,10 @@ int32_t CM2Scene::Animate(const C3Vector& cameraPos) {
         this->ChooseLevels({ roots.m_data, roots.m_count }, { .eye = cameraPos });
     }
 
+    if (this->m_beforePoses) {
+        this->m_beforePoses(*this);
+    }
+
     this->ForModels(roots.m_count, ANIMATE_BLOCK, [this, &roots](uint32_t begin, uint32_t end) {
         for (uint32_t i = begin; i < end; i++) {
             CM2Model* model = roots.m_data[i];
