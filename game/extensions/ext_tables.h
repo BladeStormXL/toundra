@@ -1516,14 +1516,15 @@ typedef struct ext_looks_api {
      * Has the client not draw what a subject wears at `places`, EXT_LOOK_LEFT_SHOULDER and the others together, and draw
      * it at all the other places: 0 shows everything again. It works with 3.3.5 models too, and without the newer files.
      *
-     * The model worn there is hidden, with its particles and the glow of its enchantment. What a spell or another effect
-     * holds at the same point stays, and the item is worn as before. The hair, the ears and all else a helmet covers are
-     * drawn again while it is hidden.
+     * The model worn there is hidden, with its particles, its light, its shadow and the glow of its enchantment. What a
+     * spell or another effect holds at the same point stays, and the item is worn as before. The hair, the ears and all
+     * else a helmet covers are drawn again while it is hidden.
      *
      * It is kept by subject as a list is, but apart from it: clear leaves it, and set_shown is not called for it. It
      * holds for all that the character puts on later, through a change of model and a loading screen, in the frames of
-     * the interface and on the corpse, until the next call or until the DLL is unloaded: then everything is shown again.
-     * A character that is drawn changes in the coming frames and keeps its model.
+     * the interface, on the corpse and while a player has the look of somebody else, clothes included. It ends with the
+     * next call or when the DLL is unloaded: then everything is shown again. A character that is drawn changes in the
+     * coming frames and keeps its model.
      *
      * Some newer armour is one piece that moves with the bones of the body, both shoulders together. It is never hidden,
      * nor is what it covers shown.

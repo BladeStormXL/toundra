@@ -57,13 +57,6 @@ CCharacterComponent* CharacterOf(uint64_t subject) {
     return found == s_characters.rend() ? nullptr : *found;
 }
 
-/// Hides what a character wears, and tells its owner, which may have copies of the body.
-void Hide(CCharacterComponent& character, uint32_t places) {
-    if (character.HideWorn(places) && character.m_data.subject.kind == CharacterSubject::Kind::Itself) {
-        s_news.push_back({ &character, character.m_data.subject.guid, character.GetShownRevision(), false, true });
-    }
-}
-
 /// Puts a list in place of the one of the subject, and has its characters follow it.
 uint32_t Change(uint64_t subject, std::span<const GivenChoice> choices) {
     Given& given = s_lists[subject];
@@ -185,14 +178,31 @@ CharacterChoices::WornFate CharacterChoices::HideWorn(uint64_t subject, uint32_t
         s_hidden.erase(subject);
     }
 
+    WornFate fate = WornFate::Done;
+
     for (CCharacterComponent* character : s_characters) {
-        if (character->m_data.subject.guid == subject) {
-            Hide(*character, places);
+        if (character->m_data.subject.guid != subject) {
+            continue;
+        }
+
+        HideWornOf(*character);
+
+        // Of several, the last one that came is the character.
+        if (character->m_data.subject.IsOriginal()) {
+            fate = character->PlacesInPieces() & places ? WornFate::InPiece : WornFate::Done;
         }
     }
 
-    const CCharacterComponent* character = CharacterOf(subject);
-    return character && (character->PlacesInPieces() & places) ? WornFate::InPiece : WornFate::Done;
+    return fate;
+}
+
+void CharacterChoices::HideWornOf(CCharacterComponent& component) {
+    const CharacterSubject& subject = component.m_data.subject;
+
+    // Its owner may have copies of the body.
+    if (component.HideWorn(HiddenOf(subject.guid)) && subject.IsOriginal()) {
+        s_news.push_back({ &component, subject.guid, component.GetShownRevision(), false, true });
+    }
 }
 
 void CharacterChoices::SetShown(void (*function)(uint64_t subject, uint32_t revision)) {
@@ -205,7 +215,7 @@ void CharacterChoices::Forget() {
     s_hidden.clear();
 
     for (CCharacterComponent* character : s_characters) {
-        Hide(*character, WORN_NONE);
+        HideWornOf(*character);
     }
 }
 
@@ -263,10 +273,12 @@ void CharacterChoices::Leave(CCharacterComponent& component) {
 }
 
 void CharacterChoices::Shown(CCharacterComponent& component, bool first, bool otherList) {
-    if (component.m_data.subject.kind == CharacterSubject::Kind::Itself) {
+    const CharacterSubject& subject = component.m_data.subject;
+
+    if (subject.IsOriginal()) {
         const uint32_t revision = component.GetShownRevision();
-        // The first look of a character that has a list may take the place of another body.
-        s_news.push_back({ &component, component.m_data.subject.guid, revision, first || otherList, !first || revision });
+        // The first look of a character that has a list may take the place of another body. A disguise is no look of a list.
+        s_news.push_back({ &component, subject.guid, revision, subject.FollowsChoices() && (first || otherList), !first || revision });
     }
 }
 

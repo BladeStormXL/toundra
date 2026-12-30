@@ -1901,9 +1901,8 @@ void CCharacterComponent::ForEachWorn(const Function& function) const {
 void CCharacterComponent::ShowWorn(uint32_t places) {
     this->ForEachWorn([this, places](CM2Model& model, uint32_t place) {
         if (place & places) {
-            // What hangs on the model, its glow, is drawn when the model is.
-            const uint32_t drawn = this->m_hiddenWorn & place ? M2_FLAGS::M2_NONE : M2_FLAGS::M2_ATTACHED_DRAW_AND_PARTICLES_MASK;
-            model.m_runtimeFlags = (model.m_runtimeFlags & ~M2_FLAGS::M2_ATTACHED_DRAW_AND_PARTICLES_MASK) | drawn;
+            const uint32_t hidden = this->m_hiddenWorn & place ? M2_FLAGS::M2_ATTACHED_HIDDEN : M2_FLAGS::M2_NONE;
+            model.m_runtimeFlags = (model.m_runtimeFlags & ~M2_FLAGS::M2_ATTACHED_HIDDEN) | hidden;
         }
     });
 }
@@ -1946,13 +1945,13 @@ bool CCharacterComponent::ShowsHelmet() const {
 
 void CCharacterComponent::HideWornOn(const CM2Model& copy) const {
     this->ForEachWorn([&copy](const CM2Model& model, uint32_t) {
-        if (model.m_runtimeFlags & M2_FLAGS::M2_ATTACHED_DRAW_ENABLED) {
+        if (!(model.m_runtimeFlags & M2_FLAGS::M2_ATTACHED_HIDDEN)) {
             return;
         }
 
         for (CM2Model* child = copy.m_attachList; child; child = child->m_attachNext) {
             if (child->m_attachmentId == model.m_attachmentId && &child->m_shared->Whole() == &model.m_shared->Whole()) {
-                child->m_runtimeFlags &= ~M2_FLAGS::M2_ATTACHED_DRAW_AND_PARTICLES_MASK;
+                child->m_runtimeFlags |= M2_FLAGS::M2_ATTACHED_HIDDEN;
             }
         }
     });

@@ -32,6 +32,9 @@ enum M2_FLAGS : uint32_t {
     M2_ATTACHED_TO_ROOT = 0x40000,
     M2_IGNORE_PARENT_EMISSIVE = 0x80000,
     M2_IGNORE_PARENT_EFFECTIVE_ALPHA = 0x100000,
+    // Hidden while it hangs on a model, with all that hangs on it: in the view, in mirrors, its shadow and its lights. One without
+    // M2_ATTACHED_DRAW_ENABLED may only be out of view, and has its shadow.
+    M2_ATTACHED_HIDDEN = 0x200000,
     M2_UNKNOWN_400000 = 0x400000,
     M2_CONSTRUCTOR_KEEP_MASK = 0xFF800000,
     M2_INITIALIZE_KEEP_MASK = 0xFFFFF7FC,

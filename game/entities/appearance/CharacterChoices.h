@@ -122,6 +122,9 @@ std::span<const GivenChoice> Of(uint64_t subject);
 /** The WORN_PLACES that are hidden for a subject. */
 uint32_t HiddenOf(uint64_t subject);
 
+/** Hides on a character what is hidden for its subject. Its owner is told between two frames when that is seen. */
+void HideWornOf(CCharacterComponent& component);
+
 /** State::revision. */
 uint32_t RevisionOf(uint64_t subject);
 

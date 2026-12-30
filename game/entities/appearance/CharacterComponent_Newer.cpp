@@ -447,17 +447,17 @@ void CCharacterComponent::Follow(const CharacterSubject& subject) {
 
     // Who follows nobody is kept aside: it stays as it is until it comes back.
     if (subject.kind != CharacterSubject::Kind::Nobody) {
-        this->HideWorn(CharacterChoices::HiddenOf(subject.guid));
+        CharacterChoices::HideWornOf(*this);
     }
 
     // Its list may have changed while it followed nobody.
-    if (this->m_newer && this->m_newer->chosen && subject.kind != CharacterSubject::Kind::Nobody && this->m_newer->chosenRevision != CharacterChoices::RevisionOf(subject.guid)) {
+    if (this->m_newer && this->m_newer->chosen && subject.FollowsChoices() && this->m_newer->chosenRevision != CharacterChoices::RevisionOf(subject.guid)) {
         this->FollowChoices();
     }
 }
 
 void CCharacterComponent::FollowChoices() {
-    if (!this->m_newer || this->m_data.creature) {
+    if (!this->m_newer || this->m_data.creature || !this->m_data.subject.FollowsChoices()) {
         return;
     }
 
@@ -539,7 +539,7 @@ void CCharacterComponent::ChooseNewer() {
     if (this->m_data.creature) {
         newer.look = CharacterLooks::ChooseCreature(*newer.model, *this->m_data.creature);
     } else {
-        const bool follows = this->m_data.subject.kind != CharacterSubject::Kind::Nobody;
+        const bool follows = this->m_data.subject.FollowsChoices();
         newer.chosenRevision = follows ? CharacterChoices::RevisionOf(this->m_data.subject.guid) : 0;
         newer.look = CharacterLooks::Choose(*newer.model, CharacterChoices::ValuesOf(this->m_data.preferences), follows ? CharacterChoices::Of(this->m_data.subject.guid) : std::span<const GivenChoice>());
     }

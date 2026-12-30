@@ -685,6 +685,8 @@ void CM2Model::GatherModelBatchesShadowMap(CModelBatchList& untextured, CModelBa
     }
 
     for (CM2Model* child = this->m_attachList; child; child = child->m_attachNext) {
-        child->GatherModelBatchesShadowMap(untextured, textured);
+        if (!(child->m_runtimeFlags & M2_FLAGS::M2_ATTACHED_HIDDEN)) {
+            child->GatherModelBatchesShadowMap(untextured, textured);
+        }
     }
 }
