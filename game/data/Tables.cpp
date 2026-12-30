@@ -4,6 +4,7 @@
 #include <atomic>
 #include <cstdint>
 #include <cstring>
+#include <functional>
 #include <limits>
 #include <optional>
 #include <ranges>
@@ -172,11 +173,18 @@ void TellNewer(const char* name, const NewerTables::Asked& asked) {
     Ecs::ExtensionHostLog(isRefused ? EXT_LOG_ERROR : EXT_LOG_WARNING, ("tables: " + text).c_str());
 }
 
+/// Says in both places too that the client has no newer row at all.
+void TellNone(const char* why) {
+    const std::string text = std::string(why) + ": creatures, characters, items, lights and spells look as in the 3.3.5 game";
+    ConsoleWriteA("%s", WARNING_COLOR, text.c_str());
+    Ecs::ExtensionHostLog(EXT_LOG_WARNING, ("tables: " + text).c_str());
+}
+
 /// Says what came of all the newer tables, and lets those go that are of no use without one that is not there.
 template <class... Rows>
 void SettleNewer(std::span<const TableReading> readings, Formats::RowTypes<Rows...>) {
     if (!NewerTables::HasGiver()) {
-        ConsoleWriteA("No extension gives the newer tables: the client has those of the 3.3.5 files alone", DEFAULT_COLOR);
+        TellNone("No extension gives the newer tables (.db2)");
         return;
     }
 
@@ -191,6 +199,11 @@ void SettleNewer(std::span<const TableReading> readings, Formats::RowTypes<Rows.
         }
     };
     (look(Rows::FILES.newer), ...);
+
+    if (std::ranges::none_of(isGiven, std::identity())) {
+        TellNone("The extension of the newer tables (.db2) has none to give");
+        return;
+    }
 
     if (const std::string text = NewerTables::Settle(std::move(isGiven)); !text.empty()) {
         ConsoleWriteA("%s", ERROR_COLOR, text.c_str());
