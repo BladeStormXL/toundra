@@ -1,6 +1,6 @@
 #pragma once
 
-#include "engine/formats/tables/PackedTable.h"
+#include "engine/formats/Bytes.h"
 
 #include <array>
 #include <cstddef>
