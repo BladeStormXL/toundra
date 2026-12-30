@@ -723,8 +723,6 @@ std::unique_ptr<BuildingGroup> ReadModernBuildingGroup(Bytes file, const Buildin
     group->level = level;
     group->flags2 = Load<uint32_t>(body, 0x3C);
     group->bounds = Load<CAaBox>(body, 0x0C);
-    group->portalStart = Load<uint16_t>(body, 0x24);
-    group->portalCount = Load<uint16_t>(body, 0x26);
     group->transBatchCount = Load<uint16_t>(body, 0x28);
     group->intBatchCount = Load<uint16_t>(body, 0x2A);
     group->extBatchCount = Load<uint16_t>(body, 0x2C);
@@ -743,8 +741,8 @@ std::unique_ptr<BuildingGroup> ReadModernBuildingGroup(Bytes file, const Buildin
     const uint32_t name = Load<uint32_t>(body, 0x00);
     group->name = name < root.groupNamesSize ? root.groupNamesBase + name : FileRef::NO_NAME;
 
-    if (static_cast<uint64_t>(group->portalStart) + group->portalCount > root.portalRefCount) {
-        return Refuse(report, ChunkTag("MOGP"), "portals past the end of the root's list");
+    if (const char* fault = ReadPortalRange(*group, body, root.portalRefCount)) {
+        return Refuse(report, ChunkTag("MOGP"), fault);
     }
 
     if (static_cast<size_t>(group->transBatchCount) + group->intBatchCount + group->extBatchCount > batchCount) {
