@@ -84,19 +84,16 @@ void LoadTables(int32_t mapId) {
     std::unordered_map<uint32_t, std::vector<const ZoneLightPointRow*>> points;
 
     for (const ZoneLightRow& row : g_table<ZoneLightRow>.NewerRows()) {
-        if (row.map == mapId) {
-            s_named.push_back(static_cast<uint32_t>(row.lightId));
-
-            if (row.playerConditionId == 0) {
-                points.try_emplace(row.id);
-            }
+        // These tables mean the newer lights: a 3.3.5 one of the same number is another light.
+        if (row.map != mapId) {
+            continue;
         }
-    }
 
-    std::sort(s_named.begin(), s_named.end());
-
-    if (points.empty()) {
-        return;
+        if (row.playerConditionId == 0) {
+            points.try_emplace(row.id);
+        } else if (g_table<LightRow>.FindNewer(row.lightId)) {
+            s_named.push_back(static_cast<uint32_t>(row.lightId));
+        }
     }
 
     for (const ZoneLightPointRow& point : g_table<ZoneLightPointRow>.NewerRows()) {
@@ -109,15 +106,17 @@ void LoadTables(int32_t mapId) {
 
     for (auto& [id, own] : points) {
         const ZoneLightRow* row = g_table<ZoneLightRow>.FindNewer(id);
-        std::optional<Outline> outline = row && g_table<LightRow>.Find(row->lightId) ? ZoneOutlines::MakeOutline(*row, std::move(own)) : std::nullopt;
+        std::optional<Outline> outline = row && g_table<LightRow>.FindNewer(row->lightId) ? ZoneOutlines::MakeOutline(*row, std::move(own)) : std::nullopt;
 
         if (outline) {
+            s_named.push_back(static_cast<uint32_t>(outline->lightId));
             s_outlines.push_back(std::move(*outline));
         } else {
             ConsoleWriteA("Outline %u of map %d is left out: its light is not there, or its points or heights are damaged", WARNING_COLOR, id, mapId);
         }
     }
 
+    std::sort(s_named.begin(), s_named.end());
     ZoneOutlines::Sort(s_outlines);
 }
 

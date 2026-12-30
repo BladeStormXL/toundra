@@ -18,7 +18,8 @@ bool AreFromTables();
 
 /**
  * Whether an outline of the newer tables on the loaded map names a light: the light then has no ball around its own place, nor is it that of
- * the whole map where there is another. True too when the outline is left out for its condition.
+ * the whole map where there is another. True too when the outline is left out for its condition, but not when it is damaged: the light then
+ * keeps its ball.
  */
 bool Names(uint32_t lightId);
 
