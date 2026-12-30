@@ -441,10 +441,11 @@ namespace ExtensionTables {
     }
 
     static int ApiSetGroupEnd(uint64_t number, uint32_t flags) {
-        static_assert(EXT_GROUP_KEEP_ALPHA == TargetedAnimations::KEEP_ALPHA);
+        static_assert(EXT_GROUP_KEEP_ALPHA == TargetedAnimations::KEEP_ALPHA && EXT_GROUP_KEEP_FRAMES == TargetedAnimations::KEEP_FRAMES);
+        constexpr uint32_t KNOWN = EXT_GROUP_KEEP_ALPHA | EXT_GROUP_KEEP_FRAMES;
         CSimpleAnimGroup* group = WidgetAnimationGroup(number);
 
-        if (!group || (flags & ~EXT_GROUP_KEEP_ALPHA)) {
+        if (!group || (flags & ~KNOWN)) {
             return 0;
         }
 

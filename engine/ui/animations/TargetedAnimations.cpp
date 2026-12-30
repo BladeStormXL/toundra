@@ -146,6 +146,21 @@ namespace {
         region->m_animated->animations.push_back(&animation);
     }
 
+    /** The next update shows the whole picture again. */
+    void DropCell(const CSimpleAnim& animation) {
+        CScriptRegion* region = animation.m_targeted ? animation.m_targeted->target : nullptr;
+
+        if (region && region->m_animated->keeper == &animation) {
+            region->DropKeptCell();
+        }
+    }
+
+    void DropCells(CSimpleAnimGroup& group) {
+        for (CSimpleAnim* animation = group.m_animations.Head(); animation; animation = group.m_animations.Next(animation)) {
+            DropCell(*animation);
+        }
+    }
+
     void DropUnused(CScriptRegion& region) {
         if (region.m_animated && region.m_animated->animations.empty() && !region.m_animated->isActive) {
             region.m_animated.reset();
@@ -153,12 +168,74 @@ namespace {
     }
 
     void Detach(CSimpleAnim& animation) {
+        DropCell(animation);
         CScriptRegion* region = std::exchange(animation.m_targeted->target, nullptr);
 
         if (region) {
             std::erase(region->m_animated->animations, &animation);
             // A look it left is taken away by the next update.
             DropUnused(*region);
+        }
+    }
+
+    void KeepCells(const std::vector<Laid>& laid) {
+        for (const auto& [animation, progress, isHeld] : laid) {
+            const auto& [change, region, isOfGroup] = *animation->m_targeted;
+
+            if (!region || change.property != AnimatedProperty::Frames) {
+                continue;
+            }
+
+            AnimatedLook look;
+            look.Lay(change, progress);
+            AnimatedTarget& target = *region->m_animated;
+            target.keptCell = look.cell;
+            target.keeper = animation;
+
+            // The group began and ended within one update.
+            if (!target.isActive) {
+                target.isActive = true;
+                s_looks.push_back(region);
+            }
+        }
+    }
+
+    void KeepAlphas(CSimpleAnimGroup& group, const std::vector<Laid>& laid) {
+        struct Kept {
+            CScriptRegion* region;
+            AnimatedLook::Numbers alpha;
+            uint8_t own;
+        };
+
+        std::vector<Kept> kept;
+        const bool hasStock = group.HasAnimOfType(CSimpleAlphaAnim::GetObjectType());
+
+        // What the stock ones added is in the region already.
+        if (hasStock) {
+            kept.push_back({ group.m_region, {}, group.m_region->OwnAlpha(true) });
+        }
+
+        for (const auto& [animation, progress, isHeld] : laid) {
+            const auto& [change, target, isOfGroup] = *animation->m_targeted;
+
+            if (!target || change.property != AnimatedProperty::Alpha) {
+                continue;
+            }
+
+            auto found = std::ranges::find(kept, target, &Kept::region);
+
+            if (found == kept.end()) {
+                found = kept.insert(found, { target, {}, target->OwnAlpha(false) });
+            }
+
+            AnimatedLook look;
+            look.alpha = found->alpha;
+            look.Lay(change, progress);
+            found->alpha = look.alpha;
+        }
+
+        for (const auto& [region, alpha, own] : kept) {
+            region->KeepAlpha(AlphaByte(alpha.Of(0, static_cast<float>(own) / 255.0f)));
         }
     }
 
@@ -249,6 +326,10 @@ void TargetedAnimations::GiveBack(CSimpleAnim& animation) {
 
 void TargetedAnimations::SetGroupEnd(CSimpleAnimGroup& group, uint32_t end) {
     group.m_end = end;
+
+    if (!(end & KEEP_FRAMES)) {
+        DropCells(group);
+    }
 }
 
 void TargetedAnimations::GiveBackGroups(CScriptRegion& region) {
@@ -257,7 +338,7 @@ void TargetedAnimations::GiveBackGroups(CScriptRegion& region) {
     }
 
     for (CSimpleAnimGroup* group = region.m_animGroups->Head(); group; group = region.m_animGroups->Next(group)) {
-        group->m_end = 0;
+        SetGroupEnd(*group, 0);
 
         for (CSimpleAnim* animation = group->m_animations.Head(); animation; animation = group->m_animations.Next(animation)) {
             GiveBack(*animation);
@@ -317,6 +398,24 @@ void TargetedAnimations::Update() {
         target.look.Lay(targeted.change, laid.progress);
     }
 
+    // What keeps a cell had a look before: it is among those to change.
+    for (CScriptRegion* region : s_changed) {
+        AnimatedTarget& target = *region->m_animated;
+
+        if (!target.keptCell) {
+            continue;
+        }
+
+        if (!target.look.cell) {
+            target.look.cell = target.keptCell;
+        }
+
+        if (!target.isActive) {
+            target.isActive = true;
+            s_looks.push_back(region);
+        }
+    }
+
     for (CScriptRegion* region : s_changed) {
         AnimatedTarget& target = *region->m_animated;
         region->OnAnimatedLook(target.isActive != target.wasActive || target.look != target.last);
@@ -326,53 +425,29 @@ void TargetedAnimations::Update() {
 }
 
 void TargetedAnimations::GroupBegins(CSimpleAnimGroup& group) {
+    DropCells(group);
     std::erase(s_playing, &group);
     s_playing.push_back(&group);
 }
 
+void TargetedAnimations::GroupStops(CSimpleAnimGroup& group) {
+    DropCells(group);
+}
+
 void TargetedAnimations::GroupEnds(CSimpleAnimGroup& group) {
-    if (!(group.m_end & KEEP_ALPHA)) {
+    if (!group.m_end) {
         return;
-    }
-
-    struct Kept {
-        CScriptRegion* region;
-        AnimatedLook::Numbers alpha;
-        uint8_t own;
-    };
-
-    std::vector<Kept> kept;
-    const bool hasStock = group.HasAnimOfType(CSimpleAlphaAnim::GetObjectType());
-
-    // What the stock ones added is in the region already.
-    if (hasStock) {
-        kept.push_back({ group.m_region, {}, group.m_region->OwnAlpha(true) });
     }
 
     std::vector<Laid> laid;
     AddLaid(group, laid);
 
-    for (const auto& [animation, progress, isHeld] : laid) {
-        const auto& [change, target, isOfGroup] = *animation->m_targeted;
-
-        if (!target || change.property != AnimatedProperty::Alpha) {
-            continue;
-        }
-
-        auto found = std::ranges::find(kept, target, &Kept::region);
-
-        if (found == kept.end()) {
-            found = kept.insert(found, { target, {}, target->OwnAlpha(false) });
-        }
-
-        AnimatedLook look;
-        look.alpha = found->alpha;
-        look.Lay(change, progress);
-        found->alpha = look.alpha;
+    if (group.m_end & KEEP_FRAMES) {
+        KeepCells(laid);
     }
 
-    for (const auto& [region, alpha, own] : kept) {
-        region->KeepAlpha(AlphaByte(alpha.Of(0, static_cast<float>(own) / 255.0f)));
+    if (group.m_end & KEEP_ALPHA) {
+        KeepAlphas(group, laid);
     }
 }
 

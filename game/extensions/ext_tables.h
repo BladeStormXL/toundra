@@ -1909,6 +1909,7 @@ typedef struct ext_drawing_animation {
 
 /* What a group does when it ends, for set_group_end. */
 #define EXT_GROUP_KEEP_ALPHA 1u /* what its alpha animations change keeps the last alpha */
+#define EXT_GROUP_KEEP_FRAMES 2u /* the targets of its EXT_ANIMATE_FRAMES still show the last cell */
 
 /* How a text is laid out, for set_text. */
 typedef struct ext_drawing_text {
@@ -2090,6 +2091,13 @@ typedef struct ext_drawing_api {
      * again. A gradient stays one, and there GetAlpha still reads 1. Stop keeps nothing. The alpha of EXT_ANIMATE_COLOUR is
      * not kept. What another group of the client adds to the same alpha at that moment is kept with it. What is kept already
      * stays when the flag, or the DLL, goes.
+     *
+     * With EXT_GROUP_KEEP_FRAMES the target of an EXT_ANIMATE_FRAMES still shows the cell it had at the end, in place of the
+     * whole sheet. It is of the drawing only: GetTexCoord reads what a script gave. The whole sheet is back when the group
+     * plays again or is asked to stop, after its end too; when the texture gets other coordinates, another file or another
+     * part by set_picture, by a script or by an extension, the same ones again change nothing; and when the animation, the flag
+     * or the DLL goes. A sheet of another group shows its own cells over it while it plays. A client that does not know the flag
+     * answers 0 and leaves the group as it was.
      */
     int (*set_group_end)(uint64_t group, uint32_t flags);
 

@@ -127,6 +127,9 @@ struct AnimatedTarget {
     AnimatedLook look;
     /** That of the update before. */
     AnimatedLook last;
+    /** The cell a group left when it ended, and the animation it is of: it shows while no other one lays a cell. */
+    std::optional<AnimatedLook::Cell> keptCell;
+    const CSimpleAnim* keeper = nullptr;
     /** One of them plays: the look holds. */
     bool isActive = false;
     bool wasActive = false;

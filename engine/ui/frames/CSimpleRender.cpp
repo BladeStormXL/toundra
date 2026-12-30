@@ -2,10 +2,12 @@
 #include <cstdint>
 #include "engine/ui/frames/CSimpleRender.h"
 #include <algorithm>
+#include <array>
 #include <malloc.h>
 #include <cctype>
 #include <cstring>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <utility>
@@ -2214,6 +2216,7 @@ int32_t CSimpleTexture::SetTexture(HTEXTURE texture) {
         }
 
         this->m_texture = newTexture;
+        this->DropKeptCell();
         this->OnRegionChanged();
     }
 
@@ -2231,6 +2234,7 @@ int32_t CSimpleTexture::SetTexture(const CImVector& color) {
     }
 
     this->m_texture = texture;
+    this->DropKeptCell();
     this->OnRegionChanged();
 
     return 1;
@@ -2280,10 +2284,14 @@ void CSimpleTexture::SetBlendMode(EGxBlend mode) {
 }
 
 void CSimpleTexture::SetTexCoord(const C2Vector* texCoord) {
-    this->m_texCoords[0] = texCoord[0];
-    this->m_texCoords[1] = texCoord[1];
-    this->m_texCoords[2] = texCoord[2];
-    this->m_texCoords[3] = texCoord[3];
+    const std::span<const C2Vector, 4> corners(texCoord, 4);
+
+    if (std::ranges::equal(corners, this->m_texCoords, [](const C2Vector& one, const C2Vector& other) { return one.x == other.x && one.y == other.y; })) {
+        return;
+    }
+
+    std::ranges::copy(corners, this->m_texCoords);
+    this->DropKeptCell();
 }
 
 void CSimpleTexture::GetTexCoord(C2Vector* texCoords) {
@@ -2476,6 +2484,12 @@ void CSimpleTexture::OnAnimatedLook(bool isChanged) {
 }
 
 void CSimpleTexture::SetPicture(const TexturePicture* picture) {
+    const std::optional<TexturePicture> before = this->m_shape ? this->m_shape->Picture() : std::nullopt;
+
+    if (picture ? before != *picture : before.has_value()) {
+        this->DropKeptCell();
+    }
+
     if (picture) {
         this->Shape().SetPicture(*picture);
     } else if (this->m_shape) {
@@ -2558,14 +2572,8 @@ void CSimpleTexture::LeaveMasks() {
 }
 
 void CSimpleTexture::SetTexCoord(const CRect& rect) {
-    this->m_texCoords[0].x = rect.minX;
-    this->m_texCoords[0].y = rect.minY;
-    this->m_texCoords[1].x = rect.minX;
-    this->m_texCoords[1].y = rect.maxY;
-    this->m_texCoords[2].x = rect.maxX;
-    this->m_texCoords[2].y = rect.minY;
-    this->m_texCoords[3].x = rect.maxX;
-    this->m_texCoords[3].y = rect.maxY;
+    const std::array<C2Vector, 4> corners = { C2Vector(rect.minX, rect.minY), C2Vector(rect.minX, rect.maxY), C2Vector(rect.maxX, rect.minY), C2Vector(rect.maxX, rect.maxY) };
+    this->SetTexCoord(corners.data());
 }
 
 void CSimpleTexture::SetPosition(const CRect& rect, C3Vector* position) {
@@ -2679,6 +2687,7 @@ int32_t CSimpleTexture::SetTexture(const char* fileName, int32_t wrapU, int32_t 
 
     this->m_texture = texture;
     this->KeepAskedName(fileName);
+    this->DropKeptCell();
     this->OnRegionChanged();
 
     return 1;
