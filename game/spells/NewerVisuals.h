@@ -56,6 +56,9 @@ enum MISS_REASON : int32_t;
  * A chain or a beam goes from the caster to others: NewerChains.h. One for an aura is of who gave the aura, and ends
  * with his: a unit that bears the same aura of two casters is tied to both.
  *
+ * What the player asks to see less of. When a kit or a missile starts, SpellDensity.h says whether it shows whole, less visible, not at all, or
+ * whether another one plays in its place. What is not shown still sounds, moves its unit and arrives.
+ *
  * What the tables ask and the client cannot do is left out, counted by reason and named once in the console: the
  * types of effect whose table the data does not have, a model or a sound that is not there, a place the model of the
  * unit lacks. The rest of the kit plays.

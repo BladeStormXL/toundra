@@ -47,6 +47,7 @@ struct NewerModel {
     FileKey file;
     CM2Model* model = nullptr; ///< a model made already, in place of `file`: the effect takes it over
     float size = 1.0f;         ///< the size of `model`, before that of the row
+    float seen = 1.0f;         ///< how much of the model is seen, beside what the row says of it
     KitVariation::Placement drawn; ///< the offset, the turn and the size of `attach`, drawn for this one model
     uint32_t spellId = 0;
     uint32_t flags = 0; ///< CEffect::EFFECT_FLAGS

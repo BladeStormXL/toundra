@@ -58,6 +58,8 @@ class CLightning {
     C3Vector mSrcPos;
     C3Vector mDstPos;
     CImVector mColor;
+    /// How much of it is seen: SetSeen.
+    float mSeen;
     const SpellChainRow* mRec;
     /// The curve of its width, none when the row names none that can be followed.
     Curves::Points mWidthCurve;
@@ -106,6 +108,8 @@ class CLightning {
     void SetDstPos(const C3Vector& pos);
     void SetSrcPos(const C3Vector& pos);
     void SetTextures(std::shared_ptr<const ChainTextures> textures);
+    /// Shows a part of it, from 0 to 1, until it is given another row. One that multiplies what is behind it has nothing to take from.
+    void SetSeen(float seen);
     void Render(uint32_t boltId, const C3Vector& cameraPos);
     void Update(float elapsed);
 };

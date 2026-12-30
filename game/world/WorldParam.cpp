@@ -33,6 +33,7 @@
 #include "engine/console/IConsole.h"
 #include "game/app/console/ConsoleDevice.h"
 #include "game/entities/effects/NewerTrails.h"
+#include "game/spells/SpellDensity.h"
 
 void CWorldParam::Destroy() {
     RemoveConsoleDeviceDefaultCallback(CWorldParam::SetDefaults);
@@ -408,6 +409,7 @@ void CWorldParam::Initialize() {
     DetailLevels::Register();
     CRibbonEmitter::RegisterSettings();
     NewerTrails::RegisterSettings();
+    SpellDensity::Register();
     CWorldParam::cvar_playerLamp = CVar::Register("playerLamp", "Where the programs of the newer client draw the map, the character of the player carries a light, as in that client (0-1), whatever localLights says", CVAR_FLAGS::CVAR_ARCHIVE, "1", nullptr, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Switch());
     CWorldParam::cvar_modernSoftParticles = CVar::Register("modernSoftParticles", "How the particles of the newer models fade near what is behind them: 0 all of them over one yard, 1 as their files ask, 2 also near the eye and far away", CVAR_FLAGS::CVAR_ARCHIVE, ParticleEdges::DEFAULT_RULE, nullptr, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Whole(0, static_cast<int32_t>(ParticleEdges::Rule::ByFileAndDistance)));
     CWorldParam::cvar_particleFarDistance = CVar::Register("particleFarDistance", "With modernSoftParticles 2: how far away the particles of the newer models are gone, in yards (200-1583). Where farclip is more, it is farclip. At once", CVAR_FLAGS::CVAR_ARCHIVE, "1000", nullptr, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Between(200.0f, 1583.0f));

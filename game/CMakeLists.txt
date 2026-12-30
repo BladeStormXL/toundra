@@ -214,6 +214,7 @@ add_library(Magic STATIC
     spells/Spell.cpp
     spells/SpellAmounts.cpp
     spells/SpellCast.cpp
+    spells/SpellDensity.cpp
     spells/SpellTable.cpp
     spells/SpellTextures.cpp
     spells/SpellValues.cpp
