@@ -1,11 +1,9 @@
 #include "game/spells/SpellVisuals.h"
+#include "game/spells/AreaModels.h"
 #include "game/spells/NewerChains.h"
 #include "game/spells/NewerVisuals.h"
 #include <new>
-#include <typeinfo>
 #include <vector>
-#include "engine/memory/CDataAllocator.h"
-#include "engine/console/ConsoleVar.h"
 #include "engine/storm/storm.h"
 #include "engine/storm/stpl.h"
 #include "game/spells/Lightning.h"
@@ -38,13 +36,7 @@
 #include "game/spells/Spell_C.h"
 #include "engine/math/geometry/CAaSphere.h"
 #include "engine/math/cmath.h"
-#include "engine/math/crandom.h"
-#include "engine/models/M2Scene.h"
-#include "game/world/time/FrameTime.h"
-#include "game/world/map/CMap.h"
 #include "game/world/World.h"
-#include "game/sound/SoundInterface2.h"
-#include "game/data/records/SpellVisualKitAreaModelRec.h"
 #include <cmath>
 #include "game/data/records/SpellRec.h"
 #include "game/data/Tables.h"
@@ -57,13 +49,7 @@ static CLightningManager* s_lightningManager;
 
 static int32_t s_lastUpdateTime = -1;
 
-static TSList<BlizzardObject> s_blizzardObjects;
-
 static TSList<LightningObject> s_lightningObjects;
-
-static CDataAllocator s_blizzardObjectHeap(sizeof(BlizzardObject), 8);
-
-static CDataAllocator s_shardHeap(sizeof(Shard), 32);
 
 static EclipseState s_eclipse;
 
@@ -292,7 +278,6 @@ void SpellVisualsInitializeModelAttachLookup() {
 
 void SpellVisualsInitialize() {
     s_lightningManager = new (SMemAlloc(sizeof(CLightningManager), __FILE__, __LINE__, 0)) CLightningManager();
-    s_spellEffectLevelVar = CVar::Lookup("spellEffectLevel");
     SpellVisualsInitializeModelAttachLookup();
 }
 
@@ -300,14 +285,8 @@ void SpellVisualsClear() {
     MaterialEffects::Clear();
     NewerTrails::Clear();
     NewerChains::Clear();
+    AreaModels::Clear();
     s_lightningObjects.Clear();
-
-    BlizzardObject* object;
-
-    while ((object = s_blizzardObjects.Head()) != nullptr) {
-        object->~BlizzardObject();
-        s_blizzardObjectHeap.PutData(object, nullptr, 0);
-    }
 }
 
 void SpellVisualsShutdown() {
@@ -318,15 +297,7 @@ void SpellVisualsShutdown() {
     }
 
     s_lastUpdateTime = -1;
-    s_blizzardObjectHeap.Clear(typeid(BlizzardObject).name(), -2, 1);
-    s_shardHeap.Clear(typeid(Shard).name(), -2, 1);
-    s_spellEffectLevelVar = nullptr;
     SpellVisualsShutdownModelAttachLookup();
-}
-
-void SpellVisualsBlizzardStop(BlizzardObject** object) {
-    (*object)->shardRate = 0.0f;
-    *object = nullptr;
 }
 
 int32_t SpellVisualsIsMountTransitionFinished(const MountTransitionObject* transition) {
@@ -402,11 +373,6 @@ void SpellVisualsPlayCameraShakeID(int32_t id, const C3Vector* position) {
             CGWorldFrame::GetActiveCamera()->AddShakeById(rec->m_CameraShake[i], position);
         }
     }
-}
-
-void SpellVisualsBlizzardSetFrameOfReference(BlizzardObject* blizard, const C44Matrix* matrix) {
-    STORM_ASSERT(blizard);
-    blizard->SetFrameOfReference(matrix);
 }
 
 void SpellVisualsComputeMountTransitionJumpVec(const MountTransitionObject* mountTransObj, C3Vector* jump) {
@@ -682,19 +648,7 @@ void SpellVisualsTick() {
     s_lastUpdateTime = time;
     s_lightningManager->Update(elapsed);
     s_eclipse.Update(time);
-    BlizzardObject* blizzard = s_blizzardObjects.Head();
-
-    while (!s_blizzardObjects.IsEnd(blizzard)) {
-        BlizzardObject* next = s_blizzardObjects.RawNext(blizzard);
-
-        if (!blizzard->Update()) {
-            blizzard->~BlizzardObject();
-            s_blizzardObjectHeap.PutData(blizzard, nullptr, 0);
-        }
-
-        blizzard = next;
-    }
-
+    AreaModels::Tick();
     MountTransitionObject* transition = s_mountTransitions.Head();
 
     while (!s_mountTransitions.IsEnd(transition)) {
@@ -706,217 +660,6 @@ void SpellVisualsTick() {
 
         transition = next;
     }
-}
-
-static uint32_t s_shardEventCount;
-
-Shard::Shard() : model(nullptr), started(0) {
-}
-
-Shard::~Shard() {
-    if (this->model) {
-        this->model->Release();
-    }
-}
-
-static void ShardAnimEventCallback(CM2Model* model, uint32_t boneId, uint32_t eventId, uint32_t data, const C3Vector* position, uint32_t time, uint64_t param) {
-    if ((++s_shardEventCount & 3) == 0 && eventId == M2_EVENT_ID::PlaySoundKit_SND) {
-        SI2::PlaySoundKit(data, position, nullptr, nullptr, 0, nullptr, 1, 0);
-    }
-}
-
-static void ShardSequenceCallback(CM2Model* model, uint32_t boneId, uint32_t sequenceId, int32_t interrupted, uint32_t time, uint64_t param) {
-    if (!interrupted) {
-        s_shardHeap.Delete(reinterpret_cast<Shard*>(static_cast<uintptr_t>(param)));
-    }
-}
-
-BlizzardObject::BlizzardObject() : entity(nullptr), shardAccum(0.0f), hasFrame(0) {
-    this->unused_0128[0] = 0.0f;
-    this->unused_0128[1] = 0.0f;
-    this->unused_0128[3] = 0.0f;
-    this->unused_0128[2] = 0.0f;
-}
-
-C3Vector BlizzardObject::GetWorldPosition() const {
-    if (this->hasFrame) {
-        return this->position * this->frame;
-    }
-
-    return this->position;
-}
-
-void BlizzardObject::SetFrameOfReference(const C44Matrix* matrix) {
-    this->hasFrame = matrix != nullptr;
-
-    if (!matrix) {
-        return;
-    }
-
-    this->frame = *matrix;
-    C44Matrix transform;
-    C3Vector position = this->GetWorldPosition();
-    transform.d0 = position.x;
-    transform.d1 = position.y;
-    transform.d2 = position.z;
-    CAaSphere sphere;
-    sphere.r = this->radius;
-    sphere.c = C3Vector(0.0f, 0.0f, 0.0f);
-    CAaBox box = sphere.Box();
-    CMap::ObjectUpdate(this->entity, transform, box, sphere, sphere.c, false, 0xFFFFFFFF);
-}
-
-void BlizzardObject::Render(BOOL visible) {
-    C3Vector position(0.0f, 0.0f, 0.0f);
-
-    for (Shard* shard = this->shards.Head(); shard; shard = this->shards.Next(shard)) {
-        if (FrameTime::s_curTimeMs < shard->startTime) {
-            continue;
-        }
-
-        if (!shard->started) {
-            shard->started = 1;
-            shard->model->SetBoneSequence(M2_KEY_BONE_NONE, ANIM_STAND, M2_RANDOM_VARIATION, 0, 1.0f, 1, 1);
-        }
-
-        shard->model->SetAnimating(1);
-        CM2Model* model = shard->model;
-        CM2Model* parent = model->m_attachParent;
-        uint32_t flag = visible & 1;
-
-        if (parent) {
-            model->m_runtimeFlags = (model->m_runtimeFlags & ~M2_FLAGS::M2_ATTACHED_DRAW_ENABLED) | (flag << M2_BITS::M2_BIT_ATTACHED_DRAW_ENABLED);
-        } else {
-            model->m_runtimeFlags = (model->m_runtimeFlags & ~M2_FLAGS::M2_DRAW_ENABLED) | (flag << M2_BITS::M2_BIT_DRAW_ENABLED);
-        }
-
-        if (parent) {
-            model->m_runtimeFlags = (model->m_runtimeFlags & ~M2_FLAGS::M2_ATTACHED_PARTICLES_ENABLED) | (flag << M2_BITS::M2_BIT_ATTACHED_PARTICLES_ENABLED);
-        } else {
-            model->m_runtimeFlags = (model->m_runtimeFlags & ~M2_FLAGS::M2_PARTICLES_ENABLED) | (flag << M2_BITS::M2_BIT_PARTICLES_ENABLED);
-        }
-
-        position = shard->position;
-
-        if (this->hasFrame) {
-            position *= this->frame;
-        }
-
-        model = shard->model;
-        model->m_runtimeFlags |= M2_FLAGS::M2_WORLD_TRANSFORM_VALID;
-        C44Matrix& transform = model->m_worldTransform;
-        transform.a0 = 1.0f;
-        transform.a1 = 0.0f;
-        transform.a2 = 0.0f;
-        transform.a3 = 0.0f;
-        transform.b0 = 0.0f;
-        transform.b1 = 1.0f;
-        transform.b2 = 0.0f;
-        transform.b3 = 0.0f;
-        transform.c0 = 0.0f;
-        transform.c1 = 0.0f;
-        transform.c2 = 1.0f;
-        transform.c3 = 0.0f;
-        transform.d0 = position.x;
-        transform.d1 = position.y;
-        transform.d2 = position.z;
-        transform.d3 = 1.0f;
-    }
-}
-
-int32_t BlizzardObject::WorldObjectRender(void* param, uint32_t flags, uint64_t param64, uintptr_t param32) {
-    static_cast<BlizzardObject*>(param)->Render(flags & MAP_OBJECT_FUNC_VISIBLE);
-    return 1;
-}
-
-void BlizzardObject::Init(const C3Vector* position, const char* modelName, float radius, float rate) {
-    this->position = *position;
-    this->radius = radius;
-
-    if (s_spellEffectLevelVar) {
-        this->shardRate = (s_spellEffectLevelVar->m_intValue * 0.11111111f * 0.9f + 0.1f) * rate;
-    } else {
-        this->shardRate = rate;
-    }
-
-    SStrCopy(this->modelName, modelName, sizeof(this->modelName));
-    C44Matrix transform;
-    transform.d0 = position->x;
-    transform.d1 = position->y;
-    transform.d2 = position->z;
-    this->entity = CMap::ObjectCreate(nullptr, BlizzardObject::WorldObjectRender, this, 0, 0, (MAP_OBJECT_CREATE_FLAG_NO_BLOB_SHADOW | MAP_OBJECT_CREATE_FLAG_ALWAYS_ANIMATE | MAP_OBJECT_CREATE_FLAG_LINK_MULTIPLE_WMO_GROUPS));
-    CAaSphere sphere;
-    sphere.r = radius;
-    sphere.c = C3Vector(0.0f, 0.0f, 0.0f);
-    CAaBox box = sphere.Box();
-    CMap::ObjectUpdate(this->entity, transform, box, sphere, sphere.c, false, 0xFFFFFFFF);
-}
-
-BlizzardObject::~BlizzardObject() {
-    Shard* shard;
-
-    while ((shard = this->shards.Head()) != nullptr) {
-        s_shardHeap.Delete(shard);
-    }
-
-    if (this->entity) {
-        World::ObjectDestroy(this->entity);
-    }
-}
-
-bool BlizzardObject::Update() {
-    float elapsed = FrameTime::s_tickTimeSec;
-
-    if (FrameTime::s_tickTimeSec > 0.06666667f) {
-        elapsed = 0.06666667f;
-    }
-
-    this->shardAccum = elapsed * this->shardRate + this->shardAccum;
-    C3Vector center = this->GetWorldPosition();
-
-    for (; this->shardAccum >= 1.0f; this->shardAccum = this->shardAccum - 1.0f) {
-        Shard* shard = s_shardHeap.New<Shard>(0);
-        this->shards.LinkToTail(shard);
-        float scale = CRandom::ufloat_(g_rndSeed);
-        C2Vector direction = CRandom::C2Vector_(g_rndSeed);
-        C3Vector start(center.x, center.y, center.z + 0.16666667f);
-        C3Vector end(scale * direction.x * this->radius + center.x, scale * direction.y * this->radius + center.y, center.z + 16.666666f);
-        C3Vector hit(0.0f, 0.0f, 0.0f);
-        float distance = 1.0f;
-        C3Vector ground;
-
-        if (World::Intersect(start, end, &hit, &distance, WORLD_QUERY_COLLISION_MASK | WORLD_QUERY_LIQUID, nullptr)) {
-            float t = distance * 0.95f;
-            ground = C3Vector(start.x + (end.x - start.x) * t, (end.y - start.y) * t + start.y, start.z + (end.z - start.z) * t);
-        } else {
-            ground = end;
-        }
-
-        hit = ground;
-        start = C3Vector(ground.x, ground.y, ground.z - 33.333332f);
-        float groundDistance = 1.0f;
-
-        if (World::Intersect(hit, start, &shard->position, &groundDistance, WORLD_QUERY_COLLISION_MASK | WORLD_QUERY_LIQUID, nullptr)) {
-            if (this->hasFrame) {
-                shard->position *= this->frame.AffineInverse();
-            }
-        } else {
-            shard->position = this->position;
-        }
-
-        shard->model = World::s_m2Scene->CreateModel(this->modelName, 0);
-        shard->model->SetEventCallback(&ShardAnimEventCallback, 0);
-        shard->model->SetSequenceCallback(&ShardSequenceCallback, reinterpret_cast<uintptr_t>(shard));
-        uint32_t now = FrameTime::s_curTimeMs;
-        int32_t delay = static_cast<int32_t>(CRandom::ufloat_(g_rndSeed) * 255.0f);
-        shard->startTime = now + 2 * delay;
-
-        if (!shard->startTime) {
-            shard->startTime = 1;
-        }
-    }
-
-    return 0.0f != this->shardRate || this->shards.Head();
 }
 
 int32_t MountTransitionObject::UpdateCharacterData() {
@@ -1065,16 +808,3 @@ bool MountTransitionObject::Tick() {
     return true;
 }
 
-BlizzardObject* SpellVisualsBlizzardCreate(const C3Vector* position, float radius, int32_t spellId, int32_t density, float rate) {
-    const SpellVisualKitAreaModelRec* rec = g_table<SpellVisualKitAreaModelRec>.At(density);
-
-    if (!rec) {
-        rec = g_table<SpellVisualKitAreaModelRec>.At(0);
-    }
-
-    const char* modelName = rec ? rec->m_name : "Spells\\Blizzard_Impact_Base.mdx";
-    BlizzardObject* object = s_blizzardObjectHeap.New<BlizzardObject>(0);
-    s_blizzardObjects.LinkToTail(object);
-    object->Init(position, modelName, radius, rate);
-    return object;
-}

@@ -6,6 +6,7 @@
 #include "game/data/records/SpellEffectCameraShakesRec.h"
 #include "game/data/records/SpellRec.h"
 #include "game/data/records/SpellVisualEffectNameRec.h"
+#include "game/data/records/SpellVisualKitAreaModelRec.h"
 #include "game/data/records/SpellVisualKitRec.h"
 #include "game/data/records/SpellVisualRec.h"
 #include "game/ecs/Ecs.h"
@@ -21,6 +22,7 @@
 #include "game/entities/players/Players.h"
 #include "game/entities/units/Types.h"
 #include "game/entities/units/UnitSound.h"
+#include "game/spells/AreaModels.h"
 #include "game/spells/NewerVisuals.h"
 #include "game/spells/SpellVisuals.h"
 #include "game/spells/Spell_C.h"
@@ -119,11 +121,32 @@ static bool IsInTransit(const CGDynamicObjectData& fields) {
 }
 
 static void StopVisual(DynamicObjectState& state) {
-    if (state.m_blizzard) {
-        SpellVisualsBlizzardStop(&state.m_blizzard);
-    }
+    AreaModels::Stop(state.m_rain);
+    state.m_rain = 0;
 
     SI2::StopSound(&state.m_sound, 0, 3.0f, 1);
+}
+
+// What falls on the area for a 3.3.5 visual, as the procedure of its kit says: the place of a row of models, and how many come in a second.
+static void StartRain(DynamicObject area, float model, float rate) {
+    if (rate <= 0.0f) {
+        return;
+    }
+
+    const auto& models = g_table<SpellVisualKitAreaModelRec>;
+    const SpellVisualKitAreaModelRec* row = models.At(static_cast<uint8_t>(static_cast<int32_t>(model)));
+    row = row ? row : models.At(0);
+    const CGObject_C* object = area.Object();
+    AreaModels::Asked asked;
+    asked.file = FileKey(row ? row->m_name : "Spells\\Blizzard_Impact_Base.mdx");
+    asked.place = object->GetRawPosition();
+    asked.transport = WOWGUID{ object->GetTransportGUID() };
+    asked.radius = area.Fields().m_radius;
+    asked.rate = rate;
+    asked.lasts = true;
+    asked.origin.spellId = static_cast<uint32_t>(area.Fields().m_spellID);
+    AreaModels::Stop(area.State().m_rain);
+    area.State().m_rain = AreaModels::Start(asked);
 }
 
 // Starts what falls on the area and its sound; for a newer visual, all it shows.
@@ -152,9 +175,7 @@ static void StartVisual(DynamicObject area) {
 
     for (uint32_t i = 0; i < NUM_SPELL_VISUAL_CHAR_PROCS; i++) {
         if (kit->m_charProc[i] == SPELL_VISUAL_CHAR_PROC_BLIZZARD) {
-            uint8_t density = static_cast<uint8_t>(static_cast<int32_t>(kit->m_charParamZero[i]));
-            C3Vector position = object->GetRawPosition();
-            state.m_blizzard = SpellVisualsBlizzardCreate(&position, fields.m_radius, fields.m_spellID, density, kit->m_charParamOne[i]);
+            StartRain(area, kit->m_charParamZero[i], kit->m_charParamOne[i]);
             break;
         }
     }
@@ -317,14 +338,6 @@ static float GetScale(const CGObject_C& object) {
     return StateOf(object).m_scale;
 }
 
-static void SetFrameOfReference(CGObject_C& object, const C44Matrix* matrix) {
-    ObjectBase::SetFrameOfReference(object, matrix);
-
-    if (BlizzardObject* blizzard = StateOf(object).m_blizzard) {
-        SpellVisualsBlizzardSetFrameOfReference(blizzard, matrix);
-    }
-}
-
 static void ShouldRender(CGObject_C& object, uint32_t flags, int32_t& render, int32_t& hidden) {
     ObjectBase::ShouldRender(object, flags, render, hidden);
 
@@ -402,7 +415,6 @@ constinit const ObjectBehaviour DynamicObjects::g_behaviour = {
     .m_handleOutOfRange = &HandleOutOfRange,
     .m_getScale = &GetScale,
     .m_getMatrix = &GetMatrix,
-    .m_setFrameOfReference = &SetFrameOfReference,
     .m_getModelFile = &GetModelFile,
     .m_modelLoaded = &ModelLoaded,
     .m_shouldRender = &ShouldRender,

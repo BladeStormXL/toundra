@@ -9,7 +9,6 @@
 #include "game/entities/objects/Object_C.h"
 #include "game/sound/SoundInterface2.h"
 
-struct BlizzardObject;
 struct CClientObjCreate;
 
 /** What the client keeps of a dynamic object beside the fields the server sends: a box of its entity, from
@@ -19,7 +18,7 @@ struct DynamicObjectState : ObjectState {
     bool m_holds = false;     // its model has a sequence to hold once it was born
     bool m_inTransit = false; // the spell that leaves it still flies there: nothing of it shows
     float m_scale = 1.0f;     // from the radius the server says and the size of its model
-    BlizzardObject* m_blizzard = nullptr; // what falls on it from the sky
+    uint32_t m_rain = 0; // what falls on it from the sky (AreaModels.h); 0: nothing
     SI2SoundHandle m_sound;
 
     DynamicObjectState(const WOWGUID& transport, const C3Vector& position, const WOWGUID& owner) : m_place(transport, position, owner) {}
