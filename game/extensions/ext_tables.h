@@ -3800,7 +3800,10 @@ typedef struct ext_wanted_table {
 
 #define EXT_TABLE_NOTE_SIZE 256u /* the ending zero counted */
 
-/* What `open` says of a table. The client sets struct_size and the rest to 0 before the call, and gives the same one to `fill`. */
+/*
+ * What `open` says of a table. The client sets struct_size and the rest to 0 before the call, and gives `fill` what it said. A table
+ * of more than 256 MB of rows, or of texts, is refused.
+ */
 typedef struct ext_table_answer {
     uint32_t struct_size;
     uint32_t rows;
@@ -3809,6 +3812,7 @@ typedef struct ext_table_answer {
     /*
      * One line of UTF-8 for the console of the client and for Logs\Extensions.log, where the name of the table comes before it. Of a
      * table that is refused, why; of one that is given, what the player should know, as the rows left out. Empty: nothing to say.
+     * `fill` may change it, and nothing else.
      */
     char note[EXT_TABLE_NOTE_SIZE];
 } ext_table_answer;
@@ -3825,7 +3829,9 @@ typedef int (*ext_table_open)(void* user, const ext_wanted_table* wanted, ext_ta
  * text is the address of its first letter in there, and each text ends with a zero in there. An empty one may be left as it is. Texts
  * may share their bytes: whole blocks of a file may be copied, and what is left over stays 0.
  *
- * Null `rows`: there are none to write, or the client does not want them any more, for want of memory. Only let go of what is held.
+ * Null `rows`: there are none to write, or the client does not want them any more, for want of memory or because they are too many.
+ * Only let go of what is held. The client counts on nothing of that call: a table with rows that gets null ones is refused, whatever
+ * is answered.
  *
  * EXT_TABLE_GIVEN, or EXT_TABLE_REFUSED: then nothing of what was written counts. So it is for a text outside `texts`.
  */

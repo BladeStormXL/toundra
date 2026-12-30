@@ -3,6 +3,7 @@
 #include <array>
 #include <cstring>
 #include <functional>
+#include <iterator>
 #include <unordered_set>
 #include "engine/storm/storm.h"
 #include "game/data/TableRows.h"
@@ -138,17 +139,32 @@ const Wanted* NewerTables::Detail::Open(const char* name, Offer& offer, Asked& a
     }
 
     asked.answer = s_giver->Open(*table, offer);
-    asked.note = std::move(offer.note);
-    return asked.answer == Giver::Answer::Given ? table : nullptr;
+    asked.note = offer.note;
+
+    if (asked.answer != Giver::Answer::Given) {
+        return nullptr;
+    }
+
+    // Each apart, and no product: a count can be anything.
+    if (offer.rows > MOST_BYTES / table->rowSize || offer.textSize > MOST_BYTES) {
+        Refuse(*table, offer, "it has more rows or texts than a table can have", asked);
+        return nullptr;
+    }
+
+    return table;
 }
 
 void NewerTables::Detail::Fill(const Wanted& table, Offer& offer, const Rows& rows, Asked& asked) {
     const bool isFilled = s_giver->Fill(table, offer, rows.bytes, rows.texts);
 
     if (!isFilled) {
-        asked = { Giver::Answer::Refused, offer.note.empty() ? "its rows could not be written" : std::move(offer.note) };
+        // What was said of a table that was going to be given is no reason.
+        const bool isTold = !offer.note.empty() && offer.note != asked.note;
+        asked = { Giver::Answer::Refused, isTold ? std::move(offer.note) : "its rows could not be written" };
     } else if (!AreTextsInside(table, rows)) {
         asked = { Giver::Answer::Refused, "a row names a text outside those that were given" };
+    } else {
+        asked.note = std::move(offer.note);
     }
 }
 
@@ -162,7 +178,17 @@ std::string NewerTables::Settle(std::vector<bool> isGiven) {
     const auto placeOf = [&](const char* name) { return static_cast<size_t>(Named(name) - all.data()); };
     const std::vector<bool> wasGiven = isGiven;
     std::vector<bool> isMissed(all.size());
+    std::vector<bool> hadRows;
     size_t dropped = 0;
+    std::ranges::transform(all, std::back_inserter(hadRows), [](const Wanted& table) { return !table.rows().empty(); });
+    // One that was not asked for is missing for want of the one it needs.
+    const auto causeOf = [&](size_t place) {
+        while (all[place].needs && !hadRows[placeOf(all[place].needs)]) {
+            place = placeOf(all[place].needs);
+        }
+
+        return place;
+    };
     const auto drop = [&](size_t place) {
         dropped += !all[place].rows().empty();
         all[place].drop();
@@ -183,7 +209,11 @@ std::string NewerTables::Settle(std::vector<bool> isGiven) {
 
             if (!isGiven[place] && table.neededBy && !all[placeOf(table.neededBy)].rows().empty()) {
                 drop(placeOf(table.neededBy));
-                isMissed[place] = !wasGiven[place];
+
+                if (!wasGiven[place]) {
+                    isMissed[causeOf(place)] = true;
+                }
+
                 isSettled = false;
             }
         }

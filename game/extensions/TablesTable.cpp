@@ -92,7 +92,9 @@ namespace ExtensionTables {
             }
 
             static ext_table_answer Told(const NewerTables::Offer& offer) {
-                return { .struct_size = sizeof(ext_table_answer), .rows = static_cast<uint32_t>(offer.rows), .text_size = offer.textSize, .held = offer.held, .note = {} };
+                ext_table_answer answer = { .struct_size = sizeof(ext_table_answer), .rows = static_cast<uint32_t>(offer.rows), .text_size = offer.textSize, .held = offer.held, .note = {} };
+                offer.note.copy(answer.note, sizeof(answer.note) - 1);
+                return answer;
             }
 
             /// One line, whatever the DLL wrote.

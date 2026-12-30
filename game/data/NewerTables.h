@@ -33,12 +33,16 @@ struct Wanted {
 /// All of them, in the order of HeldRows, at the same place until the program ends.
 std::span<const Wanted> All();
 
+/// The most bytes the rows of a table may take, and its texts: many times those of the largest of the game. A giver that counts wrong must
+/// not take the memory of the computer.
+constexpr size_t MOST_BYTES = size_t{ 256 } << 20;
+
 /// What a giver says of a table before it writes its rows.
 struct Offer {
     size_t rows = 0;
     size_t textSize = 0;  ///< the most bytes of texts there can be
     void* held = nullptr; ///< of the giver
-    std::string note;     ///< why the table is refused, or what there is to say of one that is given; empty: nothing
+    std::string note;     ///< why the table is refused, or what there is to say of one that is given; empty: nothing. Fill may change it
 };
 
 /// Who gives the tables. It is asked from several threads at once, one for each table.
@@ -53,7 +57,8 @@ class Giver {
     virtual ~Giver() = default;
     virtual Answer Open(const Wanted& table, Offer& offer) = 0;
     /// Once for each table that is given, right after its Open: writes the fields that are wanted into rows that hold their defaults,
-    /// and the texts into zeros. No bytes for the rows: there are none to write. False when it could not.
+    /// and the texts into zeros. No bytes for the rows: there are none to write, or they are not wanted any more. A giver may not hear of
+    /// it then, and nothing counts on it. False when it could not.
     virtual bool Fill(const Wanted& table, Offer& offer, std::span<std::byte> rows, std::span<char> texts) = 0;
 };
 
