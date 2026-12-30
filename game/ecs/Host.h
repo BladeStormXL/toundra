@@ -49,6 +49,7 @@ namespace Ecs {
         COPY_AURAS, // "client.Auras.1"
         COPY_CAST,  // "client.Cast.1"
         COPY_AURA_CHANGES, // "client.AuraChanges.1": AurasChanged writes it in place, no poll and no `get` does
+        COPY_MOTION, // "client.Motion.1": written once the units have moved, not at the end of the poll
         NUM_COPIES
     };
 

@@ -224,6 +224,8 @@ namespace ExtensionTables {
     extern const ext_net_api g_net;
     extern const ext_files_api g_files;
     extern const ext_widgets_api g_widgets;
+    // The player is in a world, and it is drawn.
+    bool IsInWorld();
     // The number of the table "widgets" for an object, a new one the first time; 0 for null and when none is left.
     uint64_t WidgetNumber(FrameScript_Object* object);
     // The object of such a number; null once it is destroyed.
@@ -267,6 +269,7 @@ namespace ExtensionTables {
     extern const ext_addons_api g_addons;
     extern const ext_hooks_api g_hooks;
     extern const ext_speaker_api g_speaker;
+    extern const ext_models_api g_models;
 
     // What each table drops when the DLL goes.
     void InterfacePublish();
@@ -304,6 +307,7 @@ namespace ExtensionTables {
     void AddonsForget();
     void HooksForget();
     void SpeakerForget();
+    void ModelsForget();
 
     // The part of "spells" about the spells that replace others.
     int ApiSetReplacements(int on);

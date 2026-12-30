@@ -9,6 +9,7 @@
 #include "engine/core/files/FileKey.h"
 #include "engine/math/C3Vector.h"
 #include "engine/math/C44Matrix.h"
+#include "engine/models/PlayedAnimation.h"
 #include "engine/ui/widgets/CSimpleModel.h"
 #include "game/entities/appearance/CharacterOutfit.h"
 
@@ -36,17 +37,6 @@ struct StagePlace {
     C44Matrix matrix;
     float alpha = 1.0f;
     bool isHidden = false;
-};
-
-/// An animation given to a model, or to the part of it a key bone moves.
-struct StageAnimation {
-    uint32_t keyBone = 0; // M2_KEY_BONE_NONE for the whole
-    uint16_t id = 0;
-    uint32_t variation = 0; // M2_RANDOM_VARIATION for any
-    uint32_t start = 0; // in ms at speed 1
-    float speed = 1.0f; // 0: the pose at `start`
-    bool isBlended = false;
-    bool isOnce = false;
 };
 
 /// A point of a model, in the stage.
@@ -89,14 +79,6 @@ class StageModel {
 
     enum class State { Coming, Read, Ready, Never };
 
-    struct Part {
-        StageAnimation animation;
-        /// It plays: its file, where it is apart, is read.
-        bool isPlaying = false;
-        /// It was asked for twice: a file that is not there is not asked for again.
-        bool isRetried = false;
-    };
-
     bool IsRead() const {
         return m_state == State::Read || m_state == State::Ready;
     }
@@ -106,16 +88,7 @@ class StageModel {
     bool HasPart(uint32_t keyBone) const;
     /// Two key bones may lie on one bone, and that of the whole is a key bone too. Known once the model is read.
     bool IsSamePart(uint32_t keyBone, uint32_t other) const;
-    void Start(const Part& part);
-    /// What is left to do for a part.
-    enum class Course { Goes, Quiet, Ended };
-
-    /// Follows a part to its end. After the time of the scene moved.
-    Course Follow(Part& part);
-    Course FollowStart(Part& part, uint16_t bone);
-    Course FollowPlaying(const StageAnimation& animation, uint16_t bone);
-    /// Has a bone stay in the pose its sequence has at `time`.
-    void Hold(uint16_t bone, uint32_t time);
+    void Start(const PlayedAnimation& part);
     void Show(bool isShown);
     /// Of the client: it does again what it does by itself.
     void GiveBackAnimations();
@@ -143,7 +116,7 @@ class StageModel {
     /// It is of the back, which is blurred.
     bool m_isInBack = false;
     /// The animations to start once the model is read, and then those to follow.
-    std::vector<Part> m_parts;
+    std::vector<PlayedAnimation> m_parts;
     /// Taken off: it stays until its particles are gone, for so many milliseconds at most.
     std::optional<uint32_t> m_leaving;
     /// Who took it off is told once it is gone.
@@ -212,7 +185,7 @@ class ModelStage : public CSimpleModelStage {
     /// False, and nothing changes: the parent is not of this stage, stands itself on the model, or is read and lacks the point.
     bool Place(uint64_t number, const StagePlace& place);
     /// False, and nothing changes, for a model that is read and has no such bone.
-    bool Animate(uint64_t number, const StageAnimation& animation);
+    bool Animate(uint64_t number, const ModelAnimation& animation);
     /// The part does what the body does again. As Animate.
     bool Release(uint64_t number, uint32_t keyBone, bool isBlended);
     /// @param letEnd   its particles go first, where they are seen

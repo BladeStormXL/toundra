@@ -648,6 +648,18 @@ void CM2ModelHeap::Delete(CM2Model* model) {
     ObjectFree(this->m_heapId, model->m_handle);
 }
 
+CM2Model* CM2Scene::CreateModelIfThere(FileKey file) {
+    CM2Shared* const shared = this->m_cache->CreateShared(file, 0);
+
+    if (!shared) {
+        return nullptr;
+    }
+
+    CM2Model* const model = this->CreateModel(file, 0);
+    shared->Release();
+    return model;
+}
+
 CM2Model* CM2Scene::CreateModel(FileKey file, uint32_t flags) {
     if (!file.IsNumber() && !file.GetName()) {
         return nullptr;

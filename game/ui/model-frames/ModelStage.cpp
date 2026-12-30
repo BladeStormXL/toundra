@@ -7,7 +7,6 @@
 #include <utility>
 #include "engine/base/Handle.h"
 #include "engine/graphics/camera/Camera.h"
-#include "engine/models/M2Cache.h"
 #include "engine/models/M2Model.h"
 #include "engine/models/M2Scene.h"
 #include "engine/models/M2Shared.h"
@@ -115,21 +114,11 @@ bool StageModel::IsSamePart(uint32_t keyBone, uint32_t other) const {
     return keyBone == other || (this->IsRead() && m_model->FindBone(keyBone) == m_model->FindBone(other));
 }
 
-void StageModel::Start(const Part& part) {
-    const StageAnimation& animation = part.animation;
-    // Nothing goes over into the first pose anybody sees.
-    const bool isBlended = animation.isBlended && m_state == State::Ready;
-    const uint16_t bone = m_model->FindBone(animation.keyBone);
+void StageModel::Start(const PlayedAnimation& part) {
+    part.Start(*m_model, m_state == State::Ready);
 
-    if (isBlended && bone < m_model->GetBoneCount()) {
-        // A sequence that is over would not go over into itself.
-        m_model->m_bones[bone].sequence.m_finished = 0;
-    }
-
-    m_model->SetBoneSequence(animation.keyBone, animation.id, animation.variation, animation.start, animation.speed, isBlended, 1);
-
-    if (this->IsOfClient() && std::ranges::find(m_animated, animation.keyBone) == m_animated.end()) {
-        m_animated.push_back(animation.keyBone);
+    if (this->IsOfClient() && std::ranges::find(m_animated, part.Get().keyBone) == m_animated.end()) {
+        m_animated.push_back(part.Get().keyBone);
     }
 }
 
@@ -152,103 +141,6 @@ void StageModel::GiveBackAnimations() {
     }
 
     m_animated.clear();
-}
-
-void StageModel::Hold(uint16_t bone, uint32_t time) {
-    M2ModelBoneSeq& sequence = m_model->m_bones[bone].sequence;
-    sequence.m_startTime = sequence.m_endTime = m_model->m_scene->m_time;
-    sequence.m_startOffset = time;
-    sequence.m_speed = sequence.m_invSpeed = 0.0f;
-    sequence.m_finished = 1;
-    sequence.m_pickRandomVariation = 0;
-}
-
-StageModel::Course StageModel::Follow(Part& part) {
-    const uint16_t bone = m_model->FindBone(part.animation.keyBone);
-
-    if (bone >= m_model->GetBoneCount() || m_model->m_shared->Model().skeleton->sequences.empty()) {
-        return Course::Ended;
-    }
-
-    return part.isPlaying ? this->FollowPlaying(part.animation, bone) : this->FollowStart(part, bone);
-}
-
-StageModel::Course StageModel::FollowStart(Part& part, uint16_t bone) {
-    if (m_model->HasDeferredSequence(bone, true)) {
-        return Course::Goes;
-    }
-
-    const SkeletonData& skeleton = *m_model->m_shared->Model().skeleton;
-    M2ModelBoneSeq& playing = m_model->m_bones[bone].sequence;
-    M2SequenceFallback found;
-    m_model->SequenceFallbackById(&found, part.animation.id);
-
-    if (playing.m_sequenceIndex >= skeleton.sequences.size() || skeleton.sequences[playing.m_sequenceIndex].id != found.m_id) {
-        // Of two parts that wait for one file the client starts one. And without a file that can be read nothing plays.
-        const uint16_t index = skeleton.FindSequence(found.m_id);
-
-        if (part.isRetried || index == SkeletonData::NONE || m_model->m_shared->GetKeysState(index) != ModelKeysState::Here) {
-            return Course::Ended;
-        }
-
-        part.isRetried = true;
-        this->Start(part);
-        return Course::Goes;
-    }
-
-    part.isPlaying = true;
-
-    if (const int32_t ahead = static_cast<int32_t>(playing.m_startTime - m_model->m_scene->m_time); ahead > 0) {
-        // The client starts it a moment from now. A loop has no pose before its start.
-        playing.m_startTime -= ahead;
-        playing.m_endTime -= ahead;
-    }
-
-    if (part.animation.speed == 0.0f) {
-        // The client itself forgets the start at that speed. An animation that stands for another by one pose has its own.
-        if (found.m_mode == M2SequenceFallback::MODE_NORMAL) {
-            this->Hold(bone, part.animation.start);
-        }
-
-        return Course::Quiet;
-    }
-
-    if (part.animation.isOnce) {
-        playing.m_pickRandomVariation = 0;
-    }
-
-    return this->FollowPlaying(part.animation, bone);
-}
-
-StageModel::Course StageModel::FollowPlaying(const StageAnimation& animation, uint16_t bone) {
-    const std::span<const ModelSequence> sequences = m_model->m_shared->Model().skeleton->sequences;
-    const M2ModelBoneSeq& playing = m_model->m_bones[bone].sequence;
-    const uint32_t now = m_model->m_scene->m_time;
-
-    if (playing.m_sequenceIndex >= sequences.size()) {
-        return Course::Ended;
-    }
-
-    const ModelSequence& sequence = sequences[playing.m_sequenceIndex];
-
-    if ((sequence.flags & ModelSequence::F_NOT_LOOPING) || playing.m_speed == 0.0f) {
-        // It stays at its end by itself.
-        return static_cast<int32_t>(playing.m_endTime - now) <= 0 ? Course::Ended : Course::Goes;
-    }
-
-    if (!animation.isOnce) {
-        return Course::Quiet;
-    }
-
-    const float played = static_cast<float>(static_cast<int32_t>(now - playing.m_startTime)) * std::fabs(playing.m_speed);
-
-    if (played < static_cast<float>(sequence.duration)) {
-        return Course::Goes;
-    }
-
-    // At its very end it would be at its start again.
-    this->Hold(bone, playing.m_speed < 0.0f || !sequence.duration ? 0 : sequence.duration - 1);
-    return Course::Ended;
 }
 
 void StageModel::Show(bool isShown) {
@@ -428,15 +320,7 @@ StageModel& ModelStage::Add(uint64_t number, CM2Model* model) {
 }
 
 StageModel& ModelStage::AddFile(uint64_t number, FileKey file) {
-    // Asked first: the scene shows a cube in place of a file that is not there.
-    CM2Shared* const shared = m_scene.m_cache->CreateShared(file, 0);
-    StageModel& added = this->Add(number, shared ? m_scene.CreateModel(file, 0) : nullptr);
-
-    if (shared) {
-        shared->Release();
-    }
-
-    return added;
+    return this->Add(number, m_scene.CreateModelIfThere(file));
 }
 
 bool ModelStage::AddDisplay(uint64_t number, uint32_t display, const CharacterOutfit* outfit) {
@@ -570,10 +454,10 @@ void ModelStage::Join(StageModel& model) {
 
 void ModelStage::ForgetPart(uint64_t number, StageModel& model, uint32_t keyBone) {
     std::erase_if(m_notices, [&](const StageNotice& notice) { return notice.model == number && notice.what == StageNotice::What::Ended && model.IsSamePart(notice.keyBone, keyBone); });
-    std::erase_if(model.m_parts, [&](const StageModel::Part& part) { return model.IsSamePart(part.animation.keyBone, keyBone); });
+    std::erase_if(model.m_parts, [&](const PlayedAnimation& part) { return model.IsSamePart(part.Get().keyBone, keyBone); });
 }
 
-bool ModelStage::Animate(uint64_t number, const StageAnimation& animation) {
+bool ModelStage::Animate(uint64_t number, const ModelAnimation& animation) {
     StageModel& model = *this->Find(number);
 
     if (model.IsRead() && !model.HasPart(animation.keyBone)) {
@@ -581,7 +465,7 @@ bool ModelStage::Animate(uint64_t number, const StageAnimation& animation) {
     }
 
     this->ForgetPart(number, model, animation.keyBone);
-    model.m_parts.push_back({ animation });
+    model.m_parts.emplace_back(animation);
 
     if (model.IsRead()) {
         model.Start(model.m_parts.back());
@@ -722,15 +606,15 @@ void ModelStage::ReadModel(uint64_t number, StageModel& model) {
 
         model.m_state = Read;
 
-        for (const StageModel::Part& part : std::exchange(model.m_parts, {})) {
+        for (const PlayedAnimation& part : std::exchange(model.m_parts, {})) {
             // Only now it is known which of them are one part: the last one given counts.
-            if (model.HasPart(part.animation.keyBone)) {
-                this->ForgetPart(number, model, part.animation.keyBone);
+            if (model.HasPart(part.Get().keyBone)) {
+                this->ForgetPart(number, model, part.Get().keyBone);
                 model.m_parts.push_back(part);
             }
         }
 
-        for (const StageModel::Part& part : model.m_parts) {
+        for (const PlayedAnimation& part : model.m_parts) {
             model.Start(part);
         }
     }
@@ -862,14 +746,14 @@ void ModelStage::FollowParts(uint64_t number, StageModel& model) {
         return;
     }
 
-    std::erase_if(model.m_parts, [&](StageModel::Part& part) {
-        const StageModel::Course course = model.Follow(part);
+    std::erase_if(model.m_parts, [&](PlayedAnimation& part) {
+        const PlayedAnimation::Course course = part.Follow(*model.m_model, model.m_state == StageModel::State::Ready);
 
-        if (course == StageModel::Course::Ended && !model.m_leaving) {
-            m_notices.push_back({ number, StageNotice::What::Ended, part.animation.keyBone });
+        if (course == PlayedAnimation::Course::Ended && !model.m_leaving) {
+            m_notices.push_back({ number, StageNotice::What::Ended, part.Get().keyBone });
         }
 
-        return course != StageModel::Course::Goes;
+        return course != PlayedAnimation::Course::Goes;
     });
 }
 

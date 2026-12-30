@@ -50,6 +50,8 @@ namespace Players {
     int32_t GetPlayedTime(Player player);
     int32_t GetPVPFactionIndex(Player player);
     BOOL IsCommentatorUberOrInArena(Player player);
+    /// Not drawn wherever the camera looks: the player of this client seen from inside, a commentator, one whose items are not known yet.
+    bool IsKeptHidden(Player player);
     void SetFarSightFocus(Player player, CGObject_C* object);
     void SetPlayedTime(Player player, int32_t playedTime);
     void SetAFK(Player player, const char* message);

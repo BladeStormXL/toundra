@@ -538,17 +538,26 @@ int32_t CM2Scene::Animate(const C3Vector& cameraPos) {
 
     // The models that are attached follow their parent.
     TSGrowableArray<CM2Model*>& roots = this->m_animateRoots;
-    roots.m_count = 0;
+    const auto findRoots = [&] {
+        roots.m_count = 0;
 
-    for (CM2Model* model = this->m_animateList; model; model = model->m_animateNext) {
-        if (!model->m_attachParent) {
-            roots.New(model);
+        for (CM2Model* model = this->m_animateList; model; model = model->m_animateNext) {
+            if (!model->m_attachParent) {
+                roots.New(model);
+            }
         }
-    }
+    };
+    findRoots();
 
     if (this->m_isWorld) {
         this->AdvanceLevelFades(cameraPos);
         this->ChooseLevels({ roots.m_data, roots.m_count }, { .eye = cameraPos });
+    }
+
+    if (this->m_beforePoses) {
+        this->m_beforePoses(*this);
+        // It may have released one, attached it to another, or brought one more.
+        findRoots();
     }
 
     this->ForModels(roots.m_count, ANIMATE_BLOCK, [this, &roots](uint32_t begin, uint32_t end) {

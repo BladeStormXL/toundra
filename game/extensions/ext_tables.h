@@ -54,6 +54,7 @@ extern "C" {
 #define EXT_ADDONS_VERSION 1u
 #define EXT_HOOKS_VERSION 1u
 #define EXT_SPEAKER_VERSION 1u
+#define EXT_MODELS_VERSION 1u
 
 /* ---- "lua", version 1: the Lua of the client as it is, and the things a DLL cannot do by itself. */
 
@@ -3418,7 +3419,7 @@ typedef struct ext_hooks_api {
 } ext_hooks_api;
 
 /*
- * ---- Why a function of "speaker" refuses. 1 is done, 0 is not served: another thread, or the client closes. A refusal starts
+ * ---- Why a function of "speaker" or of "models" refuses. 1 is done, 0 is not served: another thread, or the client closes. A refusal starts
  * nothing. -1 is no answer of it. Those the text of a function does not name are for later functions.
  */
 #define EXT_REFUSED_ARGUMENT   (-2)  /* null, empty, an unknown flag, a number out of its range */
@@ -3440,6 +3441,8 @@ typedef struct ext_hooks_api {
 #define EXT_REFUSED_PLAYING    (-18) /* it plays that already */
 #define EXT_REFUSED_OTHER      (-19) /* it plays another one now: nothing to give back */
 #define EXT_REFUSED_FULL       (-20) /* too many: ask later */
+#define EXT_REFUSED_MISSING    (-21) /* the body or the model does not have it */
+#define EXT_REFUSED_UNSEEN     (-22) /* it is not in this picture */
 
 /* ---- "speaker", version 1: a character speaks, gestures, plays an animation, shows an effect. */
 
@@ -3559,6 +3562,162 @@ typedef struct ext_speaker_api {
      */
     int (*kit)(uint64_t unit, uint32_t kit, uint32_t flags);
 } ext_speaker_api;
+
+/* ---- "models", version 1: models of the DLL in the world, on a unit or free in the air. */
+
+/*
+ * A model is shown by its creature display. It belongs to a unit, creature or player, any the client has, by its GUID, or to none.
+ * It is SEATED on an attachment of its unit and follows it by itself, or it is FREE and stands where `place` says.
+ *
+ * It is only something to see: it is never a target, has no selection circle, no name, no tooltip and no collision, makes no sound, and
+ * the server knows nothing of it. It casts a shadow where the client draws those of models, and is seen in the water that reflects units.
+ *
+ * What belongs to a unit is seen as the unit is: with its opacity, as when it fades or is stealthed, times that of `set_opacity`; not at
+ * all while the body of the unit is not shown to this player. It is also drawn larger or smaller with the unit. One of no unit is
+ * seen as `set_opacity` says.
+ *
+ * A model goes, and its number is good for nothing from then on, when it is removed, when its unit leaves the view of the client, with
+ * the world and with the DLL. A number is never given twice. When a unit changes its body, by a shape, a mount or another look, its
+ * models stay with their numbers.
+ *
+ * The functions belong to the main thread. A model whose files are not read yet takes `seat`, `place`, `animate` and `set_opacity` all
+ * the same, and shows the last of each once it is ready.
+ *
+ * They can each answer EXT_REFUSED_ARGUMENT, then EXT_REFUSED_MOMENT, before the others the text of each names; `remove` and `set_frame`
+ * work at any moment. 1 is done, 0 is not served. EXT_REFUSED_UNKNOWN for a number that is no model, or no longer.
+ */
+
+/* The most models at once, of all units and of none, and the most of one unit. They are for the whole DLL, whatever it does for whom. */
+#define EXT_MODELS_MOST 64u
+#define EXT_MODELS_OF_UNIT 4u
+
+/* The smallest and the largest `scale`, and the farthest a coordinate may be from 0. */
+#define EXT_MODEL_SMALLEST 0.01f
+#define EXT_MODEL_LARGEST 100.0f
+#define EXT_MODEL_FARTHEST 100000.0f
+
+/*
+ * A place in the world: a yard is 1, z is up. Turned by `yaw`, to its left from the x axis, then `pitch`, its front down, then `roll`,
+ * its left side up, in radians, as on a stage. `point` writes what `place` reads: a model placed where its seat is does not move.
+ */
+typedef struct ext_model_place {
+    uint32_t struct_size;
+    float x, y, z;
+    float yaw, pitch, roll;
+    uint32_t reserved; /* 0 */
+} ext_model_place;
+
+/* ext_model_animation.flags */
+#define EXT_MODEL_BLEND 1u /* it goes over from the pose of before, in the time its file says, instead of jumping */
+#define EXT_MODEL_ONCE 2u  /* one that loops plays once too. What has ended stays in its last pose until the next `animate` */
+
+typedef struct ext_model_animation {
+    uint32_t struct_size;
+    uint32_t animation; /* AnimationData */
+    int32_t variation;  /* from 0; -1 for any */
+    float speed;        /* 1 as in the file; 0.01 to 100 */
+    uint32_t flags;
+    uint32_t reserved;  /* 0 */
+} ext_model_animation;
+
+/* ext_model_state.what */
+#define EXT_MODEL_LOADING 1u
+#define EXT_MODEL_READY 2u
+#define EXT_MODEL_NEVER 3u   /* its file is not there or cannot be read. It counts until it is removed */
+
+/* ext_model_state.flags */
+#define EXT_MODEL_SEATED 1u  /* the last of `seat` and `place` was `seat` */
+#define EXT_MODEL_NO_SEAT 2u /* seated on a point the body of the unit does not have now: it is not shown */
+#define EXT_MODEL_ENDED 4u   /* the animation of the last `animate` is over */
+#define EXT_MODEL_DRAWN 8u   /* it was drawn in the last picture */
+
+typedef struct ext_model_state {
+    uint32_t struct_size;
+    uint32_t what;
+    uint32_t flags;
+    uint32_t animation; /* of the last `animate`, 0 before the first */
+} ext_model_state;
+
+/* What a unit is this frame, for whoever makes the way of a model around it. */
+typedef struct ext_model_unit {
+    uint32_t struct_size;
+    float x, y, z;  /* its feet, as it is drawn: on its mount, its seat and its transport */
+    float yaw;
+    float height;   /* of its body as it is drawn, in yards; 0 while its model loads */
+    float scale;    /* what the client multiplies the `scale` of its models by */
+    float opacity;  /* 0 to 1 as it is drawn; 0 while its body is not shown */
+} ext_model_unit;
+
+typedef struct ext_models_api {
+    uint32_t struct_size;
+    uint32_t version;
+
+    /*
+     * A model for this unit, or for none with 0. It is not drawn before the first `seat` or `place`. `flags` is 0. `model` gets its
+     * number, never 0, and 0 with a refusal. The display gives it the colours, the clothes and the opacity it has in the world, not the
+     * size: that is `scale`, times that of the unit.
+     *
+     * UNKNOWN: no such display, or one without a model. NO_UNIT. FULL.
+     */
+    int (*add)(uint64_t unit, uint32_t display, float scale, uint32_t flags, uint64_t* model);
+
+    int (*remove)(uint64_t model);
+
+    /*
+     * On an attachment of its unit from now on, by its number (1 is the right hand), `x`, `y`, `z` away from it along its own axes, times
+     * the scale of the unit, and turned as it is. On a point the body lacks it is seated and not drawn, until there is a body that has it:
+     * see `state`.
+     *
+     * NO_UNIT: the model belongs to none.
+     */
+    int (*seat)(uint64_t model, uint32_t attachment, float x, float y, float z);
+
+    /*
+     * Free from now on, and there. What moves is placed at each call of `set_frame`; the client moves nothing by itself, a transport
+     * leaves it behind. One that leaps more than 3 yards from one picture to the next, into the view, may be missing from the first.
+     */
+    int (*place)(uint64_t model, const ext_model_place* place);
+
+    /* Times the opacity of the unit. 0 to 1; 1 from the start. */
+    int (*set_opacity)(uint64_t model, float opacity);
+
+    /*
+     * Plays an animation from its start. One the model lacks becomes the one the client falls back to, as in the world: ask `length`
+     * before. It ends, and `state` says so, when its file does not mark it as a loop, or with EXT_MODEL_ONCE.
+     */
+    int (*animate)(uint64_t model, const ext_model_animation* what);
+
+    /*
+     * How long this animation of the model is, in ms at a speed of 1; `variation` -1 as 0.
+     *
+     * NOT_LOADED: ask again. MISSING: the model does not have it, and nothing is given in its place.
+     */
+    int (*length)(uint64_t model, uint32_t animation, int32_t variation, uint32_t* ms);
+
+    int (*state)(uint64_t model, ext_model_state* out);
+
+    /*
+     * Where an attachment of a unit is in this frame, for units that have no model of the DLL too. Exact inside the function of
+     * `set_frame`; elsewhere it is that of the last picture.
+     *
+     * NO_UNIT. NOT_LOADED: its body is not read. MISSING: its body has no such point. UNSEEN: the unit is not in this picture, and the
+     * client does not work out its pose.
+     */
+    int (*point)(uint64_t unit, uint32_t attachment, ext_model_place* out);
+
+    /* The unit itself, seen or not. NO_UNIT. */
+    int (*unit)(uint64_t unit, ext_model_unit* out);
+
+    /*
+     * `fn` is called once for each picture of the world, when units, mounts and seats are where they are drawn and before anything is:
+     * what it says is in that picture, never one late. It may call all of this table and read the components; what `add` gives is drawn
+     * from the next picture on. It must return, and it is in the way of every picture: do what the models need and no more. It is not
+     * called while no world is drawn.
+     *
+     * One function; null for none.
+     */
+    int (*set_frame)(void (*fn)(void* user), void* user);
+} ext_models_api;
 
 /* ---- Sizes, x64. A packing option of your compiler that changes one of them stops the build here. */
 
@@ -3795,6 +3954,26 @@ EXT_TABLE_PLACE_IS(ext_speaker_api, play, 32);
 EXT_TABLE_PLACE_IS(ext_speaker_api, give_back, 40);
 EXT_TABLE_PLACE_IS(ext_speaker_api, playing, 48);
 EXT_TABLE_PLACE_IS(ext_speaker_api, kit, 56);
+EXT_TABLE_SIZE_IS(ext_model_place, 32);
+EXT_TABLE_PLACE_IS(ext_model_place, yaw, 16);
+EXT_TABLE_SIZE_IS(ext_model_animation, 24);
+EXT_TABLE_PLACE_IS(ext_model_animation, speed, 12);
+EXT_TABLE_SIZE_IS(ext_model_state, 16);
+EXT_TABLE_PLACE_IS(ext_model_state, animation, 12);
+EXT_TABLE_SIZE_IS(ext_model_unit, 32);
+EXT_TABLE_PLACE_IS(ext_model_unit, opacity, 28);
+EXT_TABLE_SIZE_IS(ext_models_api, 96);
+EXT_TABLE_PLACE_IS(ext_models_api, add, 8);
+EXT_TABLE_PLACE_IS(ext_models_api, remove, 16);
+EXT_TABLE_PLACE_IS(ext_models_api, seat, 24);
+EXT_TABLE_PLACE_IS(ext_models_api, place, 32);
+EXT_TABLE_PLACE_IS(ext_models_api, set_opacity, 40);
+EXT_TABLE_PLACE_IS(ext_models_api, animate, 48);
+EXT_TABLE_PLACE_IS(ext_models_api, length, 56);
+EXT_TABLE_PLACE_IS(ext_models_api, state, 64);
+EXT_TABLE_PLACE_IS(ext_models_api, point, 72);
+EXT_TABLE_PLACE_IS(ext_models_api, unit, 80);
+EXT_TABLE_PLACE_IS(ext_models_api, set_frame, 88);
 
 /* The size of a table whose last used function is `member`: test it against struct_size. */
 #define EXT_TABLE_NEEDS(type, member) ((uint32_t)(offsetof(type, member) + sizeof(((type*)0)->member)))

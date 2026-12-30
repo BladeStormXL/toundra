@@ -162,6 +162,7 @@ add_library(Game STATIC
     entities/effects/ViolenceLevels_CVar.cpp
     entities/effects/NewerTrails.cpp
     entities/effects/WeaponTrails.cpp
+    entities/effects/WorldModels.cpp
     entities/game-objects/ShipPath.cpp
     network/win64/WardenClient.cpp
     ui/character/RandomSeed.cpp

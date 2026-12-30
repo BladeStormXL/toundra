@@ -218,11 +218,14 @@ void PlayerBase::ShouldRender(CGObject_C& object, uint32_t flags, int32_t& culle
 
     UnitBase::ShouldRender(object, flags, culled, hidden);
 
-    if (Players::IsCommentatorUberOrInArena(player) || ((player.State().m_clientFlags & UNIT_CLIENT_FLAGS::UNIT_CLIENT_FLAG_COMPONENT_INITIALIZATION_PENDING) && player.State().m_items.m_pendingItemCacheCount)) {
-        hidden = 1;
-    } else if (!s_playerRenderDisabled && Units::IsActivePlayer(player)) {
+    if (Players::IsKeptHidden(player)) {
         hidden = 1;
     }
+}
+
+bool Players::IsKeptHidden(Player player) {
+    const bool waitsForItems = (player.State().m_clientFlags & UNIT_CLIENT_FLAGS::UNIT_CLIENT_FLAG_COMPONENT_INITIALIZATION_PENDING) && player.State().m_items.m_pendingItemCacheCount;
+    return waitsForItems || Players::IsCommentatorUberOrInArena(player) || (!s_playerRenderDisabled && Units::IsActivePlayer(player));
 }
 
 bool Players::VehicleAllowsInteraction(Player player) {
