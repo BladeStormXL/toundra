@@ -1591,7 +1591,7 @@ typedef struct ext_rows_table {
 
 typedef struct ext_spell_effect {
     uint32_t struct_size; /* sizeof(ext_spell_effect) */
-    uint32_t index;       /* its place in the spell, 0 to 31, each once; places may be left out. The first one says what the spell mainly is */
+    uint32_t index;       /* its place in the spell, 0 to 31, each once; places may be left out. The one at 0 says what the spell mainly is */
     uint32_t has;         /* EXT_SPELL_EFFECT_ flags */
 
     int32_t effect; /* what it does; 0: nothing */
@@ -1641,6 +1641,9 @@ typedef struct ext_spell_cost {
     int32_t required_aura; /* a spell whose aura the caster must have for this cost; 0: always */
     const char* text;      /* for a kind above 6: the name of a text with one %d, "HOLY_POWER_COST"; copied; null: not shown */
 } ext_spell_cost;
+
+/* What the two functions of set_spell_giver answer beside 0 and 1: the DLL is not ready to say, ask again. */
+#define EXT_SPELL_LATER 2
 
 /* ext_spell::has. Without its flag the spell has none, and the fields are not read. */
 #define EXT_SPELL_CAST_TIME 1u /* without it: at once */
@@ -1851,11 +1854,16 @@ typedef struct ext_rows_api {
      * The two functions that answer for the spells that are in no list: a number that Spell.dbc does not have and that give_spells did
      * not give. There may be hundreds of thousands of them, and each is made when the client first needs it.
      *
-     *   exists   whether there is a spell of this number. Cheap: it makes nothing. For lists and links.
-     *   give     gives the spell of this number, with give_spell, before it returns. Without that call there is no such spell.
+     *   exists   1 when there is a spell of this number, 0 when there is none. Cheap: it makes nothing. For lists and links.
+     *   give     gives the spell of this number, with give_spell, before it returns, and answers 1; 0: there is no such spell.
+     *
+     * Either may answer EXT_SPELL_LATER while the DLL still reads its files. The client then goes on as without the spell and does not
+     * remember it as a "no": it asks `give` again at the start of a later frame, once in a frame at most for one number, until the
+     * answer is another one. When the spell is there at last, what was shown without it is made again: the auras of the units, the
+     * spells of the player, the buttons and the tooltip, whose scripts get the events of a change. Nothing has to be asked for this.
      *
      * The client asks `give` once for a number and remembers the answer, "no" too, until it closes or until set_spell_giver is
-     * called again: then it forgets each "no". A spell that was given stays as it is and where it is until the client closes, also
+     * called again: then it forgets each "no". An answer of 1 without a spell that was taken counts as 0. A spell that was given stays as it is and where it is until the client closes, also
      * once the DLL is gone. A number out of 1 to EXT_SPELL_ID_MOST is not asked for.
      *
      * Both are called on the main thread only, at any time from the function of set_giver on, once that one has returned: from
@@ -1868,7 +1876,7 @@ typedef struct ext_rows_api {
      *
      * From ext_host_start on. `exists` may be null: `give` alone then says it. A null `give` removes both. 1, or 0. Main thread.
      */
-    int (*set_spell_giver)(int (*exists)(int32_t id), void (*give)(int32_t id));
+    int (*set_spell_giver)(int (*exists)(int32_t id), int (*give)(int32_t id));
 
     /*
      * Gives one spell, copied as by give_spells: from inside `give`, the spell it was asked for and no other; from inside the
@@ -1882,13 +1890,17 @@ typedef struct ext_rows_api {
      * effects are in the order of their places, those that do nothing left out; the times, the range and the radii are by value, and
      * `costs` holds each cost, also of a spell with one alone. The six of the first cost are in the struct too.
      *
-     * It is made at the first question, and holds with all it points to until the client closes. `struct_size` of the spell, of its
+     * It is made at the first question, and holds with all it points to until the client closes. Null while `give` answers
+     * EXT_SPELL_LATER too: spell_exists tells the two apart. `struct_size` of the spell, of its
      * effects and of its costs are those of the client: go from one to the next by them, and read no further. Null: no such
      * spell, or the tables are not read yet. Main thread.
      */
     const ext_spell* (*spell)(int32_t id);
 
-    /* Whether there is a spell of this number, given or not: nothing is made when `exists` was set. 1, or 0. Main thread. */
+    /*
+     * Whether there is a spell of this number, given or not: nothing is made when `exists` was set. 1, 0, or EXT_SPELL_LATER. Main
+     * thread.
+     */
     int (*spell_exists)(int32_t id);
 } ext_rows_api;
 
