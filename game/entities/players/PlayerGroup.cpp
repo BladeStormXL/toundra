@@ -949,7 +949,7 @@ uint32_t Players::BuildPartyMemberStatsChanges(const CGPartyMemberState* oldStat
 void Players::DispatchPartyMemberStatsChanges(const WOWGUID& guid, uint32_t changes, const CGPartyMemberState* oldState, const CGPartyMemberState* newState) {
     if (changes & CGPartyMemberState::GROUP_UPDATE_FLAG_STATUS) {
         Script_SendUnitSignal(guid, SCRIPT_EVENT_UNIT_HEALTH);
-        Script_SendUnitSignal(guid, newState->m_powerType + SCRIPT_EVENT_UNIT_MANA);
+        Units::SignalPower(guid, newState->m_powerType);
         changes &= ~(CGPartyMemberState::GROUP_UPDATE_FLAG_CUR_HP | CGPartyMemberState::GROUP_UPDATE_FLAG_CUR_POWER);
     }
 
@@ -970,11 +970,11 @@ void Players::DispatchPartyMemberStatsChanges(const WOWGUID& guid, uint32_t chan
     }
 
     if (changes & CGPartyMemberState::GROUP_UPDATE_FLAG_CUR_POWER) {
-        Script_SendUnitSignal(guid, newState->m_powerType + SCRIPT_EVENT_UNIT_MANA);
+        Units::SignalPower(guid, newState->m_powerType);
     }
 
     if (changes & CGPartyMemberState::GROUP_UPDATE_FLAG_MAX_POWER) {
-        Script_SendUnitSignal(guid, newState->m_powerType + SCRIPT_EVENT_UNIT_MAXMANA);
+        Units::SignalMaxPower(guid, newState->m_powerType);
     }
 
     if ((newState->m_flags ^ oldState->m_flags) & CGPartyMemberState::MEMBER_FLAG_PVP_MASK) {
@@ -1023,11 +1023,11 @@ void Players::DispatchPartyMemberStatsChanges(const WOWGUID& guid, uint32_t chan
         }
 
         if (changes & CGPartyMemberState::GROUP_UPDATE_FLAG_PET_CUR_POWER) {
-            Script_SendUnitSignal(newState->m_pet.m_guid, newState->m_pet.m_powerType + SCRIPT_EVENT_UNIT_MANA);
+            Units::SignalPower(newState->m_pet.m_guid, newState->m_pet.m_powerType);
         }
 
         if (changes & CGPartyMemberState::GROUP_UPDATE_FLAG_PET_MAX_POWER) {
-            Script_SendUnitSignal(newState->m_pet.m_guid, newState->m_pet.m_powerType + SCRIPT_EVENT_UNIT_MAXMANA);
+            Units::SignalMaxPower(newState->m_pet.m_guid, newState->m_pet.m_powerType);
         }
 
         if (changes & CGPartyMemberState::GROUP_UPDATE_FLAG_PET_AURAS) {

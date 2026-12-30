@@ -33,6 +33,9 @@ namespace Units {
     /** What the server says of a kind of power; 0 for one a unit has no amount of. */
     uint32_t GetPower(Unit unit, int32_t powerType);
     uint32_t GetMaxPower(Unit unit, int32_t powerType);
+    /** Tells the scripts that the amount of a power changed, or the most there may be of it. A kind without an amount has no event. */
+    void SignalPower(const WOWGUID& guid, int32_t powerType);
+    void SignalMaxPower(const WOWGUID& guid, int32_t powerType);
     int32_t GetPredictedPower(Unit unit, POWER_TYPE powerType);
     void DoPowerRegen(Unit unit, POWER_TYPE powerType, uint32_t elapsed);
     void DoPowerRegen(Unit unit, uint32_t elapsed);

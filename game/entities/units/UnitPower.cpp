@@ -26,6 +26,8 @@
 #include "game/spells/SpellEnums.h"
 #include "game/spells/Spell_C.h"
 #include "game/ui/framework/GameUI.h"
+#include "game/ui/framework/ScriptEvents.h"
+#include "game/ui/framework/Types.h"
 #include "game/ui/unit-frames/RuneInfo.h"
 #include "game/world/time/FrameTime.h"
 
@@ -87,6 +89,18 @@ uint32_t Units::GetPower(Unit unit, int32_t powerType) {
 
 uint32_t Units::GetMaxPower(Unit unit, int32_t powerType) {
     return Units::HasPowerType(powerType) ? unit.Fields().unitFieldMaxpower[powerType] : 0;
+}
+
+void Units::SignalPower(const WOWGUID& guid, int32_t powerType) {
+    if (Units::HasPowerType(powerType)) {
+        Script_SendUnitSignal(guid, SCRIPT_EVENT_UNIT_MANA + powerType);
+    }
+}
+
+void Units::SignalMaxPower(const WOWGUID& guid, int32_t powerType) {
+    if (Units::HasPowerType(powerType)) {
+        Script_SendUnitSignal(guid, SCRIPT_EVENT_UNIT_MAXMANA + powerType);
+    }
 }
 
 void Units::InitPredictedPower(Unit unit) {
