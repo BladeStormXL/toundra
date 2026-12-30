@@ -117,7 +117,7 @@ struct AnimationRow {
 struct AnimKitSegmentRow {
     static constexpr Formats::TableFiles FILES = { .newer = "AnimKitSegment", .with = "SpellVisual", .neededBy = "SpellVisual" };
 
-    static constexpr uint32_t NO_SEGMENT = 255;
+    static constexpr int32_t NO_SEGMENT = -1;
     /// What starts it: the kit does or, after it, startConditionDelay.
     static constexpr uint32_t START_WITH_KIT = 0;
     /// What starts it: the end of the segment of the kit whose place is startConditionParam.
@@ -163,7 +163,7 @@ struct AnimKitSegmentRow {
     /// The segment to go on with when this one ends; NO_SEGMENT: none. In the data at hand 200 of the 268 kits whose last
     /// segment ends with its animation have none: hits, blows, throws, falls, what is done once. The last segment of 65
     /// others goes on with itself: stances, a stun, dances, a body that lies, a loop of kneeling.
-    uint32_t loopToSegment = NO_SEGMENT;
+    int32_t loopToSegment = NO_SEGMENT;
 
     static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
@@ -182,7 +182,7 @@ struct AnimKitSegmentRow {
             { "EndConditionDelay", offsetof(AnimKitSegmentRow, endConditionDelay), 1, U32 },
             { "Speed", offsetof(AnimKitSegmentRow, speed), 1, F32 },
             { "SegmentFlags", offsetof(AnimKitSegmentRow, flags), 1, U32 },
-            { "LoopToSegmentIndex", offsetof(AnimKitSegmentRow, loopToSegment), 1, U32 },
+            { "LoopToSegmentIndex", offsetof(AnimKitSegmentRow, loopToSegment), 1, I32 },
         };
         return COLUMNS;
     }

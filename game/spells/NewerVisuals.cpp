@@ -1778,7 +1778,7 @@ void ShowMissile(Unit caster, RunningNewerVisuals::Flight& flight, const NewerVi
             led.m_model->m_refCount++;
         }
 
-        led.SetGround(missile.followGroundHeight, missile.followGroundDropSpeed, missile.followGroundApproach, missile.flags);
+        led.SetGround(missile.followGroundHeight, missile.followGroundDropSpeed, static_cast<int32_t>(missile.followGroundApproach), missile.flags);
         led.StartLed(flight.from, flight.to, static_cast<int32_t>(missile.missileMotionId));
 
         const C44Matrix placed = led.MoveLed(flight.to, 0.0f);

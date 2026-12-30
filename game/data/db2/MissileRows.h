@@ -75,7 +75,7 @@ struct SpellVisualMissileRow {
     /// A missile that follows the ground: how high, how fast it drops, how it comes near, in thousandths.
     int32_t followGroundHeight = 0;
     int32_t followGroundDropSpeed = 0;
-    int32_t followGroundApproach = 0;
+    uint32_t followGroundApproach = 0;
     uint32_t flags = 0;
     /// The motion it flies by: MissileMotions.h.
     uint32_t missileMotionId = 0;
@@ -97,7 +97,7 @@ struct SpellVisualMissileRow {
             { "DestinationAttachment", offsetof(SpellVisualMissileRow, destinationAttachment), 1, I32 },
             { "FollowGroundHeight", offsetof(SpellVisualMissileRow, followGroundHeight), 1, I32 },
             { "FollowGroundDropSpeed", offsetof(SpellVisualMissileRow, followGroundDropSpeed), 1, I32 },
-            { "FollowGroundApproach", offsetof(SpellVisualMissileRow, followGroundApproach), 1, I32 },
+            { "FollowGroundApproach", offsetof(SpellVisualMissileRow, followGroundApproach), 1, U32 },
             { "Flags", offsetof(SpellVisualMissileRow, flags), 1, U32 },
             { "SpellMissileMotionID", offsetof(SpellVisualMissileRow, missileMotionId), 1, U32 },
             { "AnimKitID", offsetof(SpellVisualMissileRow, animKitId), 1, U32 },
