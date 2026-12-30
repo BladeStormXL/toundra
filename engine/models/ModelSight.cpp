@@ -160,9 +160,12 @@ bool IsCrossed(const C3Vector& a, const C3Vector& b, const C3Vector& c, const Li
  */
 bool IsCrossed(const CM2Model& model, const Lines& lines, size_t& vertices) {
     const CM2Shared& shared = *model.m_shared;
+    const ModelData& data = shared.Model();
     C44Matrix toLines = model.m_worldTransform * lines.fromWorld;
 
-    if (IsBeside(shared.m_boundingBox, toLines, lines)) {
+    // The box of the file itself: CM2Shared::m_boundingBox is known for the models of the stock list alone, and empty for all the others.
+    // A file that says none is looked at triangle by triangle.
+    if (data.bounds.b.x < data.bounds.t.x && IsBeside(data.bounds, toLines, lines)) {
         return false;
     }
 
@@ -178,7 +181,6 @@ bool IsCrossed(const CM2Model& model, const Lines& lines, size_t& vertices) {
         }
     }
 
-    const ModelData& data = shared.Model();
     const ModelSkin& skin = *shared.GetSkin();
     const ModelGeometryStore& geometry = *shared.GetGeometry();
     const ModelDraws& draws = shared.GetDraws();
