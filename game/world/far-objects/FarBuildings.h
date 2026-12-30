@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <deque>
 #include <memory>
 #include <unordered_map>
 #include <vector>
@@ -28,8 +29,8 @@ class FarBuildings {
         /// Each is the one of File::places with its number. None for a file that shows nothing from far.
         Parts parts;
         BuildingDraw::FarParts surfaces;
-        /// An address for each draw of the file in a frame, for BuildingDraw::FarPicture::Add.
-        std::vector<std::byte> names;
+        /// An address for each draw of the file in a frame, for BuildingDraw::FarPicture::Add. They stay where they are when there are more.
+        std::deque<std::byte> names;
     };
 
     /// Null until it is ready. It is kept as long as it is asked for.
