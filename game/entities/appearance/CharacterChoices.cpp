@@ -29,6 +29,8 @@ struct News {
 
 std::unordered_map<uint64_t, Given> s_lists;
 uint32_t s_revision = 0;
+/// WORN_PLACES by subject. No entry for one that hides nothing.
+std::unordered_map<uint64_t, uint32_t> s_hidden;
 /// The characters that follow a subject, in the order they came.
 std::vector<CCharacterComponent*> s_characters;
 std::vector<News> s_news;
@@ -53,6 +55,13 @@ std::map<std::pair<uint32_t, bool>, uint32_t> MeaningOf(std::span<const GivenCho
 CCharacterComponent* CharacterOf(uint64_t subject) {
     const auto found = std::find_if(s_characters.rbegin(), s_characters.rend(), [subject](const CCharacterComponent* one) { return one->m_data.subject.kind == CharacterSubject::Kind::Itself && one->m_data.subject.guid == subject; });
     return found == s_characters.rend() ? nullptr : *found;
+}
+
+/// Hides what a character wears, and tells its owner, which may have copies of the body.
+void Hide(CCharacterComponent& character, uint32_t places) {
+    if (character.HideWorn(places) && character.m_data.subject.kind == CharacterSubject::Kind::Itself) {
+        s_news.push_back({ &character, character.m_data.subject.guid, character.GetShownRevision(), false, true });
+    }
 }
 
 /// Puts a list in place of the one of the subject, and has its characters follow it.
@@ -165,6 +174,27 @@ uint32_t CharacterChoices::Look(uint64_t subject, GivenChoice* out, uint32_t cap
     return static_cast<uint32_t>(look.size());
 }
 
+CharacterChoices::WornFate CharacterChoices::HideWorn(uint64_t subject, uint32_t places) {
+    if (places & ~WORN_ALL) {
+        return WornFate::Refused;
+    }
+
+    if (places) {
+        s_hidden[subject] = places;
+    } else {
+        s_hidden.erase(subject);
+    }
+
+    for (CCharacterComponent* character : s_characters) {
+        if (character->m_data.subject.guid == subject) {
+            Hide(*character, places);
+        }
+    }
+
+    const CCharacterComponent* character = CharacterOf(subject);
+    return character && (character->PlacesInPieces() & places) ? WornFate::InPiece : WornFate::Done;
+}
+
 void CharacterChoices::SetShown(void (*function)(uint64_t subject, uint32_t revision)) {
     s_shown = function;
 }
@@ -172,11 +202,21 @@ void CharacterChoices::SetShown(void (*function)(uint64_t subject, uint32_t revi
 void CharacterChoices::Forget() {
     s_lists.clear();
     s_shown = nullptr;
+    s_hidden.clear();
+
+    for (CCharacterComponent* character : s_characters) {
+        Hide(*character, WORN_NONE);
+    }
 }
 
 std::span<const GivenChoice> CharacterChoices::Of(uint64_t subject) {
     const auto present = s_lists.find(subject);
     return present == s_lists.end() ? std::span<const GivenChoice>() : present->second.choices;
+}
+
+uint32_t CharacterChoices::HiddenOf(uint64_t subject) {
+    const auto present = s_hidden.find(subject);
+    return present == s_hidden.end() ? WORN_NONE : present->second;
 }
 
 uint32_t CharacterChoices::RevisionOf(uint64_t subject) {

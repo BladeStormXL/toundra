@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <vector>
 #include <windows.h>
 #include "engine/core/files/FileKey.h"
 #include "game/data/records/CharSectionsRec.h"
@@ -129,6 +130,13 @@ class CComponentRequest {
 
     void AddLayer(uint8_t section, HTEXTURECACHE texture);
     void DestroyCachedTextures();
+};
+
+/// A model of a 3.3.5 look that a component laid on its body.
+struct StockWorn {
+    MODEL_ATTACHMENT_ID link = ATTACH_NONE;
+    /// With a reference of its own, beside that of the body.
+    CM2Model* model = nullptr;
 };
 
 class CStatus;
@@ -286,6 +294,31 @@ class CCharacterComponent {
     /// Of a model of the newer files; null for one of the 3.3.5 files.
     std::unique_ptr<NewerCharacter> m_newer;
 
+    /// The helmet and the shoulders of 3.3.5 looks, on a body of either kind.
+    std::vector<StockWorn> m_stockWorn;
+    /// WORN_PLACES: where what it wears is not drawn.
+    uint32_t m_hiddenWorn = WORN_NONE;
+
+    /** Lays a model of a 3.3.5 look on the body. What else hangs at that point stays. */
+    void HangStock(MODEL_ATTACHMENT_ID link, const char* modelPath, const char* texturePath, int32_t itemVisual, const ItemDisplayInfoRec& displayRec);
+    /** The model HangStock laid at a point, while it is on the body. */
+    CM2Model* FindStock(MODEL_ATTACHMENT_ID link) const;
+    /** Takes the models of HangStock for a slot off the body, and nothing else. */
+    void TakeOffStock(ITEM_SLOT slot);
+    /** Calls a function with each model laid on the body that may be hidden, and its place. */
+    template <class Function>
+    void ForEachWorn(const Function& function) const;
+    /** Draws the models at some places, or not, as m_hiddenWorn says. */
+    void ShowWorn(uint32_t places);
+    /** Whether a helmet is worn that is drawn: only that one hides meshes of the head. */
+    bool ShowsHelmet() const;
+    /** The meshes of the head of a 3.3.5 body as they are without a helmet. */
+    void ShowHead();
+    /** Hides those that are under a helmet. */
+    void HideUnderHelm(const ItemDisplayInfoRec& displayRec);
+    /** Whether what is worn in a slot has a piece that moves with the bones of the body. */
+    bool WearsPiece(ITEM_SLOT slot) const;
+
     /** Finds out whether the model is one of the newer files, and starts with it. */
     bool InitNewer();
     /**
@@ -375,6 +408,18 @@ class CCharacterComponent {
     const CharacterModelRow* GetNewerModel() const;
     /** The list of choices the character shows whole, as CharacterChoices::RevisionOf says it. */
     uint32_t GetShownRevision() const;
+    /**
+     * Hides what the character wears at some places and shows it at the others, now and for what it puts on later. Its body and what
+     * else hangs on it stay as they are. The helmet of a newer body changes with the meshes under it, in the coming frames.
+     *
+     * @param places    WORN_PLACES
+     * @return          whether something it wears changes with that
+     */
+    bool HideWorn(uint32_t places);
+    /** The WORN_PLACES where what it wears is part of a piece that moves with the bones of the body: HideWorn leaves that one. */
+    uint32_t PlacesInPieces() const;
+    /** Hides on a copy CM2Scene::DuplicateModel made of the body what is hidden on the body. */
+    void HideWornOn(const CM2Model& copy) const;
     /** What the character wears. 0: nothing. */
     uint32_t GetItemDisplay(ITEM_SLOT slot) const {
         return this->m_itemDisplayID[slot];

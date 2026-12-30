@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <map>
+#include <ranges>
 #include <set>
 #include <span>
 #include <string>
@@ -46,10 +47,6 @@ constexpr uint32_t ASKED_GROUPS[] = { 17, 35 };
 /// The feet: the first mesh has toes, the second fits in a boot.
 constexpr uint32_t FEET_GROUP = 20;
 constexpr uint32_t CAPE_GROUP = 15;
-/// The point of a newer body the buckle of a belt is laid at.
-constexpr MODEL_ATTACHMENT_ID BUCKLE_LINK = static_cast<MODEL_ATTACHMENT_ID>(53);
-/// The points where a slot has models laid on the body.
-constexpr std::pair<ITEM_SLOT, MODEL_ATTACHMENT_ID> WORN_LINKS[] = { { ITEMSLOT_HEAD, ATTACH_HELM }, { ITEMSLOT_SHOULDER, MODEL_ATTACHMENT_ID::ATTACH_SHOULDERL }, { ITEMSLOT_SHOULDER, MODEL_ATTACHMENT_ID::ATTACH_SHOULDERR }, { ITEMSLOT_BELT, BUCKLE_LINK } };
 /// Those of what is worn.
 constexpr uint32_t GLOVE_GROUP = 4;
 constexpr uint32_t BOOT_GROUP = 5;
@@ -358,6 +355,13 @@ void NewerCharacter::AttachToScene(CM2Scene& scene) {
 void CCharacterComponent::AttachToScene(CM2Scene& scene) {
     this->m_data.model2->AttachToSceneRecursive(&scene);
 
+    for (const StockWorn& one : this->m_stockWorn) {
+        // One the body has is there already.
+        if (one.model->m_scene != &scene) {
+            one.model->AttachToSceneRecursive(&scene);
+        }
+    }
+
     if (this->m_newer) {
         this->m_newer->AttachToScene(scene);
     }
@@ -441,6 +445,11 @@ void CCharacterComponent::Follow(const CharacterSubject& subject) {
     this->m_data.subject = subject;
     CharacterChoices::Come(*this);
 
+    // Who follows nobody is kept aside: it stays as it is until it comes back.
+    if (subject.kind != CharacterSubject::Kind::Nobody) {
+        this->HideWorn(CharacterChoices::HiddenOf(subject.guid));
+    }
+
     // Its list may have changed while it followed nobody.
     if (this->m_newer && this->m_newer->chosen && subject.kind != CharacterSubject::Kind::Nobody && this->m_newer->chosenRevision != CharacterChoices::RevisionOf(subject.guid)) {
         this->FollowChoices();
@@ -504,12 +513,8 @@ void CCharacterComponent::LeaveBody() {
         }
     }
 
-    for (const auto& [slot, link] : WORN_LINKS) {
-        // A 3.3.5 belt has no model.
-        if (this->m_newer ? this->m_newer->hasStock[slot] : slot != ITEMSLOT_BELT && this->m_itemDisplayID[slot]) {
-            CCharacterComponent::RemoveLinkpt(body, link);
-        }
-    }
+    this->TakeOffStock(ITEMSLOT_HEAD);
+    this->TakeOffStock(ITEMSLOT_SHOULDER);
 }
 
 const CharacterModelRow* CCharacterComponent::GetNewerModel() const {
@@ -747,6 +752,10 @@ void CCharacterComponent::AskNewerSheets() {
 }
 
 bool CCharacterComponent::HelmetHidesGroup(uint32_t group) const {
+    if (!this->ShowsHelmet()) {
+        return false;
+    }
+
     // The server's number of a sex may be any.
     const uint32_t sex = this->m_data.preferences.m_sexID ? 1 : 0;
     uint32_t helmetId = 0;
@@ -879,14 +888,13 @@ bool CCharacterComponent::WearNewer(ITEM_SLOT slot, uint32_t displayId, int32_t 
     this->ChangeWorn();
 
     if (!newer.wornLooks[slot]) {
-        // A 3.3.5 item is put on right after this, and must not find the model of a newer one in its place.
+        // A 3.3.5 item is put on right after this, in its place.
         for (NewerCharacter::Worn& one : newer.worn) {
             if (one.slot == slot && one.model->m_attachParent) {
                 one.model->DetachFromParent();
             }
         }
 
-        newer.hasStock[slot] = true;
         return false;
     }
 
@@ -898,6 +906,31 @@ bool CCharacterComponent::WearNewer(ITEM_SLOT slot, uint32_t displayId, int32_t 
     }
 
     return true;
+}
+
+bool CCharacterComponent::WearsPiece(ITEM_SLOT slot) const {
+    const ItemLook* look = this->NewerLook(slot);
+    // One whose numbers name no mesh shows nothing.
+    return look && std::ranges::any_of(look->row->attachmentGroups | std::views::take(PieceGroups(slot).size()), [](int32_t mesh) { return mesh >= 0; }) && std::ranges::any_of(look->models, [slot](const ItemModel& model) { return IsPiece(slot, model); });
+}
+
+uint32_t CCharacterComponent::PlacesInPieces() const {
+    uint32_t places = WORN_NONE;
+
+    if (this->WearsPiece(ITEMSLOT_SHOULDER)) {
+        places |= WORN_LEFT_SHOULDER | WORN_RIGHT_SHOULDER;
+    }
+
+    if (this->WearsPiece(ITEMSLOT_HEAD)) {
+        places |= WORN_HELMET;
+    }
+
+    // A belt that is a piece may have its buckle apart.
+    if (!(this->m_flags & FLAGS::HIDE_PANTS_AND_BELT) && this->WearsPiece(ITEMSLOT_BELT) && std::ranges::all_of(this->NewerLook(ITEMSLOT_BELT)->models, [](const ItemModel& model) { return IsPiece(ITEMSLOT_BELT, model); })) {
+        places |= WORN_BUCKLE;
+    }
+
+    return places;
 }
 
 void CCharacterComponent::FindLostTexture(uint32_t displayId, COMPONENT_SECTIONS section, HTEXTURECACHE texture) {
@@ -1048,7 +1081,7 @@ void CCharacterComponent::ChooseWorn() {
     if (const ItemLook* belt = noPants ? nullptr : this->NewerLook(ITEMSLOT_BELT)) {
         for (const ItemModel& model : belt->models) {
             if (!IsPiece(ITEMSLOT_BELT, model)) {
-                add(ITEMSLOT_BELT, BUCKLE_LINK, model);
+                add(ITEMSLOT_BELT, NewerCharacter::BUCKLE_LINK, model);
                 break;
             }
         }
@@ -1140,15 +1173,11 @@ void CCharacterComponent::DressNewer() {
         }
     }
 
-    // So does a 3.3.5 one, when a newer look or nothing takes its place. Nothing else is touched: a spell may have a model there.
-    for (const auto& [slot, link] : WORN_LINKS) {
-        if (newer.hasStock[slot] && (!this->m_itemDisplayID[slot] || this->NewerLook(slot))) {
-            body->DetachAllChildrenById(link);
+    // So does a 3.3.5 one, when a newer look or nothing takes its place.
+    for (const ITEM_SLOT slot : { ITEMSLOT_HEAD, ITEMSLOT_SHOULDER }) {
+        if (!this->m_itemDisplayID[slot] || this->NewerLook(slot)) {
+            this->TakeOffStock(slot);
         }
-    }
-
-    for (int32_t slot = 0; slot < ITEMSLOT_11; slot++) {
-        newer.hasStock[slot] &= this->m_itemDisplayID[slot] && !newer.wornLooks[slot];
     }
 
     for (const NewerCharacter::Worn& next : newer.nextWorn) {
@@ -1197,6 +1226,7 @@ void CCharacterComponent::DressNewer() {
 
     std::swap(newer.worn, newer.nextWorn);
     NewerCharacter::Forget(newer.nextWorn);
+    this->ShowWorn(WORN_ALL);
     newer.wornChosen = false;
 
     for (const NewerCharacter::Picture& picture : newer.nextCape) {
@@ -1306,7 +1336,7 @@ void CCharacterComponent::DressNewerGeosets() {
         const ItemLook* look = this->NewerLook(one.slot);
 
         // The first mesh of a group is shown without that.
-        if (look && look->row->groups[one.number] > 0) {
+        if (look && look->row->groups[one.number] > 0 && (one.slot != ITEMSLOT_HEAD || this->ShowsHelmet())) {
             this->WearGeoset(static_cast<int32_t>(MeshOf(one.group, 1)) + look->row->groups[one.number]);
         }
     }

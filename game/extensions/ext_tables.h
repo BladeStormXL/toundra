@@ -1439,6 +1439,12 @@ typedef struct ext_shaders_api {
 #define EXT_LOOK_CREATION 0ull      /* the subject of the creation screen */
 #define EXT_LOOK_CHOICES_MAX 64u    /* the longest list */
 
+/* The places of hide_worn. Left and right are those of the character. */
+#define EXT_LOOK_LEFT_SHOULDER 0x1u
+#define EXT_LOOK_RIGHT_SHOULDER 0x2u
+#define EXT_LOOK_HELMET 0x4u
+#define EXT_LOOK_BELT_BUCKLE 0x8u
+
 /* What becomes of an entry. Judged on the character of the subject. */
 #define EXT_LOOK_KEPT 0u             /* drawn */
 #define EXT_LOOK_UNKNOWN_CHOICE 1u   /* no such choice in the tables */
@@ -1505,6 +1511,30 @@ typedef struct ext_looks_api {
      * character, nor a character drawn with a 3.3.5 model.
      */
     void (*set_shown)(void (*fn)(uint64_t subject, uint32_t revision));
+
+    /*
+     * Has the client not draw what a subject wears at `places`, EXT_LOOK_LEFT_SHOULDER and the others together, and draw
+     * it at all the other places: 0 shows everything again. It works with 3.3.5 models too, and without the newer files.
+     *
+     * The model worn there is hidden, with its particles and the glow of its enchantment. What a spell or another effect
+     * holds at the same point stays, and the item is worn as before. The hair, the ears and all else a helmet covers are
+     * drawn again while it is hidden.
+     *
+     * It is kept by subject as a list is, but apart from it: clear leaves it, and set_shown is not called for it. It
+     * holds for all that the character puts on later, through a change of model and a loading screen, in the frames of
+     * the interface and on the corpse, until the next call or until the DLL is unloaded: then everything is shown again.
+     * A character that is drawn changes in the coming frames and keeps its model.
+     *
+     * Some newer armour is one piece that moves with the bones of the body, both shoulders together. It is never hidden,
+     * nor is what it covers shown.
+     *
+     * Answers 1 when it is done, or kept while nobody of the subject is there; 2 when it is too, but the character now
+     * wears such a piece at one of `places`, which is still drawn; 0, and nothing changes, for a bit that is no place.
+     * The answer is of what is worn now: the same call again judges it anew and changes nothing.
+     *
+     * Ask EXT_TABLE_NEEDS(ext_looks_api, hide_worn) first.
+     */
+    int (*hide_worn)(uint64_t subject, uint32_t places);
 } ext_looks_api;
 
 /* ---- "rows", version 1: the 3.3.5 tables of the game (.dbc) as the client holds them, read only. */
@@ -3576,8 +3606,9 @@ EXT_TABLE_SIZE_IS(ext_shaders_api, 40);
 EXT_TABLE_SIZE_IS(ext_look_choice, 8);
 EXT_TABLE_SIZE_IS(ext_look_state, 40);
 EXT_TABLE_PLACE_IS(ext_look_state, class_id, 28);
-EXT_TABLE_SIZE_IS(ext_looks_api, 56);
+EXT_TABLE_SIZE_IS(ext_looks_api, 64);
 EXT_TABLE_PLACE_IS(ext_looks_api, set_shown, 48);
+EXT_TABLE_PLACE_IS(ext_looks_api, hide_worn, 56);
 EXT_TABLE_SIZE_IS(ext_rows_table, 24);
 EXT_TABLE_PLACE_IS(ext_rows_table, newer, 20);
 EXT_TABLE_SIZE_IS(ext_spell_effect, 112);

@@ -1776,6 +1776,42 @@ static void ReplaceParticleColor(int32_t particleColorID, CM2Model* model) {
     }
 }
 
+/// The WORN_PLACES bit of a point of the body.
+static uint32_t PlaceOf(uint32_t link) {
+    switch (link) {
+        case MODEL_ATTACHMENT_ID::ATTACH_SHOULDERL:
+            return WORN_LEFT_SHOULDER;
+        case MODEL_ATTACHMENT_ID::ATTACH_SHOULDERR:
+            return WORN_RIGHT_SHOULDER;
+        case ATTACH_HELM:
+            return WORN_HELMET;
+        case NewerCharacter::BUCKLE_LINK:
+            return WORN_BUCKLE;
+        default:
+            return WORN_NONE;
+    }
+}
+
+/// A model of a 3.3.5 look with its texture. Null: one of them cannot be made.
+static CM2Model* CreateStockModel(CM2Scene& scene, const char* modelPath, const char* texturePath) {
+    CM2Model* model = scene.CreateModel(modelPath, 0);
+
+    if (!model) {
+        return nullptr;
+    }
+
+    HTEXTURE texture = CreateTexture(texturePath, &s_status);
+
+    if (!texture) {
+        model->Release();
+        return nullptr;
+    }
+
+    model->ReplaceTexture(M2TEX_OBJECT_SKIN, texture);
+    TextureClose(texture);
+    return model;
+}
+
 /// Hangs a model on a point, in the place of what is there, and lets go of it.
 static void Hang(CM2Model* parent, MODEL_ATTACHMENT_ID link, CM2Model* model, int32_t itemVisual, int32_t particleColor) {
     if (itemVisual > 0) {
@@ -1800,22 +1836,126 @@ void CCharacterComponent::AddLink(CM2Model* parent, MODEL_ATTACHMENT_ID link, co
         return;
     }
 
-    CM2Model* model = parent->m_scene->CreateModel(modelPath, 0);
+    if (CM2Model* model = CreateStockModel(*parent->m_scene, modelPath, texturePath)) {
+        Hang(parent, link, model, itemVisual, displayRec->m_particleColorID);
+    }
+}
+
+void CCharacterComponent::HangStock(MODEL_ATTACHMENT_ID link, const char* modelPath, const char* texturePath, int32_t itemVisual, const ItemDisplayInfoRec& displayRec) {
+    CM2Model* body = this->m_data.model2;
+    CM2Model* model = CreateStockModel(*body->m_scene, modelPath, texturePath);
 
     if (!model) {
         return;
     }
 
-    HTEXTURE texture = CreateTexture(texturePath, &s_status);
-
-    if (!texture) {
-        model->Release();
-        return;
+    if (itemVisual > 0) {
+        CCharacterComponent::ComponentUtilAddItemVisual(model, itemVisual);
     }
 
-    model->ReplaceTexture(M2TEX_OBJECT_SKIN, texture);
-    HandleClose(reinterpret_cast<HOBJECT>(texture));
-    Hang(parent, link, model, itemVisual, displayRec->m_particleColorID);
+    model->AttachToParent(body, link, nullptr, 0);
+    ReplaceParticleColor(displayRec.m_particleColorID, model);
+    this->m_stockWorn.push_back({ link, model });
+    this->ShowWorn(PlaceOf(link));
+}
+
+CM2Model* CCharacterComponent::FindStock(MODEL_ATTACHMENT_ID link) const {
+    const auto found = std::ranges::find(this->m_stockWorn, link, &StockWorn::link);
+    return found != this->m_stockWorn.end() && found->model->m_attachParent == this->m_data.model2 ? found->model : nullptr;
+}
+
+void CCharacterComponent::TakeOffStock(ITEM_SLOT slot) {
+    std::erase_if(this->m_stockWorn, [this, slot](const StockWorn& one) {
+        if ((one.link == ATTACH_HELM) != (slot == ITEMSLOT_HEAD)) {
+            return false;
+        }
+
+        if (one.model->m_attachParent == this->m_data.model2) {
+            one.model->DetachFromParent();
+        }
+
+        one.model->Release();
+        return true;
+    });
+}
+
+template <class Function>
+void CCharacterComponent::ForEachWorn(const Function& function) const {
+    const auto call = [this, &function](CM2Model& model) {
+        if (model.m_attachParent == this->m_data.model2) {
+            function(model, PlaceOf(model.m_attachmentId));
+        }
+    };
+
+    for (const StockWorn& one : this->m_stockWorn) {
+        call(*one.model);
+    }
+
+    if (this->m_newer) {
+        for (const NewerCharacter::Worn& one : this->m_newer->worn) {
+            call(*one.model);
+        }
+    }
+}
+
+void CCharacterComponent::ShowWorn(uint32_t places) {
+    this->ForEachWorn([this, places](CM2Model& model, uint32_t place) {
+        if (place & places) {
+            // What hangs on the model, its glow, is drawn when the model is.
+            const uint32_t drawn = this->m_hiddenWorn & place ? M2_FLAGS::M2_NONE : M2_FLAGS::M2_ATTACHED_DRAW_AND_PARTICLES_MASK;
+            model.m_runtimeFlags = (model.m_runtimeFlags & ~M2_FLAGS::M2_ATTACHED_DRAW_AND_PARTICLES_MASK) | drawn;
+        }
+    });
+}
+
+bool CCharacterComponent::HideWorn(uint32_t places) {
+    const uint32_t changed = this->m_hiddenWorn ^ places;
+
+    if (!changed) {
+        return false;
+    }
+
+    this->m_hiddenWorn = places;
+    bool isSeen = false;
+    this->ForEachWorn([&isSeen, changed](const CM2Model&, uint32_t place) { isSeen |= (changed & place) != 0; });
+    // The helmet of a newer body goes in the frame that shows what was under it: DressNewer.
+    this->ShowWorn(this->m_newer ? WORN_ALL & ~WORN_HELMET : WORN_ALL);
+
+    if (!(changed & WORN_HELMET) || !this->m_itemDisplayID[ITEMSLOT_HEAD]) {
+        return isSeen;
+    }
+
+    if (!this->m_newer) {
+        const ItemDisplayInfoRec* displayRec;
+        this->ShowHead();
+
+        if (this->ShowsHelmet() && this->GetHelmModelFilePath(displayRec)) {
+            this->HideUnderHelm(*displayRec);
+        }
+    }
+
+    this->m_flags |= FLAGS::GEOSETS_DIRTY;
+    this->Prep();
+    return isSeen;
+}
+
+bool CCharacterComponent::ShowsHelmet() const {
+    // One that moves with the bones of the body is drawn whatever is asked.
+    return !(this->m_hiddenWorn & WORN_HELMET) || this->WearsPiece(ITEMSLOT_HEAD);
+}
+
+void CCharacterComponent::HideWornOn(const CM2Model& copy) const {
+    this->ForEachWorn([&copy](const CM2Model& model, uint32_t) {
+        if (model.m_runtimeFlags & M2_FLAGS::M2_ATTACHED_DRAW_ENABLED) {
+            return;
+        }
+
+        for (CM2Model* child = copy.m_attachList; child; child = child->m_attachNext) {
+            if (child->m_attachmentId == model.m_attachmentId && &child->m_shared->Whole() == &model.m_shared->Whole()) {
+                child->m_runtimeFlags &= ~M2_FLAGS::M2_ATTACHED_DRAW_AND_PARTICLES_MASK;
+            }
+        }
+    });
 }
 
 CM2Model* CCharacterComponent::MakeAmmoModel(CM2Model* model, const ItemDisplayInfoRec* displayRec, uint32_t invType) {
@@ -3636,38 +3776,21 @@ void CCharacterComponent::RemoveItem(ITEM_SLOT itemSlot) {
 
     if (isNewer) {
         this->ChangeWorn();
-    } else if (this->m_newer && this->m_data.model2->IsLoaded(0, 0)) {
-        // They go right below. Those of a body that is not read yet go with its next look.
-        this->m_newer->hasStock[itemSlot] = false;
     }
 
     switch (itemSlot) {
-        case ITEMSLOT_HEAD: {
-            this->m_data.geosets[CHARGEOSET_HAIR] = GetConditionalGeoset(&this->m_data.preferences);
-
+        case ITEMSLOT_HEAD:
             if (!isNewer) {
-                CCharacterComponent::RemoveLinkpt(this->m_data.model2, ATTACH_HELM);
+                this->TakeOffStock(itemSlot);
             }
 
-            const CharacterFacialHairStylesRec* styleRec = GetConditionalFacialHairStyle(&this->m_data.preferences);
-
-            if (styleRec) {
-                this->m_data.geosets[CHARGEOSET_BEARD] = styleRec->m_geoset[CharacterFacialHairStylesRec::GEOSET_INDEX::BEARD] + CHARACTER_GEOSET_ID::BEARD_BASE;
-                this->m_data.geosets[CHARGEOSET_MOUSTACHE] = styleRec->m_geoset[CharacterFacialHairStylesRec::GEOSET_INDEX::MOUSTACHE] + CHARACTER_GEOSET_ID::MOUSTACHE_BASE;
-                this->m_data.geosets[CHARGEOSET_SIDEBURN] = styleRec->m_geoset[CharacterFacialHairStylesRec::GEOSET_INDEX::SIDEBURN] + CHARACTER_GEOSET_ID::SIDEBURN_BASE;
-                this->m_data.geosets[CHARGEOSET_EAR] = CHARACTER_GEOSET_ID::EAR_VARIANT_2;
-                this->m_data.geosets[CHARGEOSET_FACIALJEWELRY] = styleRec->m_geoset[CharacterFacialHairStylesRec::GEOSET_INDEX::FACIAL_JEWELRY] + CHARACTER_GEOSET_ID::FACIALJEWELRY_BASE;
-                this->m_data.geosets[CHARGEOSET_EYEEFFECTS] = styleRec->m_geoset[CharacterFacialHairStylesRec::GEOSET_INDEX::EYE_EFFECTS] + CHARACTER_GEOSET_ID::EYEEFFECTS_BASE;
-            }
-
+            this->ShowHead();
             this->m_itemDisplayID[itemSlot] = 0;
             return;
-        }
 
         case ITEMSLOT_SHOULDER:
             if (!isNewer) {
-                CCharacterComponent::RemoveLinkpt(this->m_data.model2, MODEL_ATTACHMENT_ID::ATTACH_SHOULDERL);
-                CCharacterComponent::RemoveLinkpt(this->m_data.model2, MODEL_ATTACHMENT_ID::ATTACH_SHOULDERR);
+                this->TakeOffStock(itemSlot);
             }
 
             this->m_itemDisplayID[itemSlot] = 0;
@@ -3752,11 +3875,7 @@ int32_t CCharacterComponent::GetHelmModelFilePath(const ItemDisplayInfoRec*& dis
 }
 
 bool CCharacterComponent::IsHelmModelCorrect() {
-    CM2Model* attached = this->m_data.model2->m_attachList;
-
-    while (attached && attached->m_attachmentId != ATTACH_HELM) {
-        attached = attached->m_attachNext;
-    }
+    const CM2Model* attached = this->FindStock(ATTACH_HELM);
 
     if (!attached) {
         return false;
@@ -3773,6 +3892,20 @@ bool CCharacterComponent::IsHelmModelCorrect() {
     return attached->m_shared->IsFile(s_path);
 }
 
+void CCharacterComponent::ShowHead() {
+    this->m_data.geosets[CHARGEOSET_HAIR] = GetConditionalGeoset(&this->m_data.preferences);
+    const CharacterFacialHairStylesRec* styleRec = GetConditionalFacialHairStyle(&this->m_data.preferences);
+
+    if (styleRec) {
+        this->m_data.geosets[CHARGEOSET_BEARD] = styleRec->m_geoset[CharacterFacialHairStylesRec::GEOSET_INDEX::BEARD] + CHARACTER_GEOSET_ID::BEARD_BASE;
+        this->m_data.geosets[CHARGEOSET_MOUSTACHE] = styleRec->m_geoset[CharacterFacialHairStylesRec::GEOSET_INDEX::MOUSTACHE] + CHARACTER_GEOSET_ID::MOUSTACHE_BASE;
+        this->m_data.geosets[CHARGEOSET_SIDEBURN] = styleRec->m_geoset[CharacterFacialHairStylesRec::GEOSET_INDEX::SIDEBURN] + CHARACTER_GEOSET_ID::SIDEBURN_BASE;
+        this->m_data.geosets[CHARGEOSET_EAR] = CHARACTER_GEOSET_ID::EAR_VARIANT_2;
+        this->m_data.geosets[CHARGEOSET_FACIALJEWELRY] = styleRec->m_geoset[CharacterFacialHairStylesRec::GEOSET_INDEX::FACIAL_JEWELRY] + CHARACTER_GEOSET_ID::FACIALJEWELRY_BASE;
+        this->m_data.geosets[CHARGEOSET_EYEEFFECTS] = styleRec->m_geoset[CharacterFacialHairStylesRec::GEOSET_INDEX::EYE_EFFECTS] + CHARACTER_GEOSET_ID::EYEEFFECTS_BASE;
+    }
+}
+
 void CCharacterComponent::AddHelm(int32_t itemVisual) {
     const ItemDisplayInfoRec* displayRec;
 
@@ -3785,9 +3918,15 @@ void CCharacterComponent::AddHelm(int32_t itemVisual) {
     strcat(s_buffer, ".blp");
     strcpy(s_pathEnd2, s_buffer);
 
-    CCharacterComponent::AddLink(this->m_data.model2, ATTACH_HELM, s_path, s_path2, itemVisual, displayRec);
+    this->HangStock(ATTACH_HELM, s_path, s_path2, itemVisual, *displayRec);
 
-    const HelmetGeosetVisDataRec* visRec = g_table<HelmetGeosetVisDataRec>.Find(displayRec->m_helmetGeosetVisID[this->m_data.preferences.m_sexID]);
+    if (this->ShowsHelmet()) {
+        this->HideUnderHelm(*displayRec);
+    }
+}
+
+void CCharacterComponent::HideUnderHelm(const ItemDisplayInfoRec& displayRec) {
+    const HelmetGeosetVisDataRec* visRec = g_table<HelmetGeosetVisDataRec>.Find(displayRec.m_helmetGeosetVisID[this->m_data.preferences.m_sexID]);
 
     if (!visRec) {
         return;
@@ -3928,23 +4067,10 @@ int32_t CCharacterComponent::BuildShoulderItemPaths(const ItemDisplayInfoRec*& d
 }
 
 int32_t CCharacterComponent::AreShoulderModelsCorrect() {
-    CM2Model* left = this->m_data.model2->m_attachList;
+    const CM2Model* left = this->FindStock(MODEL_ATTACHMENT_ID::ATTACH_SHOULDERL);
+    const CM2Model* right = this->FindStock(MODEL_ATTACHMENT_ID::ATTACH_SHOULDERR);
 
-    while (left && left->m_attachmentId != MODEL_ATTACHMENT_ID::ATTACH_SHOULDERL) {
-        left = left->m_attachNext;
-    }
-
-    if (!left) {
-        return 0;
-    }
-
-    CM2Model* right = this->m_data.model2->m_attachList;
-
-    while (right && right->m_attachmentId != MODEL_ATTACHMENT_ID::ATTACH_SHOULDERR) {
-        right = right->m_attachNext;
-    }
-
-    if (!right) {
+    if (!left || !right) {
         return 0;
     }
 
@@ -3972,11 +4098,11 @@ void CCharacterComponent::AddShoulders(int32_t itemVisual) {
     }
 
     if (leftModel[0]) {
-        CCharacterComponent::AddLink(this->m_data.model2, MODEL_ATTACHMENT_ID::ATTACH_SHOULDERL, leftModel, leftTexture, itemVisual, displayRec);
+        this->HangStock(MODEL_ATTACHMENT_ID::ATTACH_SHOULDERL, leftModel, leftTexture, itemVisual, *displayRec);
     }
 
     if (rightModel[0]) {
-        CCharacterComponent::AddLink(this->m_data.model2, MODEL_ATTACHMENT_ID::ATTACH_SHOULDERR, rightModel, rightTexture, itemVisual, displayRec);
+        this->HangStock(MODEL_ATTACHMENT_ID::ATTACH_SHOULDERR, rightModel, rightTexture, itemVisual, *displayRec);
     }
 }
 
@@ -4109,6 +4235,10 @@ CCharacterComponent::~CCharacterComponent() {
         GxTexSetCannotUpdate(TextureGetGxTex(this->m_baseTexture, 1, nullptr));
         HandleClose(reinterpret_cast<HOBJECT>(this->m_baseTexture));
         this->m_baseTexture = nullptr;
+    }
+
+    for (const StockWorn& one : this->m_stockWorn) {
+        one.model->Release();
     }
 
     if (this->m_data.model2) {
@@ -5448,10 +5578,7 @@ void CCharacterComponent::AddItem(ITEM_SLOT itemSlot, const ItemDisplayInfoRec* 
     switch (itemSlot) {
         case ITEMSLOT_HEAD:
             if (!this->IsHelmModelCorrect()) {
-                if (this->m_itemDisplayID[ITEMSLOT_HEAD]) {
-                    CCharacterComponent::RemoveLinkpt(this->m_data.model2, ATTACH_HELM);
-                }
-
+                this->TakeOffStock(itemSlot);
                 this->AddHelm(itemVisual);
             }
 
@@ -5459,11 +5586,7 @@ void CCharacterComponent::AddItem(ITEM_SLOT itemSlot, const ItemDisplayInfoRec* 
 
         case ITEMSLOT_SHOULDER:
             if (!this->AreShoulderModelsCorrect()) {
-                if (this->m_itemDisplayID[ITEMSLOT_SHOULDER]) {
-                    CCharacterComponent::RemoveLinkpt(this->m_data.model2, MODEL_ATTACHMENT_ID::ATTACH_SHOULDERL);
-                    CCharacterComponent::RemoveLinkpt(this->m_data.model2, MODEL_ATTACHMENT_ID::ATTACH_SHOULDERR);
-                }
-
+                this->TakeOffStock(itemSlot);
                 this->AddShoulders(itemVisual);
             }
 
