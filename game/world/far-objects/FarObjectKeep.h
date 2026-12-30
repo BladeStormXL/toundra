@@ -29,6 +29,8 @@ void Unload();
 
 /// Good until the next Update or Unload.
 std::span<const FarObjectTiles::Tile> Tiles();
+/// Whether a tile that is there lists a model with this number.
+bool HasModel(uint32_t uniqueId);
 
 struct Counts {
     uint32_t tiles = 0;

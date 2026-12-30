@@ -1,5 +1,6 @@
 #include "game/world/far-objects/FarObjectTiles.h"
 #include <algorithm>
+#include <cfloat>
 #include <utility>
 
 bool FarObjectTiles::List::Has(uint32_t place) const {
@@ -99,6 +100,13 @@ void FarObjectTiles::Add(uint32_t number, std::unique_ptr<FarObjects> objects) {
     tile.buildings.objects = tile.objects->buildings;
     Take(this->m_models, number, tile.models);
     Take(this->m_buildings, number, tile.buildings);
+    tile.highest = -FLT_MAX;
+
+    for (const std::span<const FarObject> objects : { tile.models.objects, tile.buildings.objects }) {
+        for (const FarObject& object : objects) {
+            tile.highest = std::max(tile.highest, object.Box().t.z);
+        }
+    }
 }
 
 void FarObjectTiles::Remove(uint32_t number) {

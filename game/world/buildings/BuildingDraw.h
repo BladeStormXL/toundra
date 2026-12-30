@@ -3,6 +3,7 @@
 #include <array>
 #include <cstdint>
 #include <span>
+#include <unordered_map>
 #include <vector>
 #include "engine/graphics/device/BuildingRenderer.h"
 #include "engine/graphics/device/WorldRenderer.h"
@@ -165,6 +166,38 @@ struct StockCounts {
 };
 
 const StockCounts& LastStockCounts();
+
+/**
+ * The buildings that are far away, for who has their parts (CMapObj::ReadPart): in a scene of their own beside that of the view, once the
+ * view is drawn, with the programs of the player's files alone. What is seen through is left out. The next who draws in the view has its
+ * scene made ready again by PrepareScene.
+ */
+class FarPicture {
+    public:
+    /// @param toClip  as for BuildingScene::ShowFar
+    void Open(const C44Matrix& toView, const C44Matrix* toClip);
+    /// @param toWorld  of the building, relative to the camera
+    uint32_t AddPlace(const C44Matrix& toWorld) { return this->m_scene.AddPlace(toWorld); }
+    /**
+     * Adds the solid surfaces of a part, whose textures are there (CMapObj::HasPartTextures).
+     *
+     * @param building  the placed building, which is never read: the same one is the same from one frame to the next
+     * @param place     what AddPlace gave for it
+     * @param share     how much of its pixels is drawn, 0 to 1
+     */
+    void Add(CMapObjGroup& part, const void* building, uint32_t place, float share);
+    /// Makes the scene ready and draws what was added. The models that are far share the scene from here on. @return the triangles
+    uint32_t Draw();
+    const ModernPrograms::BuildingFrame& Frame() const { return this->m_scene.Frame(); }
+
+    private:
+    BuildingScene m_scene;
+    std::vector<BuildingPart> m_parts;
+    /// The numbers of what the scene has, by the material and SurfaceUse::Number.
+    std::unordered_map<const BuildingMaterial*, std::array<uint32_t, BuildingScene::SurfaceUse::COUNT>> m_surfaces;
+    /// The light of outside, and one more: 0 is not yet.
+    uint32_t m_outside = 0;
+};
 
 /** For the tools: false has the client's own programs draw the newer buildings too, as far as they can. */
 void SetEnabled(bool enabled);

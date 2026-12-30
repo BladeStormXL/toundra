@@ -26,6 +26,8 @@ class FarObjectTiles {
         std::unique_ptr<FarObjects> objects;
         List models;
         List buildings;
+        /// The top of the highest object.
+        float highest = 0.0f;
     };
 
     /// A tile that is not there yet.
@@ -35,6 +37,8 @@ class FarObjectTiles {
     void Clear();
 
     std::span<const Tile> Tiles() const { return this->m_tiles; }
+    /// Whether a tile that is there lists a model with this number.
+    bool HasModel(uint32_t uniqueId) const { return this->m_models.Has(uniqueId); }
     size_t MemorySize() const;
 
     private:
@@ -44,6 +48,7 @@ class FarObjectTiles {
         /// @return  false when a tile has it already
         bool Take(uint32_t object, uint32_t tile);
         void Leave(uint32_t object);
+        bool Has(uint32_t object) const { return this->m_count && this->m_places[this->Find(object)].tile != NOBODY; }
         void Clear();
         size_t MemorySize() const { return this->m_places.capacity() * sizeof(Place); }
 

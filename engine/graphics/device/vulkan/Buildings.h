@@ -150,7 +150,7 @@ struct SceneOfPicture {
 class Buildings {
     public:
     /// The most pictures of one submission. Each has blocks of its own, so that a later one writes nothing the draws before it read.
-    static constexpr uint32_t MOST_PICTURES = 5;
+    static constexpr uint32_t MOST_PICTURES = 8;
     /// Of these, the one of BuildingPicture::isMirrored: the others are the screen's.
     static constexpr uint32_t MIRROR_PICTURE = MOST_PICTURES - 1;
     /// The most places of one picture, one more for each material whose coordinates are its own there.

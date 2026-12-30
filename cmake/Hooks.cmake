@@ -53,6 +53,7 @@ set(TOUNDRA_HOOKS_OUT
     engine/models/ModelFileRibbons.cpp
     engine/models/ModelGroups.cpp
     game/world/doodads/ModelScene.cpp
+    game/world/far-objects/FarObjectsDraw.cpp
     # The buildings: what is seen through their doors, the lights and the draws of their groups.
     game/world/WorldRender_Debug.cpp
     game/world/buildings/BuildingDraw.cpp

@@ -85,6 +85,7 @@
 #include "game/entities/objects/WGUID.h"
 #include "game/entities/manager/ObjectMgrClient.h"
 #include "game/world/camera/Camera.h"
+#include "game/world/far-objects/FarObjectsDraw.h"
 #include "game/ui/framework/WorldFrame.h"
 #include "game/world/liquid/CChunkLiquid.h"
 #include "game/world/map/CMapBaseObjLink.h"
@@ -608,6 +609,11 @@ void CWorldScene::FrustumPush() {
     static_cast<CFrustum&>(CWorldScene::frustumStack[CWorldScene::frustumIndex]) = CWorldScene::frustumStack[CWorldScene::frustumIndex - 1];
 }
 
+/// How high a yard is at one yard, in lines of DetailLevels::REFERENCE_LINES.
+static float s_linesPerYard = DetailLevels::REFERENCE_LINES;
+/// The settings of the levels of detail, read once a frame.
+static DetailLevels::Values s_details = DetailLevels::Defaults();
+
 void CWorldScene::CullHorizon(CRect* rect) {
     if (!(CWorld::enables & Enables::Enable_LowDetail)) {
         return;
@@ -639,16 +645,13 @@ void CWorldScene::CullHorizon(CRect* rect) {
     CWorldScene::FrustumSet(corners, *rect);
     CMap::s_lowDetail.CullHorizonAreas(&CWorldScene::s_activeWorldView);
     CoarseGroundDraw::Main().CullHorizon();
+    FarObjectsDraw::Cull(CWorldScene::frustumStack[CWorldScene::frustumIndex - 1], CWorldScene::frustumStack[CWorldScene::frustumIndex], s_details, s_linesPerYard);
     STORM_ASSERT(frustumIndex > 0);
     CWorldScene::frustumIndex--;
 
     g_theGxDevicePtr->XformSetProjection(savedProjection);
 }
 
-/// How high a yard is at one yard, in lines of DetailLevels::REFERENCE_LINES.
-static float s_linesPerYard = DetailLevels::REFERENCE_LINES;
-/// The settings of the levels of detail, read once a frame.
-static DetailLevels::Values s_details = DetailLevels::Defaults();
 /// What fades to less than this is not drawn.
 constexpr float LEAST_SEEN = 0.01f;
 
@@ -672,7 +675,7 @@ bool CWorldScene::IsLeftOut(const CMapDoodadDef& doodad) {
     return CWorldScene::IsBeyondFadeDistance(doodad.sphere.c, doodad.fadeLevel) || CWorldScene::IsLeftOutForSize(doodad, CWorldScene::s_activeWorldView, 0.0f);
 }
 
-float CWorldScene::ShareInPicture(const CMapDoodadDef& doodad) {
+float CWorldScene::ShareInPicture(const CMapDoodadDef& doodad, bool isMainView) {
     if (!(CWorld::enables & Enables::Enable_ObjectFade) || doodad.flags & MAPOBJ_FLAG_BIODOME) {
         return 1.0f;
     }
@@ -688,7 +691,7 @@ float CWorldScene::ShareInPicture(const CMapDoodadDef& doodad) {
 
     float alpha = 1.0f;
 
-    if (distSq > CWorldScene::s_fadeDistMinSqr[doodad.fadeLevel]) {
+    if (distSq > CWorldScene::s_fadeDistMinSqr[doodad.fadeLevel] && !(isMainView && FarObjectsDraw::GoesOnFor(doodad))) {
         float dist = CMap::s_useSSE ? CMath::sqrt_(distSq) : CMath::sqrt_(distSq);
         alpha = 1.0f - (dist - CWorldScene::s_fadeDistMin[doodad.fadeLevel]) / CWorldScene::s_fadeRangeDefault[doodad.fadeLevel];
 
@@ -726,7 +729,7 @@ void CWorldScene::AddDoodadDefModelToModelScene(CMapDoodadDef* doodadDef) {
 
     doodadDef->distanceToCamera = doodadDef->sphere.c.y * CWorldScene::camPlane.n.y + doodadDef->sphere.c.z * CWorldScene::camPlane.n.z + doodadDef->sphere.c.x * CWorldScene::camPlane.n.x + CWorldScene::camPlane.d - doodadDef->sphere.r;
 
-    const float alpha = CWorldScene::ShareInPicture(*doodadDef);
+    const float alpha = CWorldScene::ShareInPicture(*doodadDef, true);
 
     if (alpha <= 0.0f) {
         return;
@@ -1955,7 +1958,11 @@ void CWorldScene::RenderHorizon() {
     }
 
     while (CMapObjDef* const def = CWorldScene::sortTable.visLowDetailMapObjDefList.Head()) {
-        s_far.buildings.push_back(def);
+        // The far objects have the same ones.
+        if (!FarObjectsDraw::IsDrawn()) {
+            s_far.buildings.push_back(def);
+        }
+
         def->m_visLink.Unlink();
     }
 
@@ -1965,6 +1972,7 @@ void CWorldScene::RenderHorizon() {
     }
 
     DrawFarThings(s_far);
+    FarObjectsDraw::DrawBeyond();
 }
 
 void CWorldScene::DrawFarGround(const CRect& part, const CoarseGroundDraw::View& nearer) {
@@ -2088,6 +2096,10 @@ void CWorldScene::RenderMapObjDefGroups() {
         STORM_ASSERT(mapObjDef);
         CMapObj* mapObj = mapObjDef->mapObj;
         STORM_ASSERT(mapObj);
+
+        if (FarObjectsDraw::StandsFor(*mapObjDef) && mapObj->GetGroupFlags(group->groupNum) & BuildingGroup::F_EXTERIOR) {
+            return;
+        }
 
         if (CWorld::enables & Enables::Enable_MapObjs) {
             C44Matrix view;
@@ -2956,6 +2968,11 @@ void CWorldScene::RenderChunks() {
     g_theGxDevicePtr->RsPop();
 }
 
+/// Where the far objects go on, a building is drawn by the full tiles as a whole, or not at all.
+static bool IsPastRound(const CMapObjDef& building, const CMapObjDefGroup& group) {
+    return RoundView::IsPast(FarObjectsDraw::IsDrawn() ? building.bbox : group.aaBox);
+}
+
 void CWorldScene::AddMapObjDefGroupToSortTable(uint32_t groupNum, void* param) {
     CMapObjDef* mapObjDef = static_cast<CMapObjDef*>(param);
     STORM_ASSERT(mapObjDef);
@@ -2964,7 +2981,7 @@ void CWorldScene::AddMapObjDefGroupToSortTable(uint32_t groupNum, void* param) {
     STORM_ASSERT(mapObjDefGroup->groupNum == groupNum);
     CMapObjGroup* group = mapObjDef->mapObj->GetGroup(mapObjDefGroup->groupNum, 0);
 
-    if (RoundView::IsPast(mapObjDefGroup->aaBox)) {
+    if (IsPastRound(*mapObjDef, *mapObjDefGroup)) {
         return;
     }
 
@@ -3326,7 +3343,7 @@ void CWorldScene::CullMapObjDefGroups(CSortEntry* sortEntry, CRect* rect, uint32
         }
 #endif
 
-        if (CWorldScene::frustumStack[CWorldScene::frustumIndex].Cull(group->aaBox) && !RoundView::IsPast(group->aaBox) && !CWorldOcclusion::QueryVolumes(&group->sphere) && !CWorldOcclusion::QueryBuffer(&group->aaBox, CWorldOcclusion::QUERY_FLAG_NONE)) {
+        if (CWorldScene::frustumStack[CWorldScene::frustumIndex].Cull(group->aaBox) && !IsPastRound(*mapObjDef, *group) && !CWorldOcclusion::QueryVolumes(&group->sphere) && !CWorldOcclusion::QueryBuffer(&group->aaBox, CWorldOcclusion::QUERY_FLAG_NONE)) {
             mapObjDef->CullMapObjDefGroupFromExterior(group, rect, 0);
             CWorldScene::AddDoodadDefs(&group->doodadDefLinkList, index);
         }
@@ -3419,6 +3436,7 @@ void CWorldScene::Render(const C3Vector& cameraPos, float time
     TerrainChunkNumbers::StartView();
     GroundDraw::StartView();
     CoarseGroundDraw::Main().Choose(CWorldScene::s_activeWorldView, 0, true);
+    FarObjectsDraw::StartView();
     GrassDraw::StartView();
     CWorldScene::nDoodadsRendered = 0;
     CWorldScene::s_unused_CD8624 = 0;
@@ -3571,6 +3589,7 @@ void CWorldScene::Render(const C3Vector& cameraPos, float time
 
     CWorldScene::RenderChunks();
     CWorldScene::RenderMapObjDefGroups();
+    FarObjectsDraw::DrawNearer();
     CWorldScene::RenderHorizon();
     RoundView::DrawCorners();
 
