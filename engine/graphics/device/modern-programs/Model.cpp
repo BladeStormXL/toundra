@@ -335,14 +335,12 @@ Files FindDrawn(const ModelMaterial& material, const ModelQuality& quality) {
 constexpr uint32_t PIXEL_ALWAYS = 768;
 constexpr uint32_t PIXEL_COPIES = 1;
 constexpr uint32_t PIXEL_LIGHT_CELLS = 4;
-constexpr uint32_t PIXEL_SHADOW_MASK = 8;
+/// BatchLights::shadow.
+constexpr uint32_t PIXEL_SHADOW = 8;
 constexpr uint32_t PIXEL_SOFT_EDGE = 48;
 constexpr uint32_t PIXEL_NO_FOGS = 96;
 constexpr uint32_t PIXEL_GLOW = 192;
 constexpr uint32_t PIXEL_SIMPLE_LIGHT = 1536;
-
-/// The same number: with PIXEL_LIGHT_CELLS the shadow comes from the maps of the sun.
-constexpr uint32_t PIXEL_SHADOW_MAPS = PIXEL_SHADOW_MASK;
 
 /// The same for a vertex file.
 constexpr uint32_t VERTEX_COPIES = 1;
@@ -593,6 +591,35 @@ uint32_t PrepassVertexEntry(ModelVertices vertices) {
 
 } // namespace
 
+BatchLights FindBatchLights(const ModelKind& kind) {
+    const ModelQuality& quality = kind.quality;
+    const bool onScreen = IsOnScreen(kind.blend, kind.writesDepth);
+
+    if (onScreen && kind.ways.lights == LightSource::Screen) {
+        return { .shadow = quality.shadows || quality.occlusion };
+    }
+
+    if (!onScreen && !quality.lightCells) {
+        return {};
+    }
+
+    // The programs that read the maps of the sun are the ones that read the cells.
+    const bool maps = kind.ways.shadowMaps && quality.shadows;
+    return { .cells = quality.localLights || maps, .shadow = maps };
+}
+
+uint32_t LitPixelEntry(const ModelKind& kind, bool hasCopies) {
+    const ModelQuality& quality = kind.quality;
+    const BatchLights lights = FindBatchLights(kind);
+    uint32_t entry = PIXEL_ALWAYS + (hasCopies ? PIXEL_COPIES : 0);
+    entry += lights.cells ? PIXEL_LIGHT_CELLS : 0;
+    entry += lights.shadow ? PIXEL_SHADOW : 0;
+    entry += IsBlended(kind.blend) && kind.softEdge && quality.softEdges ? PIXEL_SOFT_EDGE : 0;
+    entry += kind.unfogged || !quality.fogs ? PIXEL_NO_FOGS : 0;
+    entry += quality.fullLight ? 0 : PIXEL_SIMPLE_LIGHT;
+    return entry;
+}
+
 ModelKind MakeModelKind(const ModelMaterial& material, ModelVertices vertices, const ModelQuality& quality, const SceneWays& ways) {
     ModelKind kind;
 
@@ -643,25 +670,9 @@ ModelChoice ChooseModelPrograms(const ModelKind& kind, ProgramPair& programs) {
 
     files = Lessen(files, kind.blend, kind.quality);
 
-    const ModelQuality& quality = kind.quality;
-    const bool blended = IsBlended(kind.blend);
-    const bool onScreen = IsOnScreen(kind.blend, kind.writesDepth);
-    uint32_t entry = PIXEL_ALWAYS + (HasOneLight(files.number) ? 0 : PIXEL_COPIES);
-
-    if (onScreen && kind.ways.lights == LightSource::Screen) {
-        entry += quality.shadows || quality.occlusion ? PIXEL_SHADOW_MASK : 0;
-    } else if (onScreen || quality.lightCells) {
-        // The programs that read the maps of the sun are the ones that read the cells.
-        const bool maps = kind.ways.shadowMaps && quality.shadows;
-        entry += quality.localLights || maps ? PIXEL_LIGHT_CELLS : 0;
-        entry += maps ? PIXEL_SHADOW_MAPS : 0;
-    }
-
-    entry += blended && kind.softEdge && quality.softEdges ? PIXEL_SOFT_EDGE : 0;
-    entry += kind.unfogged || !quality.fogs ? PIXEL_NO_FOGS : 0;
     // The files of one light have no program that reads a glow.
-    entry += kind.glow && !HasOneLight(files.number) ? PIXEL_GLOW : 0;
-    entry += quality.fullLight ? 0 : PIXEL_SIMPLE_LIGHT;
+    const bool hasCopies = !HasOneLight(files.number);
+    const uint32_t entry = LitPixelEntry(kind, hasCopies) + (kind.glow && hasCopies ? PIXEL_GLOW : 0);
 
     programs.vertex = { VERTEX_PROGRAMS[files.vertex].container, VertexEntry(kind.vertices), Stage::Vertex };
     programs.pixel = { COMBINERS[files.number].container, entry, Stage::Pixel };
@@ -721,6 +732,10 @@ uint32_t ModelPictureCount(const ModelKind& kind) {
 }
 
 bool ModelLightIsOfDraw(const ModelKind& kind) {
+    if (kind.effect == ModelEffectPart::BodyLight) {
+        return LightReadsTextures(kind.blend);
+    }
+
     return HasOneLight(ModelPixelNumber(kind));
 }
 

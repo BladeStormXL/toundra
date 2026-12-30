@@ -16,12 +16,23 @@ constexpr std::string_view GLOW_CONTAINER = "edgeglow";
 constexpr std::string_view GLOW_VERTEX_CONTAINER = "diffuse_t1_env_t1";
 constexpr std::string_view LOOK_CONTAINER = "shadowmonk";
 constexpr std::string_view COVER_CONTAINER = "procedural";
+/// The light over an opaque batch, whose pixel file is numbered as those of the combiners (LitPixelEntry) and whose vertex file as that of the
+/// glow. It reads no texture of the batch.
+constexpr std::string_view LIGHT_OPAQUE_CONTAINER = "litsphere_additive_opaque";
+constexpr std::string_view LIGHT_OPAQUE_VERTEX_CONTAINER = "litsphere_t1";
+/// The light over any other batch, which takes its alpha from the textures. Both files are numbered as those of a look.
+constexpr std::string_view LIGHT_CONTAINER = "litsphere_additive_transparent";
+constexpr std::string_view LIGHT_VERTEX_CONTAINER = "litsphere_transparent";
 
-/// An entry of the pixel files of the glow and of the look is a sum of these. Their programs know no light, so those that read lamps
-/// or a shadow give the same picture for more work.
+/// An entry of the pixel files of the glow, of the look and of the light is a sum of these. The programs of the first two know no light, so
+/// those that read lamps or a shadow give the same picture for more work.
 constexpr uint32_t PIXEL_ALWAYS = 128;
 constexpr uint32_t PIXEL_SOFT_EDGE = 4;
 constexpr uint32_t PIXEL_NO_FOGS = 8;
+/// Of the light alone: BatchLights, and ModelQuality::fullLight off.
+constexpr uint32_t PIXEL_LIGHT_CELLS = 1;
+constexpr uint32_t PIXEL_SHADOW = 2;
+constexpr uint32_t PIXEL_SIMPLE_LIGHT = 256;
 /// Times the PictureMix. The glow reads one texture.
 constexpr uint32_t PIXEL_MIXES = 32;
 
@@ -61,6 +72,11 @@ constexpr uint32_t COVER_SECOND_SET = 24;
 
 bool IsCover(ModelEffectPart part) {
     return part == ModelEffectPart::Layer || part == ModelEffectPart::Band || part == ModelEffectPart::CutBatch || part == ModelEffectPart::CutDepth;
+}
+
+/// Whether the part is a light that reads no texture of its batch.
+bool IsLightOverOpaque(const ModelKind& batch, ModelEffectPart part) {
+    return part == ModelEffectPart::BodyLight && !LightReadsTextures(batch.blend);
 }
 
 bool Multiplies(ModelBlend blend) {
@@ -105,6 +121,8 @@ bool Takes(const ModelKind& batch, const DrawnBatch& drawn, ModelEffectPart part
     switch (part) {
         case ModelEffectPart::Glow:
             return true;
+        case ModelEffectPart::BodyLight:
+            return batch.vertices != ModelVertices::InView || !LightReadsTextures(batch.blend);
         case ModelEffectPart::CutBatch:
             return batch.vertices != ModelVertices::InView && !IsInDepth(batch);
         case ModelEffectPart::CutDepth:
@@ -148,6 +166,10 @@ constexpr uint32_t SECOND_IMAGE = 4;
 constexpr uint32_t THIRD_IMAGE = 17;
 constexpr uint32_t THIRD_SAMPLER = 15;
 
+/// The picture of the light, for the images and the samplers: in place of the first texture of the batch, or after those of the batch.
+constexpr uint32_t LIGHT_OPAQUE_IMAGE = 0;
+constexpr uint32_t LIGHT_IMAGE = 3;
+
 /// 0 to the power 0 is no number.
 constexpr float SMALLEST_POWER = 1.0e-6f;
 
@@ -165,6 +187,13 @@ ModelEffectPlan PlanModelEffects(const ModelKind& batch, const ModelEffects& eff
         plan.batch = ModelEffectPart::Look;
     }
 
+    const bool isCutWhole = effects.cover && !effects.cover->isLaidOver && Takes(batch, drawn, ModelEffectPart::CutBatch);
+
+    // Nothing says where the holes are of a batch that is cut without a depth: the light would show in them.
+    if (effects.light && effects.light->amount > 0.0f && !isCutWhole && Takes(batch, drawn, ModelEffectPart::BodyLight)) {
+        plan.added[plan.addedCount++] = ModelEffectPart::BodyLight;
+    }
+
     if (effects.cover && effects.cover->isLaidOver) {
         if (Takes(batch, drawn, ModelEffectPart::Layer)) {
             plan.added[plan.addedCount++] = ModelEffectPart::Layer;
@@ -172,7 +201,7 @@ ModelEffectPlan PlanModelEffects(const ModelKind& batch, const ModelEffects& eff
     } else if (effects.cover && Takes(batch, drawn, ModelEffectPart::CutDepth)) {
         plan.depth = ModelEffectPart::CutDepth;
         plan.added[plan.addedCount++] = ModelEffectPart::Band;
-    } else if (effects.cover && Takes(batch, drawn, ModelEffectPart::CutBatch)) {
+    } else if (isCutWhole) {
         plan.batch = ModelEffectPart::CutBatch;
     }
 
@@ -188,6 +217,7 @@ ModelBlend ModelEffectBlending(ModelEffectPart part, ModelBlend batch) {
     switch (part) {
         case ModelEffectPart::Glow:
         case ModelEffectPart::Band:
+        case ModelEffectPart::BodyLight:
             return ModelBlend::Added;
         case ModelEffectPart::Layer:
             return ModelBlend::AddedOver;
@@ -213,8 +243,8 @@ bool ChooseModelEffectPrograms(const ModelKind& batch, ModelEffectPart part, Pro
     const bool softEdge = batch.blend >= ModelBlend::Blended && batch.softEdge && batch.quality.softEdges;
 
     if (!IsCover(part)) {
-        const uint32_t mix = part == ModelEffectPart::Look ? MixOf(drawn) : MIX_ONE;
-        const uint32_t entry = PIXEL_ALWAYS + mix * PIXEL_MIXES + (softEdge ? PIXEL_SOFT_EDGE : 0) + (noFogs ? PIXEL_NO_FOGS : 0);
+        const uint32_t mix = part == ModelEffectPart::Glow ? MIX_ONE : MixOf(drawn);
+        uint32_t entry = PIXEL_ALWAYS + mix * PIXEL_MIXES + (softEdge ? PIXEL_SOFT_EDGE : 0) + (noFogs ? PIXEL_NO_FOGS : 0);
         const uint32_t bones = batch.vertices == ModelVertices::FourBones ? LOOK_FOUR_BONES : batch.vertices == ModelVertices::OneBone ? LOOK_ONE_BONE : 0;
 
         if (part == ModelEffectPart::Glow) {
@@ -224,8 +254,21 @@ bool ChooseModelEffectPrograms(const ModelKind& batch, ModelEffectPart part, Pro
             return true;
         }
 
-        programs.vertex = { LOOK_CONTAINER, VERTEX_COPIES + bones + (HasSecondSet(drawn) ? LOOK_SECOND_SET : 0), Stage::Vertex };
-        programs.pixel = { LOOK_CONTAINER, entry, Stage::Pixel };
+        if (IsLightOverOpaque(batch, part)) {
+            programs.vertex = { LIGHT_OPAQUE_VERTEX_CONTAINER, VERTEX_COPIES + (batch.vertices == ModelVertices::InView ? GLOW_IN_VIEW : bones), Stage::Vertex };
+            programs.pixel = { LIGHT_OPAQUE_CONTAINER, LitPixelEntry(batch, true), Stage::Pixel };
+            return true;
+        }
+
+        const bool isLight = part == ModelEffectPart::BodyLight;
+
+        if (isLight) {
+            const BatchLights lights = FindBatchLights(batch);
+            entry += (lights.cells ? PIXEL_LIGHT_CELLS : 0) + (lights.shadow ? PIXEL_SHADOW : 0) + (batch.quality.fullLight ? 0 : PIXEL_SIMPLE_LIGHT);
+        }
+
+        programs.vertex = { isLight ? LIGHT_VERTEX_CONTAINER : LOOK_CONTAINER, VERTEX_COPIES + bones + (HasSecondSet(drawn) ? LOOK_SECOND_SET : 0), Stage::Vertex };
+        programs.pixel = { isLight ? LIGHT_CONTAINER : LOOK_CONTAINER, entry, Stage::Pixel };
         return true;
     }
 
@@ -259,10 +302,11 @@ uint32_t ListModelEffectInputs(const ModelKind& batch, ModelEffectPart part, std
     }
 
     inputs[count++] = ModelVertexData::Normal;
-    inputs[count++] = drawn.firstSet == 1 ? ModelVertexData::Coordinates2 : ModelVertexData::Coordinates1;
+    const bool isLightOverOpaque = IsLightOverOpaque(batch, part);
+    inputs[count++] = drawn.firstSet == 1 && !isLightOverOpaque ? ModelVertexData::Coordinates2 : ModelVertexData::Coordinates1;
 
     // The others name both sets always.
-    if (part != ModelEffectPart::Glow) {
+    if (part != ModelEffectPart::Glow && !isLightOverOpaque) {
         inputs[count++] = ModelVertexData::Coordinates2;
     }
 
@@ -270,11 +314,11 @@ uint32_t ListModelEffectInputs(const ModelKind& batch, ModelEffectPart part, std
 }
 
 bool HasOwnPlaces(const ModelKind& batch, ModelEffectPart part) {
-    return IsCover(part) || DescribeDrawnBatch(batch).firstSet == 1;
+    return IsCover(part) || (DescribeDrawnBatch(batch).firstSet == 1 && !IsLightOverOpaque(batch, part));
 }
 
 bool FillModelEffectSurface(const SceneFrame& frame, const ModelMaterial& material, const ModelState& state, const ModelQuality& quality, std::span<const ModelPlacement> copies, const ModelEffects& effects, const ModelEffectDraw& draw, std::span<std::byte> to) {
-    const bool isThere = draw.part == ModelEffectPart::Glow ? effects.glow.has_value() : draw.part == ModelEffectPart::Look ? effects.look.has_value() : effects.cover.has_value();
+    const bool isThere = IsCover(draw.part) ? effects.cover.has_value() : draw.part == ModelEffectPart::Glow ? effects.glow.has_value() : draw.part == ModelEffectPart::Look ? effects.look.has_value() : effects.light.has_value();
 
     if (!isThere || !FillModelSurface(frame, material, state, quality, copies, to)) {
         return false;
@@ -295,6 +339,12 @@ bool FillModelEffectSurface(const SceneFrame& frame, const ModelMaterial& materi
             WriteRow(WithW(effects.look->middle, effects.look->middleStrength), EFFECT_ROW, to);
             WriteRow(WithW(effects.look->edge, effects.look->edgeStrength), EFFECT_ROW + 1, to);
             return true;
+
+        case ModelEffectPart::BodyLight:
+            // The opacity of the batch comes with the vertices.
+            WriteRow(WithW(effects.light->colour, 0.0f), EFFECT_ROW, to);
+            WriteRow({ 1.0f, effects.light->amount, 0.0f, 0.0f }, COLOUR_ROW, to);
+            break;
 
         case ModelEffectPart::Layer:
         case ModelEffectPart::Band:
@@ -371,6 +421,17 @@ bool FillModelCover(const ModelCover& cover, const ModelEffectDraw& draw, std::s
 bool FillModelEffectPixelRecord(const SceneFrame& frame, const ModelMaterial& material, const ModelQuality& quality, const ModelPixelBlocks& blocks, const ModelEffectDraw& draw, std::span<std::byte> to) {
     if (!FillModelPixelRecord(frame, material, quality, blocks, to)) {
         return false;
+    }
+
+    if (draw.part == ModelEffectPart::BodyLight) {
+        if (draw.pictures[0] == MODEL_NO_PICTURE) {
+            return false;
+        }
+
+        const uint32_t place = LightReadsTextures(material.blend) ? LIGHT_IMAGE : LIGHT_OPAQUE_IMAGE;
+        Give(draw.pictures[0], to.subspan(offsetof(Record, images) + place * sizeof(uint32_t)));
+        Give(PictureSampler(frame, true, true), to.subspan(offsetof(Record, samplers) + place * sizeof(uint32_t)));
+        return true;
     }
 
     if (!IsCover(draw.part)) {

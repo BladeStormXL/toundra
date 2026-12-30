@@ -64,6 +64,27 @@ DrawnBatch DescribeDrawnBatch(const ModelKind& kind);
 /// How a pixel program takes the alpha of a batch: SurfaceBlock::modes.x.
 uint32_t AlphaMode(ModelBlend blend);
 
+/// Where the pixel program of a batch finds its local lights and the shadow of the sun.
+struct BatchLights {
+    /// It adds the local lights up itself, from the lists of LightCells. Without: those of the screen, or none.
+    bool cells = false;
+    /// With the cells, from the maps of the sun; without, from the mask over the screen.
+    bool shadow = false;
+};
+
+BatchLights FindBatchLights(const ModelKind& kind);
+
+/// The entry of a batch in the pixel files that are numbered as those of the combiners, a ModelGlow aside.
+///
+/// @param hasCopies  the file has programs that take the light of each copy
+uint32_t LitPixelEntry(const ModelKind& kind, bool hasCopies);
+
+/// Whether the light over a batch (ModelEffectPart::BodyLight) is that of the file that reads the textures of the batch, for its alpha. This
+/// one takes the light of the light block, the other one that of each copy.
+inline bool LightReadsTextures(ModelBlend batch) {
+    return batch != ModelBlend::Opaque;
+}
+
 /// Row @p row of a block that a fill wrote.
 inline void WriteRow(const Row& value, size_t row, std::span<std::byte> to) {
     Give(value, to.subspan(row * ROW_BYTES));

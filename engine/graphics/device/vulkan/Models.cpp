@@ -111,7 +111,7 @@ uint32_t NumberOfPart(const Modern::ModelMaterial& material) {
 }
 
 bool IsOfCover(Modern::ModelEffectPart part) {
-    return part != Modern::ModelEffectPart::Glow && part != Modern::ModelEffectPart::Look;
+    return part != Modern::ModelEffectPart::Glow && part != Modern::ModelEffectPart::Look && part != Modern::ModelEffectPart::BodyLight;
 }
 
 /// What the fills of a part of an effect are told beyond the batch.
