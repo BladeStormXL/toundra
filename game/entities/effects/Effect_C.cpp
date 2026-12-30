@@ -373,9 +373,21 @@ C3Vector CEffect::PointOnChild(CM2Model& parent) const {
     // The attachments a weapon has for what is on it, the highest first.
     static constexpr int32_t HIGHEST = 4;
     const Positioners::Place& place = this->m_newerPlace;
+    const CGObject_C* const object = ClntObjMgrObjectPtr(this->m_targetGuid, TYPE_OBJECT, __FILE__, __LINE__);
+
+    // What other effects hang there is not what the unit holds.
+    const auto isOfEffect = [&](const CM2Model* model) {
+        for (const CEffect* effect = object ? object->m_effectList : nullptr; effect; effect = effect->m_next) {
+            if (effect->m_model == model) {
+                return true;
+            }
+        }
+
+        return model == this->m_model;
+    };
 
     for (CM2Model* child = parent.m_attachList; child; child = child->m_attachNext) {
-        if (child == this->m_model || child->m_attachmentId != static_cast<uint32_t>(place.from) || !child->IsLoaded(0, 0)) {
+        if (child->m_attachmentId != static_cast<uint32_t>(place.from) || !child->IsLoaded(0, 0) || isOfEffect(child)) {
             continue;
         }
 

@@ -430,7 +430,11 @@ static void EndOnBone(Unit unit, bool torso, uint32_t bone, uint32_t asked, bool
     }
 }
 
-void Units::EndHeldAnimation(Unit unit, uint32_t anim) {
+static bool IsHeld(const StartedAnim& started, uint32_t anim, bool ofKit) {
+    return anim && started.asked == anim && (ofKit ? started.ofKit : started.lasts);
+}
+
+void Units::EndHeldAnimation(Unit unit, uint32_t anim, bool ofKit) {
     CM2Model* model = unit->m_worldModel;
 
     if (!model || !model->IsLoaded(0, 0)) {
@@ -441,7 +445,7 @@ void Units::EndHeldAnimation(Unit unit, uint32_t anim) {
         const uint32_t bone = torso ? static_cast<uint32_t>(unit.State().m_animation.m_splitBone) : M2_KEY_BONE_NONE;
         const StartedAnim& started = unit.State().m_animation.m_started[torso];
 
-        if (!started.lasts || started.asked != anim || (torso && unit.State().m_animation.m_splitBone == -1)) {
+        if (!IsHeld(started, anim, ofKit) || (torso && unit.State().m_animation.m_splitBone == -1)) {
             continue;
         }
 
@@ -449,23 +453,23 @@ void Units::EndHeldAnimation(Unit unit, uint32_t anim) {
     }
 }
 
-bool Units::IsHeldIn(Unit unit, uint32_t anim) {
+bool Units::IsHeldIn(Unit unit, uint32_t anim, bool ofKit) {
     const auto& started = unit.State().m_animation.m_started;
-    return anim && std::any_of(std::begin(started), std::end(started), [&](const StartedAnim& one) { return one.lasts && one.asked == anim; });
+    return std::any_of(std::begin(started), std::end(started), [&](const StartedAnim& one) { return IsHeld(one, anim, ofKit); });
 }
 
-void Units::PlayAgain(Unit unit, uint32_t held, const AskedAnim& asked) {
+void Units::PlayAgain(Unit unit, uint32_t held, const AskedAnim& asked, bool ofKit) {
     for (const bool torso : { true, false }) {
         const StartedAnim started = unit.State().m_animation.m_started[torso];
 
-        if (!started.lasts || started.asked != held || (torso && unit.State().m_animation.m_splitBone == -1)) {
+        if (!IsHeld(started, held, ofKit) || (torso && unit.State().m_animation.m_splitBone == -1)) {
             continue;
         }
 
         CM2Model* model = unit->m_worldModel;
         const uint32_t bone = torso ? static_cast<uint32_t>(unit.State().m_animation.m_splitBone) : M2_KEY_BONE_NONE;
         Units::SetKeyBoneSequence(unit, model, bone, started.played, M2_RANDOM_VARIATION, Units::StartOf(model, started.played, asked), asked.speed, 1, 1, 0);
-        unit.State().m_animation.m_started[torso] = { asked.id, started.played, asked.lasts };
+        unit.State().m_animation.m_started[torso] = { asked.id, started.played, asked.lasts, asked.ofKit };
     }
 }
 
@@ -886,7 +890,43 @@ bool Units::IsPlayOf(Unit unit, uint32_t sequenceId, uint32_t asked) {
         }
     }
 
-    return Units::IsPlayOf(unit, sequenceId, { asked, Units::FormOf(unit, asked), false });
+    return Units::IsPlayOf(unit, sequenceId, { .asked = asked, .played = Units::FormOf(unit, asked) });
+}
+
+/// A swing waits for the one before it, but not for a blow a cast, a channel or an aura holds, which may have no end, nor what a newer
+/// visual asks for the one before it in its kit.
+///
+/// @param playing  what the torso plays, or the body when the torso has nothing of its own, and `previous` what the unit does by it
+static bool WaitsForSwing(Unit unit, bool hasTorso, uint32_t playing, uint32_t previous, bool ofVisual) {
+    const UnitAnimation& animation = unit.State().m_animation;
+
+    if (!(animation.m_animFlags & UNIT_ANIM_FLAGS::UNIT_ANIM_FLAG_UPDATE_TORSO) || !IsMeleeAttackAnim(previous)) {
+        return false;
+    }
+
+    const StartedAnim& before = animation.m_started[hasTorso ? 1 : 0];
+
+    if ((before.lasts || (ofVisual && before.ofKit)) && Units::IsPlayOf(unit, playing, before)) {
+        return false;
+    }
+
+    Units::SetKeyBoneSequenceSpeed(unit, unit->m_worldModel, hasTorso ? animation.m_splitBone : M2_KEY_BONE_NONE, 2.0f, 0);
+    return true;
+}
+
+bool Units::MustLetSwingEnd(Unit unit, uint32_t anim) {
+    if (!unit->m_worldModel || !unit->m_worldModel->IsLoaded(0, 0)) {
+        return false;
+    }
+
+    M2BoneSequenceInfo mount;
+    M2BoneSequenceInfo base;
+    M2BoneSequenceInfo torso;
+    Units::GetCurrentAnimationInfo(unit, &mount, &base, &torso, 0);
+    const bool hasTorso = torso.m_sequenceId != INVALID_ANIMATION;
+    const uint32_t playing = hasTorso ? torso.m_sequenceId : base.m_sequenceId;
+    const uint32_t action = Units::ActionOf(unit, Units::WeaponForm(unit, anim), nullptr);
+    return (IsMeleeAttackAnim(action) || IsWeaponReadyAnim(action)) && WaitsForSwing(unit, hasTorso, playing, Units::SourceOf(unit, playing), true);
 }
 
 void Units::PlayBaseAnimation(Unit unit, uint32_t animId, int32_t playbackFlags, const AskedAnim* asked) {
@@ -942,18 +982,17 @@ void Units::PlayBaseAnimation(Unit unit, uint32_t animId, int32_t playbackFlags,
     const uint32_t previousLegs = sourceOf(base.m_sequenceId);
     uint32_t previousAnim = sourceOf(previousPlayed);
 
+    if (asked) {
+        Units::DrawRangedWeapon(unit, asked->ranged);
+    }
+
     if (!(playbackFlags & (ANIM_PLAY_FLAGS::PLAY_FORCE_SPECIFIC_ANIMATION | ANIM_PLAY_FLAGS::PLAY_SPECIFIC_WEAPON_SPECIAL))) {
         animId = Units::WeaponForm(unit, animId);
     }
 
     const bool asIs = (playbackFlags & (ANIM_PLAY_FLAGS::PLAY_FORCE_SPECIFIC_ANIMATION | ANIM_PLAY_FLAGS::PLAY_BYPASS_ANIMATION_TIERS)) != 0;
     const uint32_t action = asIs ? animId : Units::ActionOf(unit, animId, nullptr);
-    const StartedAnim& before = unit.State().m_animation.m_started[hasTorso ? 1 : 0];
-
-    // A swing waits for the one before it, but not for a blow a cast, a channel or an aura holds, which may have no end.
-    if ((unit.State().m_animation.m_animFlags & UNIT_ANIM_FLAGS::UNIT_ANIM_FLAG_UPDATE_TORSO) && IsMeleeAttackAnim(previousAnim) && IsMeleeAttackAnim(action) && !(before.lasts && Units::IsPlayOf(unit, previousPlayed, before))) {
-        Units::SetKeyBoneSequenceSpeed(unit, unit->m_worldModel, hasTorso ? unit.State().m_animation.m_splitBone : M2_KEY_BONE_NONE, 2.0f, 0);
-
+    if (IsMeleeAttackAnim(action) && WaitsForSwing(unit, hasTorso, previousPlayed, previousAnim, asked != nullptr)) {
         // What lasts is asked again at the end of the swing, with its speed and its place.
         if (!asked || !asked->lasts) {
             unit.State().m_animation.m_meleeAttackAnimId = action;

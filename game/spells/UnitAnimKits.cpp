@@ -16,6 +16,7 @@
 #include "game/entities/units/UnitKeyBones.h"
 #include "game/entities/units/UnitMotion.h"
 #include "game/entities/units/UnitMount.h"
+#include "game/entities/units/UnitWeapons.h"
 #include "game/world/time/FrameTime.h"
 
 namespace {
@@ -48,6 +49,11 @@ std::span<const AnimKitBonesRow* const> BonesOf(uint32_t configId) {
 
 bool IsPose(const Segment& segment) {
     return std::fabs(segment.speed) < AskedAnim::POSE;
+}
+
+/// Whether the unit is in this animation of the chain.
+bool IsIn(Unit unit, const Chain& chain, uint32_t anim) {
+    return Units::IsHeldIn(unit, anim, chain.of == Chain::ONCE);
 }
 
 /// The stand, and what the data does not have: the unit is asked for nothing, and no end of an animation can be waited for.
@@ -201,7 +207,7 @@ bool IsPassed(Unit unit, Chain& chain) {
         return false;
     }
 
-    if (Units::IsHeldIn(unit, static_cast<uint32_t>(chain.segment->animId))) {
+    if (IsIn(unit, chain, static_cast<uint32_t>(chain.segment->animId))) {
         chain.seen = true;
         return false;
     }
@@ -215,20 +221,89 @@ bool IsPassed(Unit unit, Chain& chain) {
     return Units::Mount(unit).m_model || !Units::ModelHasAnim(unit, static_cast<uint32_t>(chain.segment->animId));
 }
 
-/// Whether the unit does something else than what a kit that is played once has it do. Who only stands or goes was not let
-/// through, or came to the end of an animation before the time of its segment.
+/// Whether the unit does something else than what a kit that is played once has it do: it died, casts, has a swing to do, or is
+/// in another animation than when the kit last had it do something. Who only stands or goes came to the end of an animation before
+/// the time of its segment.
 bool IsTaken(Unit unit, Chain& chain) {
-    if (chain.of != Chain::ONCE || chain.changed || !chain.shownId) {
+    if (chain.of != Chain::ONCE) {
         return false;
     }
 
-    if (Units::IsHeldIn(unit, chain.shownId)) {
-        chain.seen = true;
+    if (Units::IsDeadOrAttachmentDying(unit)) {
+        return true;
+    }
+
+    const UnitSpells& spells = unit.State().m_spells;
+
+    if (spells.m_castSpellId && (spells.m_castSpellId != chain.castId || spells.m_castCount != chain.castCount)) {
+        return true;
+    }
+
+    chain.castId = spells.m_castSpellId;
+    const int32_t swing = unit.State().m_animation.m_meleeAttackAnimId;
+
+    if (!chain.paused && swing != INVALID_ANIMATION && swing != chain.swing) {
+        return true;
+    }
+
+    if (chain.changed || (chain.shownId && IsIn(unit, chain, chain.shownId))) {
         return false;
     }
 
     const uint32_t action = Units::GetCurrentTorsoAnimId(unit);
-    return chain.seen && action != ANIM_STAND && !IsLocomotionAnimId(action) && !IsWeaponReadyAnim(action) && !Units::IsWoundAnim(static_cast<int32_t>(action));
+
+    if (action == ANIM_STAND || IsLocomotionAnimId(action) || IsWeaponReadyAnim(action) || Units::IsWoundAnim(static_cast<int32_t>(action))) {
+        chain.met = INVALID_ANIMATION;
+        return false;
+    }
+
+    return action != chain.met;
+}
+
+/// What the unit does once told of a segment: IsTaken compares with it.
+void Meet(Unit unit, Chain& chain) {
+    chain.seen = chain.shownId && IsIn(unit, chain, chain.shownId);
+    chain.met = chain.seen ? static_cast<uint32_t>(INVALID_ANIMATION) : Units::GetCurrentTorsoAnimId(unit);
+    chain.swing = unit.State().m_animation.m_meleeAttackAnimId;
+}
+
+/// The animation of a cast that went is not kept any more, when it is this one.
+bool LetGo(Unit unit, uint32_t anim) {
+    int32_t& kept = unit.State().m_animation.m_specialIdleAnim;
+
+    if (!anim || kept == INVALID_ANIMATION || kept != static_cast<int32_t>(Units::WeaponForm(unit, anim))) {
+        return false;
+    }
+
+    kept = INVALID_ANIMATION;
+    return true;
+}
+
+/// The unit goes on without the rest of a kit that is played once.
+void Drop(Unit unit, Chains& chains, size_t index) {
+    const uint32_t shown = chains[index].shownId;
+    const bool kept = chains[index].keeps;
+    chains.erase(chains.begin() + static_cast<ptrdiff_t>(index));
+    const bool frees = kept && LetGo(unit, shown);
+
+    if (shown && Units::IsHeldIn(unit, shown, true)) {
+        Units::EndHeldAnimation(unit, shown, true);
+    } else if (frees && !Units::IsDeadOrAttachmentDying(unit)) {
+        // The cast that came could not have the unit while the other was kept.
+        Units::UpdateBaseAnimation(unit, ANIM_PLAY_FLAGS::PLAY_NONE, ANIM_SELECTION_FLAGS::ALL);
+    }
+}
+
+/// Puts the times of the kit off by how long its segment has waited for a swing.
+void PutOff(Chain& chain, uint32_t now) {
+    const uint32_t waited = now - chain.pausedAt;
+    chain.pausedAt = now;
+    chain.kitStart += waited;
+    chain.started += waited;
+
+    for (auto& start : chain.starts) {
+        start.second += waited;
+    }
 }
 
 void Run(Unit unit, Chain& chain, uint32_t now) {
@@ -280,35 +355,66 @@ void LeaveToCast(Unit unit, const Chains& chains, uint32_t shown, const AskedAni
     }
 }
 
-/// Tell, for a kit that is played once: nothing asks for its animations again, each is played.
+/// Tell, for a kit that is played once: nothing asks for its animations again, each is played. The last one is the unit's own
+/// from there: the kit is dropped.
 void TellOnce(Unit unit, Chains& chains, size_t index) {
-    Chain& chain = chains[index];
-    AskedAnim now = Now(chain);
-    const uint32_t before = chain.shownId;
-    const bool keeps = chain.keeps;
-    chain.changed = false;
-    chain.shownId = now.id;
+    const bool last = chains[index].over;
+    AskedAnim now = Now(chains[index]);
+    now.lasts = false;
+    now.ofKit = !last;
 
-    if (chain.over) {
-        now.lasts = false;
+    if (!IsReady(unit)) {
+        // As for one that has no kit, the model plays it when it is there.
+        if (last) {
+            Units::PlayAnimationOfVisual(unit, now, chains[index].keeps);
+            chains.erase(chains.begin() + static_cast<ptrdiff_t>(index));
+        }
+
+        return;
+    }
+
+    if (now.id) {
+        Units::DrawRangedWeapon(unit, now.ranged);
+
+        // A model without it goes on with what it does, and does not stand for it.
+        if (!Units::ModelHasAnim(unit, now.id)) {
+            now = AskedAnim();
+        } else if (Units::MustLetSwingEnd(unit, now.id)) {
+            Chain& waiting = chains[index];
+            waiting.pausedAt = waiting.paused ? waiting.pausedAt : FrameTime::s_curTimeMs;
+            waiting.paused = true;
+            return;
+        }
+    }
+
+    const uint32_t before = chains[index].shownId;
+    const bool keeps = chains[index].keeps;
+    chains[index].paused = false;
+    chains[index].changed = false;
+    chains[index].shownId = now.id;
+
+    if (last) {
         // A pose has no end: it goes on from its place.
         now.speed = now.speed == AskedAnim::POSE ? 1.0f : now.speed;
         chains.erase(chains.begin() + static_cast<ptrdiff_t>(index));
     }
 
-    if (before && now.id && Units::IsHeldIn(unit, before) && Units::FormOf(unit, now.id) == Units::FormOf(unit, before)) {
-        Units::PlayAgain(unit, before, now);
-        return;
+    if (now.id && Units::IsHeldIn(unit, before, true) && Units::FormOf(unit, now.id) == Units::FormOf(unit, before)) {
+        Units::PlayAgain(unit, before, now, true);
+    } else {
+        if (now.id) {
+            Units::PlayAnimationOfVisual(unit, now, keeps);
+        } else if (keeps) {
+            LetGo(unit, before);
+        }
+
+        if (before != now.id) {
+            Units::EndHeldAnimation(unit, before, true);
+        }
     }
 
-    if (now.id) {
-        Units::PlayAnimationOfVisual(unit, now, keeps);
-    } else if (keeps && before) {
-        unit.State().m_animation.m_specialIdleAnim = INVALID_ANIMATION;
-    }
-
-    if (before && before != now.id) {
-        Units::EndHeldAnimation(unit, before);
+    if (!last) {
+        Meet(unit, chains[index]);
     }
 }
 
@@ -362,6 +468,12 @@ AskedAnim UnitAnimKits::AskedOf(const AnimKitSegmentRow& segment) {
     anim.whole = !IsUpperBodyAnim(anim.id);
     anim.time = segment.startTime;
     anim.speed = IsPose(segment) ? AskedAnim::POSE : segment.speed;
+
+    // One of the kit says for all of it which weapon it is made with: an attack alone goes by the one in hand.
+    for (const AnimKitSegmentRow* const other : AnimKits::Of(segment.kitId)) {
+        anim.ranged |= other->animId > 0 ? Animations::RangedWeaponsOf(static_cast<uint32_t>(other->animId)) : Animations::RANGED_NONE;
+    }
+
     const std::span<const AnimKitBonesRow* const> bones = BonesOf(segment.configId);
     const auto full = std::count_if(bones.begin(), bones.end(), [](const AnimKitBonesRow* row) { return row->boneSet == AnimKitBonesRow::FULL_BODY; });
 
@@ -402,6 +514,8 @@ void UnitAnimKits::Begin(Unit unit, Chains& chains, Chain::Of of, uint32_t spell
     chain.kitId = kitId;
     chain.kitStart = now;
     chain.keeps = keeps;
+    chain.castId = unit.State().m_spells.m_castSpellId;
+    chain.castCount = unit.State().m_spells.m_castCount;
 
     if (const Chain* const before = Find(chains, of, spellId)) {
         // Another row of the same moment asks for the kit too.
@@ -456,7 +570,7 @@ void UnitAnimKits::Ended(Unit unit, Chains& chains, uint32_t sequenceId) {
 
         const uint32_t anim = static_cast<uint32_t>(chain.segment->animId);
 
-        if (!Units::IsHeldIn(unit, anim) || !Units::IsPlayOf(unit, sequenceId, anim)) {
+        if (!IsIn(unit, chain, anim) || !Units::IsPlayOf(unit, sequenceId, anim)) {
             continue;
         }
 
@@ -486,11 +600,16 @@ void UnitAnimKits::Update(Unit unit, Chains& chains) {
         }
 
         if (IsTaken(unit, chains[index])) {
-            chains.erase(chains.begin() + static_cast<ptrdiff_t>(index));
+            Drop(unit, chains, index);
             continue;
         }
 
-        Run(unit, chains[index], now);
+        if (chains[index].paused) {
+            PutOff(chains[index], now);
+        } else {
+            Run(unit, chains[index], now);
+        }
+
         const size_t before = chains.size();
 
         if (chains[index].changed) {

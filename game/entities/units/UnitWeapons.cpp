@@ -48,6 +48,7 @@
 #include "game/entities/units/UnitAuras.h"
 #include "game/entities/units/UnitBehaviour.h"
 #include "game/entities/units/UnitFight.h"
+#include "game/entities/units/UnitFrame.h"
 #include "game/entities/units/UnitKeyBones.h"
 #include "game/entities/units/UnitMotion.h"
 #include "game/entities/units/UnitMoves.h"
@@ -112,7 +113,8 @@ void Units::UpdateHandItemAnimEffects(Unit unit, bool force) {
             Units::SetSheatheState(unit, WEAPONMODE_RANGEDMODE, TRUE, FALSE);
         }
 
-        if (sequence != ANIM_LOAD_BOW && sequence != ANIM_LOAD_RIFLE && sequence != ANIM_LOAD_THROWN && !IsRangedWeaponAnim(sequence)) {
+        // The attack of the weapon in hand is one of the ranged weapon here, for a model that has it.
+        if (sequence != ANIM_LOAD_BOW && sequence != ANIM_LOAD_RIFLE && sequence != ANIM_LOAD_THROWN && sequence != ANIM_ATTACK_WEAPON && !IsRangedWeaponAnim(sequence)) {
             if (weapons.away) {
                 Units::SetSheatheState(unit, WEAPONMODE_SHEATHEDMODE, TRUE, FALSE);
             } else if (weapons.drawn) {
@@ -267,11 +269,8 @@ uint32_t Units::GetMainHandAttackAnim(Unit unit) {
     }
 }
 
-Units::RangedAnims Units::GetRangedAnims(Unit unit) {
-    if (unit.State().m_appearance->m_sheatheState != WEAPONMODE_RANGEDMODE) {
-        return {};
-    }
-
+/// Those of the weapon in the ranged slot, in hand or not.
+static Units::RangedAnims OfRangedSlot(Unit unit) {
     const CGUnitVirtualItem* item = Units::GetVirtualItem(unit, VIRTUAL_MONSTER_SLOT_RANGED, false);
 
     if (!item || item->m_classID != ITEM_CLASS::ITEM_CLASS_WEAPON) {
@@ -280,21 +279,31 @@ Units::RangedAnims Units::GetRangedAnims(Unit unit) {
 
     switch (item->m_subclassID) {
         case ITEM_SUBCLASS_WEAPON::ITEM_SUBCLASS_WEAPON_BOW:
-            return { ANIM_LOAD_BOW, ANIM_HOLD_BOW, ANIM_ATTACK_BOW };
+            return { ANIM_LOAD_BOW, ANIM_HOLD_BOW, ANIM_ATTACK_BOW, Animations::RANGED_BOW };
 
         case ITEM_SUBCLASS_WEAPON::ITEM_SUBCLASS_WEAPON_GUN:
         case ITEM_SUBCLASS_WEAPON::ITEM_SUBCLASS_WEAPON_CROSSBOW:
-            return { ANIM_LOAD_RIFLE, ANIM_HOLD_RIFLE, ANIM_ATTACK_RIFLE };
+            return { ANIM_LOAD_RIFLE, ANIM_HOLD_RIFLE, ANIM_ATTACK_RIFLE, Animations::RANGED_RIFLE };
 
         case ITEM_SUBCLASS_WEAPON::ITEM_SUBCLASS_WEAPON_THROWN:
-            return { ANIM_LOAD_THROWN, ANIM_HOLD_THROWN, ANIM_ATTACK_THROWN };
+            return { ANIM_LOAD_THROWN, ANIM_HOLD_THROWN, ANIM_ATTACK_THROWN, Animations::RANGED_THROWN };
 
         // A wand has nothing to load.
         case ITEM_SUBCLASS_WEAPON::ITEM_SUBCLASS_WEAPON_WAND:
-            return { ANIM_HOLD_THROWN, ANIM_HOLD_THROWN, ANIM_ATTACK_THROWN };
+            return { ANIM_HOLD_THROWN, ANIM_HOLD_THROWN, ANIM_ATTACK_THROWN, Animations::RANGED_THROWN };
 
         default:
             return {};
+    }
+}
+
+Units::RangedAnims Units::GetRangedAnims(Unit unit) {
+    return unit.State().m_appearance->m_sheatheState == WEAPONMODE_RANGEDMODE ? OfRangedSlot(unit) : RangedAnims();
+}
+
+void Units::DrawRangedWeapon(Unit unit, uint32_t weapons) {
+    if (weapons && (OfRangedSlot(unit).weapon & weapons) && !Units::IsDeadOrAttachmentDying(unit)) {
+        Units::SetSheatheState(unit, WEAPONMODE_RANGEDMODE, TRUE, FALSE);
     }
 }
 

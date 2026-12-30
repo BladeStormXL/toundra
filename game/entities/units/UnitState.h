@@ -77,6 +77,7 @@ struct StartedAnim {
     uint32_t asked = 0; // the animation the visual names; 0: what plays now is of no newer visual
     uint32_t played = INVALID_ANIMATION;
     bool lasts = false; // it goes with the cast, the channel or the aura that asks for it
+    bool ofKit = false; // AskedAnim::ofKit
 };
 
 /** An animation the sets of a unit had it play in place of another (UnitReplacedAnims.h). */

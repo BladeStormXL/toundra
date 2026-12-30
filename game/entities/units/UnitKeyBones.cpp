@@ -64,6 +64,7 @@ int32_t Units::ApplyAttachmentAnimOverride(Unit unit, const M2BoneSequenceInfo* 
         anim = static_cast<uint32_t>(effect->m_kitRec->m_animID);
     } else if (base && Units::AuraHoldsBody(unit, &asked)) {
         anim = asked.id;
+        Units::DrawRangedWeapon(unit, asked.ranged);
     } else {
         // The torso alone follows the base again when an aura of a newer visual holds the whole body.
         return 0;
@@ -154,7 +155,7 @@ void Units::ProcessAnimationEvent(Unit unit, M2BoneSequenceInfo* slot, uint32_t 
     StartedAnim started;
 
     if (asked) {
-        started = { asked->id, playing, asked->lasts };
+        started = { asked->id, playing, asked->lasts, asked->ofKit };
     } else if (keepVariation) {
         for (const StartedAnim& before : { animation.m_started[torso ? 0 : 1], animation.m_started[torso ? 1 : 0] }) {
             started = Units::IsPlayOf(unit, playing, before) ? before : started;
@@ -163,7 +164,7 @@ void Units::ProcessAnimationEvent(Unit unit, M2BoneSequenceInfo* slot, uint32_t 
 
     // What the client goes on with by itself at the end of what an extension asked for may wait for its file too.
     if (!started.asked && ExtensionTables::IsSpeakerCall(unit)) {
-        started = { anim, playing, false };
+        started = { .asked = anim, .played = playing };
     }
 
     if (currentAnim == playing && !turns) {
@@ -221,8 +222,8 @@ void Units::ProcessAnimationEvent(Unit unit, M2BoneSequenceInfo* slot, uint32_t 
         unit.State().m_animation.m_animFlags &= ~UNIT_ANIM_FLAGS::UNIT_ANIM_FLAG_AIRBORNE_DEATH;
     }
 
-    // What lasts gives way at once: to a run, to a swing, to the end of what asks for it.
-    if ((unit.State().m_animation.m_animFlags & UNIT_ANIM_FLAGS::UNIT_ANIM_FLAG_NO_TORSO_SPLIT) && (IsMeleeAttackAnim(anim) || IsSpellCastAnim(anim)) && !(asked && asked->lasts)) {
+    // What lasts gives way at once: to a run, to a swing, to the end of what asks for it. So does one of a kit to the next.
+    if ((unit.State().m_animation.m_animFlags & UNIT_ANIM_FLAGS::UNIT_ANIM_FLAG_NO_TORSO_SPLIT) && (IsMeleeAttackAnim(anim) || IsSpellCastAnim(anim)) && !(asked && (asked->lasts || asked->ofKit))) {
         unit.State().m_animation.m_animFlags |= UNIT_ANIM_FLAGS::UNIT_ANIM_FLAG_FULL_BODY_ACTION;
     }
 }
@@ -1194,6 +1195,11 @@ void Units::OnKeyBoneAnimEnd(Unit unit, CM2Model* model, uint32_t boneId, uint32
 
         const uint32_t current = unit->m_worldModel->GetBoneSequenceId(M2_KEY_BONE_NONE);
         const uint32_t legs = Units::SourceOf(unit, current);
+
+        if (asked.id && asked.id == chosen) {
+            Units::DrawRangedWeapon(unit, asked.ranged);
+        }
+
         anim = Units::TakeAnim(unit, asked.id && asked.id == chosen ? Units::WeaponForm(unit, chosen) : chosen, nullptr);
         torso.m_sequenceId = anim;
 
@@ -1230,7 +1236,7 @@ void Units::OnKeyBoneAnimEnd(Unit unit, CM2Model* model, uint32_t boneId, uint32
         Units::SetKeyBoneSequence(unit, model, boneId, anim, M2_RANDOM_VARIATION, Units::StartOf(model, anim, asked), asked.speed, 1, 1, 0);
 
         if (asked.id && static_cast<int32_t>(boneId) == unit.State().m_animation.m_splitBone) {
-            unit.State().m_animation.m_started[1] = { asked.id, anim, asked.lasts };
+            unit.State().m_animation.m_started[1] = { asked.id, anim, asked.lasts, asked.ofKit };
         }
     } else if (model && (!unit.State().m_vehiclePassenger || !unit.State().m_vehiclePassenger->OverridesModelAnimation())) {
         if (model->IsLoaded(0, 0) && model->BoneHasParent(boneId)) {

@@ -55,6 +55,17 @@ enum class Kind {
 /// True for an animation whose behaviour the 3.3.5 client does not know, when its newer row says it is of the kind.
 bool IsNewerOfKind(uint32_t id, Kind kind);
 
+/// The ranged weapons an animation is made with, as bits.
+enum RangedWeapon : uint32_t {
+    RANGED_NONE = 0,
+    RANGED_BOW = 1u << 0,
+    RANGED_RIFLE = 1u << 1, ///< a gun or a crossbow
+    RANGED_THROWN = 1u << 2,
+};
+
+/// Those the newer row of the animation says, the stances held ready too; none for an animation without a newer row.
+uint32_t RangedWeaponsOf(uint32_t id);
+
 /// The animation stops the movement of its unit. What the newer rows say of it is not known (AnimationRows.h), so this
 /// is what the 3.3.5 file says of the id, and no for an id it does not have.
 bool StopsMovement(uint32_t id);

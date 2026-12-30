@@ -25,9 +25,10 @@
  *  - A chain that ends with neither leaves the unit to itself.
  *
  * A kit that is played once, for the shot of a cast or for an impact, goes through its segments the same way, and each takes the
- * place of what the unit does as a single animation does. One that could not start is passed over. The last is played to its
- * end, also where it would rest or go round: nothing says for how long. Who strikes, casts or does anything else than stand and
- * go in the middle of it leaves the rest of the kit.
+ * place of what the unit does as a single animation does. A blow and a stance let a swing of the unit end first, and the
+ * rest of the kit waits with it. One that could not start, or that the model does not have, is passed over. The last is played
+ * to its end, also where it would rest or go round: nothing says for how long, and what would close the kit after it is not
+ * played. Who strikes, casts, dies or does anything else than stand and go in the middle of it leaves the rest of the kit.
  *
  * The time is that of the frame (FrameTime): all that happens in one frame happens at once.
  *

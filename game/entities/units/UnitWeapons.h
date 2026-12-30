@@ -39,12 +39,18 @@ namespace Units {
         uint32_t load = 0;
         uint32_t hold = 0;
         uint32_t attack = 0; ///< 0: the unit has no ranged weapon in hand
+        uint32_t weapon = 0; ///< Animations::RangedWeapon
 
         explicit operator bool() const { return this->attack != 0; }
     };
 
     /** Those of the ranged weapon the unit has in hand; none when it has another weapon there, or nothing. */
     RangedAnims GetRangedAnims(Unit unit);
+    /**
+     * The unit takes the weapon of its ranged slot in hand when it is one of these (Animations::RangedWeapon), as it does for a
+     * spell that uses the slot. It keeps it as after such a spell, until something puts it away or has it draw another.
+     */
+    void DrawRangedWeapon(Unit unit, uint32_t weapons);
     BOOL IsDisarmed(Unit unit, int32_t hand);
     BOOL CanEquipItemsInThisForm(Unit unit);
     void UpdateAmmoModel(Unit unit, uint32_t displayId, uint32_t invType);

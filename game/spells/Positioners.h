@@ -19,7 +19,7 @@ struct Place {
     /// The place is on the model that hangs on `from`, a weapon in the hand, and on `from` itself without one.
     bool onChild = false;
     int32_t ofChild = -1; ///< the attachment of that model, -1: the first it has from 4 down to 0
-    /// The event says the place: an impact is where the missile reaches the unit. `from` is then none, and IsRead false.
+    /// The event says the place: an impact is where the missile reaches the unit it strikes. `from` is then none, and IsRead false.
     bool byEvent = false;
     /// From there, as the offset of an attachment row: the model over a head stands on the feet and says how high.
     C3Vector offset;
