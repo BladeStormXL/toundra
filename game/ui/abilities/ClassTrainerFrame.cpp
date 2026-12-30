@@ -1287,7 +1287,7 @@ static int32_t Script_GetTrainerServiceStepReq(lua_State* L) {
 
         if (spell) {
             met = 0;
-            int32_t effect;
+            uint32_t effect;
 
             for (effect = 0; effect < spell->Effects().size(); effect++) {
                 if (spell->Effect(effect).kind == SPELL_EFFECT_SKILL_STEP) {
@@ -1295,7 +1295,7 @@ static int32_t Script_GetTrainerServiceStepReq(lua_State* L) {
                 }
             }
 
-            if (effect < NUM_SPELL_EFFECTS) {
+            if (effect < spell->Effects().size()) {
                 for (int32_t i = 0; i < NUM_PLAYER_SKILLS; i++) {
                     uint16_t skillId = Units::IsActivePlayer(player) ? player.PlayerData().m_playerSkillInfo[i].m_skillId : 0;
 
@@ -1382,7 +1382,7 @@ static int32_t Script_GetTrainerServiceStepIncrease(lua_State* L) {
         const SpellRec* spell = g_table<SpellRec>.Find(service->spellID);
 
         if (spell) {
-            int32_t effect;
+            uint32_t effect;
 
             for (effect = 0; effect < spell->Effects().size(); effect++) {
                 if (spell->Effect(effect).kind == SPELL_EFFECT_SKILL_STEP) {
@@ -1390,14 +1390,14 @@ static int32_t Script_GetTrainerServiceStepIncrease(lua_State* L) {
                 }
             }
 
-            if (effect < NUM_SPELL_EFFECTS && service->state != TRAINER_SERVICE_USED) {
+            if (effect < spell->Effects().size() && service->state != TRAINER_SERVICE_USED) {
                 int32_t previous = 0;
                 int32_t minPoints;
                 int32_t maxPoints;
                 const SpellRec* step = g_table<SpellRec>.Find(service->stepSpellID);
 
                 if (step) {
-                    int32_t stepEffect;
+                    uint32_t stepEffect;
 
                     for (stepEffect = 0; stepEffect < step->Effects().size(); stepEffect++) {
                         if (step->Effect(stepEffect).kind == SPELL_EFFECT_SKILL_STEP) {
@@ -1405,7 +1405,7 @@ static int32_t Script_GetTrainerServiceStepIncrease(lua_State* L) {
                         }
                     }
 
-                    if (stepEffect < NUM_SPELL_EFFECTS) {
+                    if (stepEffect < step->Effects().size()) {
                         Spell_C_GetMinMaxPoints(step, stepEffect, &minPoints, &maxPoints, 0, 0, 0, 0);
                         previous = maxPoints;
                     }

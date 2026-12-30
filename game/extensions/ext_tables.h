@@ -1863,8 +1863,9 @@ typedef struct ext_rows_api {
      * spells of the player, the buttons and the tooltip, whose scripts get the events of a change. Nothing has to be asked for this.
      *
      * The client asks `give` once for a number and remembers the answer, "no" too, until it closes or until set_spell_giver is
-     * called again: then it forgets each "no". An answer of 1 without a spell that was taken counts as 0. A spell that was given stays as it is and where it is until the client closes, also
-     * once the DLL is gone. A number out of 1 to EXT_SPELL_ID_MOST is not asked for.
+     * called again: then it forgets each "no". An answer of 1 without a spell that was taken counts as 0. A spell that was given
+     * stays as it is and where it is until the client closes, also once the DLL is gone. A number out of 1 to EXT_SPELL_ID_MOST is
+     * not asked for.
      *
      * Both are called on the main thread only, at any time from the function of set_giver on, once that one has returned: from
      * inside a script, a packet or the drawing of a frame. They must not wait, nor run a script. `give` may ask `spell` and
@@ -1891,15 +1892,15 @@ typedef struct ext_rows_api {
      * `costs` holds each cost, also of a spell with one alone. The six of the first cost are in the struct too.
      *
      * It is made at the first question, and holds with all it points to until the client closes. Null while `give` answers
-     * EXT_SPELL_LATER too: spell_exists tells the two apart. `struct_size` of the spell, of its
-     * effects and of its costs are those of the client: go from one to the next by them, and read no further. Null: no such
-     * spell, or the tables are not read yet. Main thread.
+     * EXT_SPELL_LATER too: spell_exists tells the two apart. `struct_size` of the spell, of its effects and of its costs are those
+     * of the client: go from one to the next by them, and read no further. Null: no such spell, or the function of set_giver has
+     * not returned yet. Main thread.
      */
     const ext_spell* (*spell)(int32_t id);
 
     /*
-     * Whether there is a spell of this number, given or not: nothing is made when `exists` was set. 1, 0, or EXT_SPELL_LATER. Main
-     * thread.
+     * Whether there is a spell of this number, given or not: nothing is made when `exists` was set. 1, 0, or EXT_SPELL_LATER. 0 for
+     * each until the function of set_giver has returned. Main thread.
      */
     int (*spell_exists)(int32_t id);
 } ext_rows_api;
