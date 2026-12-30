@@ -340,6 +340,8 @@ using HeldRows = Formats::RowTypes<
     class WorldStateUIRec,
     class WorldStateZoneSoundsRec,
     class ZoneIntroMusicTableRec,
+    struct ZoneLightPointRow,
+    struct ZoneLightRow,
     class ZoneMusicRec,
     class gtBarberShopCostBaseRec,
     class gtChanceToMeleeCritBaseRec,

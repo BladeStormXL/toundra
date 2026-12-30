@@ -301,3 +301,64 @@ struct LightParamsLightShaftRow {
         return COLUMNS;
     }
 };
+
+/**
+ * A light of a part of a map: the part has a line around it, its ZoneLightPointRow rows, and lies between two heights. The 3.3.5 files have
+ * no such table: that client has a few such parts of one map in its code. The light may be a row of another map.
+ */
+struct ZoneLightRow {
+    static constexpr Formats::TableFiles FILES = { .newer = "ZoneLight", .layout = 0x94CE95E0, .with = "Light" };
+
+    uint32_t id = 0;
+    const char* name = "";
+    int32_t map = 0;
+    int32_t lightId = 0;
+    /// 0 or 1, and 2 in one row: the meaning is not known.
+    uint32_t flags = 0;
+    /// In yards; -64000 and 64000 in most rows.
+    float low = 0.0f;
+    float high = 0.0f;
+    /// 0 to 3, nearly always 0: the meaning is not known.
+    int32_t transitionType = 0;
+    /// A PlayerCondition row; 0 for a light that is always there.
+    uint32_t playerConditionId = 0;
+
+    static std::span<const Formats::RowColumn> NewerColumns() {
+        using enum Formats::ColumnKind;
+        static constexpr Formats::RowColumn COLUMNS[] = {
+            { offsetof(ZoneLightRow, id), Formats::COLUMN_ID, 1, U32 },
+            { offsetof(ZoneLightRow, name), 0, 1, Text },
+            { offsetof(ZoneLightRow, map), 1, 1, I32 },
+            { offsetof(ZoneLightRow, lightId), 2, 1, I32 },
+            { offsetof(ZoneLightRow, flags), 3, 1, U32 },
+            { offsetof(ZoneLightRow, low), 4, 1, F32 },
+            { offsetof(ZoneLightRow, high), 5, 1, F32 },
+            { offsetof(ZoneLightRow, transitionType), 6, 1, I32 },
+            { offsetof(ZoneLightRow, playerConditionId), 7, 1, U32 },
+        };
+        return COLUMNS;
+    }
+};
+
+/** One point of the line around a ZoneLightRow. */
+struct ZoneLightPointRow {
+    static constexpr Formats::TableFiles FILES = { .newer = "ZoneLightPoint", .layout = 0xDE2377FB, .with = "ZoneLight" };
+
+    uint32_t id = 0;
+    /// x and y in the coordinates of the game, in yards.
+    float position[2] = {};
+    /// The place of the point in the line.
+    uint32_t order = 0;
+    uint32_t zoneLightId = 0;
+
+    static std::span<const Formats::RowColumn> NewerColumns() {
+        using enum Formats::ColumnKind;
+        static constexpr Formats::RowColumn COLUMNS[] = {
+            { offsetof(ZoneLightPointRow, id), Formats::COLUMN_ID, 1, U32 },
+            { offsetof(ZoneLightPointRow, position), 0, 2, F32 },
+            { offsetof(ZoneLightPointRow, order), 1, 1, U32 },
+            { offsetof(ZoneLightPointRow, zoneLightId), Formats::COLUMN_PARENT, 1, U32 },
+        };
+        return COLUMNS;
+    }
+};
