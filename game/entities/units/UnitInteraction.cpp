@@ -350,8 +350,8 @@ void UnitBase::OnRightClick(CGObject_C& object) {
                 int32_t minPoints = 0;
                 int32_t maxPoints;
 
-                for (uint32_t i = 0; i < NUM_SPELL_EFFECTS; i++) {
-                    if (spell->m_effect[i] == SPELL_EFFECT_SKINNING) {
+                for (uint32_t i = 0; i < spell->Effects().size(); i++) {
+                    if (spell->Effect(i).kind == SPELL_EFFECT_SKINNING) {
                         Spell_C_GetMinMaxPoints(spell, i, &minPoints, &maxPoints, 0, 0, 0, 0);
                         break;
                     }
@@ -962,8 +962,8 @@ void Units::CancelOpenStable(Unit unit) {
             continue;
         }
 
-        for (uint32_t j = 0; j < NUM_SPELL_EFFECTS; j++) {
-            if (spell->m_effectAura[j] == SPELL_AURA_OPEN_STABLE) {
+        for (uint32_t j = 0; j < spell->Effects().size(); j++) {
+            if (spell->Effect(j).aura == SPELL_AURA_OPEN_STABLE) {
                 Spell_C_CancelAura(spell, unit, -1);
             }
         }

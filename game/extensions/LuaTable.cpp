@@ -3,6 +3,7 @@
 #include "engine/console/DeclaredVars.h"
 #include "engine/ui/script/FrameScript.h"
 #include "game/ecs/Ecs.h"
+#include "game/extensions/AskedSpells.h"
 #include "third-party/lua-5.1/src/ldebug.h"
 #include "third-party/lua-5.1/src/ldo.h"
 #include "third-party/lua-5.1/src/lfunc.h"
@@ -1175,6 +1176,7 @@ namespace ExtensionTables {
         HeldSounds();
         Taint found = TaintSetAside();
         Ecs::RunPhase(Ecs::PHASE_BEGIN_FRAME);
+        AskedSpells::BeginFrame();
         Stages();
         TaintSet(found);
     }

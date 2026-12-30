@@ -314,8 +314,8 @@ const char* Units::GetUnitName(Unit unit, const char** realm, int32_t followOver
                 continue;
             }
 
-            for (uint32_t j = 0; j < sizeof(spell->m_effectAura) / sizeof(spell->m_effectAura[0]); j++) {
-                if (spell->m_effectAura[j] == SPELL_AURA_INITIALIZE_IMAGES && ((1 << j) & aura->m_flags)) {
+            for (uint32_t j = 0; j < spell->Effects().size(); j++) {
+                if (spell->Effect(j).aura == SPELL_AURA_INITIALIZE_IMAGES && aura->HasEffect(j)) {
                     Unit creator = Unit::Find(aura->m_creator);
 
                     if (creator) {
@@ -575,8 +575,8 @@ int32_t Units::UpdateObjectNameStringForUnit(Unit unit, int32_t flags, char* buf
                 continue;
             }
 
-            for (int32_t effect = 0; effect < NUM_SPELL_EFFECTS; effect++) {
-                if (spellRec->m_effectAura[effect] != SPELL_AURA_INITIALIZE_IMAGES || !(aura->m_flags & (1 << effect))) {
+            for (uint32_t effect = 0; effect < spellRec->Effects().size(); effect++) {
+                if (spellRec->Effect(effect).aura != SPELL_AURA_INITIALIZE_IMAGES || !aura->HasEffect(effect)) {
                     continue;
                 }
 

@@ -4,6 +4,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <span>
 #include <windows.h>
 #include <cstdio>
 #include "engine/memory/CDataAllocator.h"
@@ -117,6 +118,9 @@ int32_t TimeFractionBelow(float time, float fraction);
 
 class CGTooltip : public CSimpleFrame {
     public:
+    /** Shows the tooltip of one of these spells, which was asked for before the client could read it, unless it is not wanted any more. */
+    static void OnSpellsArrived(std::span<const int32_t> spells);
+
     static CDataAllocator s_tooltipHeap;
     static int32_t s_metatable;
     static int32_t s_objectType;
@@ -222,6 +226,8 @@ class CGTooltip : public CSimpleFrame {
     bool CalculateSize();
     void AppendText(const char* text);
     void ClearTooltip();
+    /** The spell this one waits for is not to be shown any more. */
+    void ForgetAwaited();
     void AddDeltaHeader(int32_t* first);
     void AddColoredItemStat(int32_t value, const char* name, int32_t* first, Amounts::Kind kind);
     int32_t SetItemDelta(const CGItemStatsSummary* summary, BOOL append);

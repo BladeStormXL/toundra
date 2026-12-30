@@ -24,8 +24,41 @@ const SpellRangeRec* SpellRec::RangeRow() const {
     return ValueOrRow(this->m_given ? &this->m_given->range : nullptr, this->m_rangeIndex);
 }
 
+std::span<const SpellEffect> SpellRec::Effects() const {
+    return this->m_given ? std::span<const SpellEffect>(this->m_given->effects) : this->m_fileEffects;
+}
+
+const SpellEffect& SpellRec::Effect(uint32_t place) const {
+    static const SpellEffect s_nothing = {};
+    const std::span<const SpellEffect> effects = this->Effects();
+    return place < effects.size() ? effects[place] : s_nothing;
+}
+
 const SpellRadiusRec* SpellRec::RadiusRow(uint32_t effect) const {
-    return ValueOrRow(this->m_given ? &this->m_given->radii[effect] : nullptr, this->m_effectRadiusIndex[effect]);
+    if (effect >= this->Effects().size()) {
+        return nullptr;
+    }
+
+    return ValueOrRow(this->m_given ? &this->m_given->radii[effect] : nullptr, this->m_given ? 0 : this->m_fileEffects[effect].radiusIndex);
+}
+
+uint32_t SpellRec::CostCount() const {
+    return this->m_given ? static_cast<uint32_t>(this->m_given->costs.size()) : 1;
+}
+
+SpellCost SpellRec::Cost(uint32_t place) const {
+    if (this->m_given) {
+        return this->m_given->costs[place];
+    }
+
+    return {
+        .powerType = this->m_powerType,
+        .cost = this->m_manaCost,
+        .costPerLevel = this->m_manaCostPerLevel,
+        .costPercent = this->m_manaCostPct,
+        .perSecond = this->m_manaPerSecond,
+        .perSecondPerLevel = this->m_manaPerSecondPerLevel,
+    };
 }
 
 const char* SpellRec::Icon(bool isActive) const {

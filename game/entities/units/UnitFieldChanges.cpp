@@ -159,7 +159,7 @@ int32_t UnitDisplayPowerUpdateHandler(WOWGUID guid, uint32_t fieldOffset, uint32
         return 1;
     }
 
-    Units::SetPredictedPower(unitPtr, powerType, unitPtr.Fields().unitFieldPower[powerType]);
+    Units::SetPredictedPower(unitPtr, powerType, Units::GetPower(unitPtr, powerType));
 
     return 1;
 }
@@ -588,7 +588,7 @@ void Units::OnDynamicFlagsChanged(Unit unit, uint32_t oldFlags) {
 
     if ((oldFlags ^ unit.Fields().unitDynamicFlags) & UNIT_DYNAMIC_FLAGS::UNIT_DYNFLAG_DEAD) {
         Script_SendUnitSignal(unit->m_obj->m_guid, SCRIPT_EVENT_UNIT_HEALTH);
-        Script_SendUnitSignal(unit->m_obj->m_guid, SCRIPT_EVENT_UNIT_MANA + unit.Fields().displayPower);
+        Units::SignalPower(unit->m_obj->m_guid, unit.Fields().displayPower);
 
         if (unit.Fields().unitDynamicFlags & UNIT_DYNAMIC_FLAGS::UNIT_DYNFLAG_DEAD) {
             Units::OnDeath(unit);

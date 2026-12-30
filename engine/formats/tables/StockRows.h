@@ -3,8 +3,10 @@
 #include "engine/formats/Bytes.h"
 #include "engine/formats/tables/TableFiles.h"
 
+#include <algorithm>
 #include <concepts>
 #include <cstring>
+#include <span>
 #include <string>
 #include <tuple>
 #include <type_traits>
@@ -141,6 +143,39 @@ struct StockFirst {
     }
 };
 
+/// A value of each structure of an array, when the file has all the first values, then all the second ones. Of a value that is itself
+/// an array the file has the first COUNT elements.
+template <class RowType, class Element, size_t HELD, class Value, uint32_t COUNT>
+struct StockEach {
+    using Row = RowType;
+    using One = std::remove_extent_t<Value>;
+    static_assert((std::is_arithmetic_v<One> || std::is_enum_v<One>) && sizeof(One) == sizeof(uint32_t), "each value holds 32 bits");
+    static_assert(COUNT > 0 && COUNT <= sizeof(Value) / sizeof(One), "the file has no more than the row holds");
+    static constexpr StockShape SHAPE = ShapeOf<One[HELD * COUNT]>();
+
+    Element (Row::*member)[HELD];
+    Value Element::*value;
+
+    /// The values the file has of one of the structures.
+    static std::span<const One> Of(const Value& value) {
+        if constexpr (std::is_array_v<Value>) {
+            return std::span<const One>(value).first(COUNT);
+        } else {
+            return std::span<const One>(&value, 1);
+        }
+    }
+
+    void Read(Row& row, StockCursor& from) const {
+        for (Element& element : row.*member) {
+            if constexpr (std::is_array_v<Value>) {
+                std::ranges::for_each(std::span<One>(element.*value).first(COUNT), [&](One& one) { from.Take(one); });
+            } else {
+                from.Take(element.*value);
+            }
+        }
+    }
+};
+
 /// The column that numbers the rows. Rows are found by it as an int32_t, whatever the sign the member has.
 template <class RowType, class Number>
 struct StockId : StockColumn<RowType, Number> {
@@ -213,6 +248,19 @@ consteval StockByte<Row> Byte(uint32_t Row::*member) {
 template <uint32_t COUNT, class Row, class Element, size_t HELD>
 consteval StockFirst<Row, Element, HELD, COUNT> FirstOf(Element (Row::*member)[HELD]) {
     return { member };
+}
+
+/// Each(&ExampleRow::lamps, &Lamp::color): the colours of all the lamps follow each other in the file.
+template <class Row, class Element, size_t HELD, class Value>
+consteval StockEach<Row, Element, HELD, Value, 1> Each(Element (Row::*member)[HELD], Value Element::*value) {
+    static_assert(!std::is_array_v<Value>, "EachFirstOf says how many elements of an array the file has");
+    return { member, value };
+}
+
+/// EachFirstOf<3>(&ExampleRow::lamps, &Lamp::words): the first three words of the first lamp, then those of the second.
+template <uint32_t COUNT, class Row, class Element, size_t HELD, class Value>
+consteval StockEach<Row, Element, HELD, Value, COUNT> EachFirstOf(Element (Row::*member)[HELD], Value Element::*value) {
+    return { member, value };
 }
 
 template <class Column>

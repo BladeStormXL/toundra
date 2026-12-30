@@ -1958,9 +1958,9 @@ void CEffect::AddMountTransition(uint32_t spellId, const SpellVisualKitRec* kit,
     this->m_pendingCacheId = 0;
     this->m_displayId = 0;
 
-    for (uint32_t i = 0; i < NUM_SPELL_EFFECTS; i++) {
-        if (spell->m_effect[i] == SPELL_EFFECT_APPLY_AURA && spell->m_effectAura[i] == SPELL_AURA_MOUNTED) {
-            int32_t creatureId = spell->m_effectMiscValue[i];
+    for (uint32_t i = 0; i < spell->Effects().size(); i++) {
+        if (spell->Effect(i).kind == SPELL_EFFECT_APPLY_AURA && spell->Effect(i).aura == SPELL_AURA_MOUNTED) {
+            int32_t creatureId = spell->Effect(i).misc;
             this->m_pendingCacheId = creatureId;
             WOWGUID key = { static_cast<uint64_t>(spellId) | WOWGUID_SPELL_QUERY_TAG };
             CreatureStats_C* stats = g_creatureDBCache.GetRecord(creatureId, key, &CEffect::MountTransitionCacheCB, this, false);

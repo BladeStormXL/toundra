@@ -76,9 +76,9 @@ namespace Amounts {
     }
 
     Kinds KindsOfEffect(const SpellRec& spell, uint32_t effect) {
-        const int32_t misc = spell.m_effectMiscValue[effect];
+        const int32_t misc = spell.Effect(effect).misc;
 
-        switch (spell.m_effect[effect]) {
+        switch (spell.Effect(effect).kind) {
             case SPELL_EFFECT_SCHOOL_DAMAGE:
             case SPELL_EFFECT_HEALTH_LEECH:
             case SPELL_EFFECT_WEAPON_DAMAGE_NOSCHOOL:
@@ -103,7 +103,7 @@ namespace Amounts {
             case SPELL_EFFECT_APPLY_AREA_AURA_FRIEND:
             case SPELL_EFFECT_APPLY_AREA_AURA_ENEMY:
             case SPELL_EFFECT_APPLY_AREA_AURA_OWNER:
-                return OfAura(spell.m_effectAura[effect], misc);
+                return OfAura(spell.Effect(effect).aura, misc);
 
             default:
                 return Kind::None;

@@ -1,5 +1,7 @@
 #include "game/entities/players/PlayerSpells.h"
+#include <algorithm>
 #include <cstdint>
+#include <vector>
 #include <cstring>
 #include <windows.h>
 #include "engine/base/CDataStore.h"
@@ -41,6 +43,7 @@
 #include "game/entities/vehicles/Vehicle_C.h"
 #include "game/extensions/Tables.h"
 #include "game/network/Types.h"
+#include "game/spells/ArrivedSpells.h"
 #include "game/spells/SpellEnums.h"
 #include "game/spells/SpellTable.h"
 #include "game/spells/Spell_C.h"
@@ -61,6 +64,59 @@ uint32_t Players::s_visibleAuraEffectFlags;
 int32_t Players::s_actionButtons[144];
 
 TSGrowableArray<InitialSpellStruct> Players::s_initialSpells;
+
+/// A spell the active player has and the client could not read yet.
+struct AwaitedSpell {
+    int32_t id;
+    int32_t slot;
+    BOOL learned;
+};
+
+static std::vector<AwaitedSpell> s_awaitedSpells;
+
+static bool IsSpellAwaited(int32_t spell) {
+    return std::ranges::find(s_awaitedSpells, spell, &AwaitedSpell::id) != s_awaitedSpells.end();
+}
+
+/// The button of a spell stays while the client waits for the spell.
+bool Players::HasSpellForButton(Player player, int32_t spell) {
+    return Units::IsSpellKnown(player, spell) || IsSpellAwaited(spell);
+}
+
+void Players::ForgetAwaitedSpells() {
+    s_awaitedSpells.clear();
+}
+
+std::vector<int32_t> Players::ForgetAwaitedSpells(std::span<const int32_t> spells) {
+    std::vector<int32_t> forgotten;
+    std::erase_if(s_awaitedSpells, [&](const AwaitedSpell& awaited) {
+        if (!ArrivedSpells::Has(spells, awaited.id)) {
+            return false;
+        }
+
+        forgotten.push_back(awaited.id);
+        return true;
+    });
+    return forgotten;
+}
+
+void Players::OnSpellsArrived(Player player, std::span<const int32_t> spells) {
+    const auto first = std::ranges::stable_partition(s_awaitedSpells, [&](const AwaitedSpell& awaited) { return !ArrivedSpells::Has(spells, awaited.id); });
+    const std::vector<AwaitedSpell> arrived(first.begin(), first.end());
+    s_awaitedSpells.erase(first.begin(), first.end());
+
+    if (arrived.empty()) {
+        return;
+    }
+
+    for (const AwaitedSpell& spell : arrived) {
+        Players::AddKnownSpell(player, spell.id, spell.slot, spell.learned, 1);
+    }
+
+    CGSpellBook::UpdateSpells(1, 0, 1);
+    CGSpellBook::UpdateCompanions();
+    CGClassTrainer::RefreshList();
+}
 
 static uint32_t s_missileTrajectorySequence;
 
@@ -106,7 +162,7 @@ int32_t Packet_SMSG_ACTION_BUTTONS(void* param, NETMESSAGE msgId, uint32_t time,
         for (uint32_t i = 0; i < sizeof(Players::s_actionButtons) / sizeof(Players::s_actionButtons[0]); i++) {
             int32_t action = Players::s_actionButtons[i];
 
-            if (((action & CGActionBar::ACTION_MASK::ACTION_MASK_TAG) || Units::IsSpellKnown(player, action)) && ((action & CGActionBar::ACTION_MASK::ACTION_MASK_TAG) != CGActionBar::ACTION_TAG::ACTION_TAG_EQUIPMENT_SET || CGActionBar::IsEquipmentSetValid(action & CGActionBar::ACTION_MASK::ACTION_MASK_EQUIPMENT_SET_ID))) {
+            if (((action & CGActionBar::ACTION_MASK::ACTION_MASK_TAG) || Players::HasSpellForButton(player, action)) && ((action & CGActionBar::ACTION_MASK::ACTION_MASK_TAG) != CGActionBar::ACTION_TAG::ACTION_TAG_EQUIPMENT_SET || CGActionBar::IsEquipmentSetValid(action & CGActionBar::ACTION_MASK::ACTION_MASK_EQUIPMENT_SET_ID))) {
                 CGActionBar::SetAction(i, action, 0, 1);
             } else {
                 CGActionBar::RemoveAction(i);
@@ -242,6 +298,16 @@ int32_t Packet_SMSG_SUPERCEDED_SPELL(void* param, NETMESSAGE msgId, uint32_t tim
 }
 
 void Players::AddKnownSpell(Player player, int32_t spellID, int32_t slot, BOOL learned, int32_t addToBook) {
+    const SpellRec* spell = g_table<SpellRec>.Find(spellID);
+
+    if (!spell && ExtensionTables::IsSpellAwaited(spellID)) {
+        if (!IsSpellAwaited(spellID)) {
+            s_awaitedSpells.push_back({ spellID, slot, learned });
+        }
+
+        return;
+    }
+
     if (spellID > g_table<SpellRec>.MaxId()) {
         SysMsgPrintf(SYSMSG_ERROR, SYSMSG_FILTER_WORLD, "NOSPELLIDFOUND|%d", spellID);
         return;
@@ -255,8 +321,6 @@ void Players::AddKnownSpell(Player player, int32_t spellID, int32_t slot, BOOL l
         CGSpellBook::AddKnownSpell(spellID, learned, 0);
         ExtensionTables::ReplacementKnown(spellID);
     }
-
-    const SpellRec* spell = g_table<SpellRec>.Find(spellID);
 
     if (!spell) {
         return;
@@ -282,17 +346,17 @@ void Players::AddKnownSpell(Player player, int32_t spellID, int32_t slot, BOOL l
         }
 
         CGTradeSkillInfo::RefreshList(1);
-    } else if (spell->m_effect[0] == SPELL_EFFECT_FEED_PET) {
+    } else if (spell->Effect(0).kind == SPELL_EFFECT_FEED_PET) {
         SpellSetFeedPetSpell(spell->m_ID);
-    } else if (spell->m_effect[0] == SPELL_EFFECT_TITAN_GRIP) {
+    } else if (spell->Effect(0).kind == SPELL_EFFECT_TITAN_GRIP) {
         if (!Players::HasEquipBypassSkill(player, spellID)) {
             player.State().m_knowledge.m_equipBypassSkills.Add(1, &spellID);
         }
     } else {
         bool proficiency = false;
 
-        for (uint32_t i = 0; i < NUM_SPELL_EFFECTS; i++) {
-            if (spell->m_effect[i] == SPELL_EFFECT_PROFICIENCY) {
+        for (uint32_t i = 0; i < spell->Effects().size(); i++) {
+            if (spell->Effect(i).kind == SPELL_EFFECT_PROFICIENCY) {
                 proficiency = true;
                 break;
             }
@@ -326,7 +390,7 @@ void Players::AddKnownSpell(Player player, int32_t spellID, int32_t slot, BOOL l
         CGClassTrainer::RefreshList();
     }
 
-    if (spell->m_effect[0] == SPELL_EFFECT_DUAL_WIELD) {
+    if (spell->Effect(0).kind == SPELL_EFFECT_DUAL_WIELD) {
         Players::s_dualWieldSpell = spellID;
     }
 }
@@ -468,12 +532,17 @@ void EnumVisibleForAuraEffect(const SpellRec* spell, int32_t display, int32_t fl
 }
 
 void Players::DelKnownSpell(Player player, int32_t spellId, BOOL silent) {
+    const SpellRec* spell = g_table<SpellRec>.Find(spellId);
+
+    if (!spell && std::erase_if(s_awaitedSpells, [&](const AwaitedSpell& awaited) { return awaited.id == spellId; })) {
+        CGActionBar::RemoveMacro(spellId);
+        return;
+    }
+
     if (spellId > g_table<SpellRec>.MaxId()) {
         SysMsgPrintf(SYSMSG_ERROR, SYSMSG_FILTER_WORLD, "NOSPELLIDFOUND|%d", spellId);
         return;
     }
-
-    const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
     if (!spell) {
         return;
@@ -508,7 +577,7 @@ void Players::DelKnownSpell(Player player, int32_t spellId, BOOL silent) {
             }
         }
     } else {
-        if (spell->m_effect[0] == SPELL_EFFECT_TITAN_GRIP) {
+        if (spell->Effect(0).kind == SPELL_EFFECT_TITAN_GRIP) {
             Players::RemoveEquipBypassSkill(player, spellId);
         }
 

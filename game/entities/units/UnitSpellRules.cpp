@@ -1,7 +1,6 @@
 #include "game/entities/units/UnitSpellRules.h"
 #include <cstdint>
 #include <windows.h>
-#include "engine/base/BitField.h"
 #include "engine/base/CDataStore.h"
 #include "engine/math/cmath.h"
 #include "engine/storm/storm.h"
@@ -294,10 +293,10 @@ bool Units::ProcessCastNotInterruptible(Unit unit, const SpellRec* spell) {
                         continue;
                     }
 
-                    for (uint32_t j = 0; j < NUM_SPELL_EFFECTS; j++) {
-                        switch (auraSpell->m_effectAura[j]) {
+                    for (uint32_t j = 0; j < auraSpell->Effects().size(); j++) {
+                        switch (auraSpell->Effect(j).aura) {
                             case SPELL_AURA_EFFECT_IMMUNITY:
-                                if (auraSpell->m_effectMiscValue[j] == SPELL_EFFECT_INTERRUPT_CAST) {
+                                if (auraSpell->Effect(j).misc == SPELL_EFFECT_INTERRUPT_CAST) {
                                     interrupt = 0;
                                     interruptSpecial = 0;
                                 }
@@ -305,7 +304,7 @@ bool Units::ProcessCastNotInterruptible(Unit unit, const SpellRec* spell) {
                                 break;
 
                             case SPELL_AURA_STATE_IMMUNITY:
-                                if (auraSpell->m_effectMiscValue[j] == SPELL_AURA_MOD_SILENCE) {
+                                if (auraSpell->Effect(j).misc == SPELL_AURA_MOD_SILENCE) {
                                     silence = 0;
                                     silenceSpecial = 0;
                                 }
@@ -313,7 +312,7 @@ bool Units::ProcessCastNotInterruptible(Unit unit, const SpellRec* spell) {
                                 break;
 
                             case SPELL_AURA_SCHOOL_IMMUNITY: {
-                                uint32_t mask = auraSpell->m_effectMiscValue[j];
+                                uint32_t mask = auraSpell->Effect(j).misc;
 
                                 if (mask & interrupt) {
                                     interrupt &= ~mask;
@@ -335,10 +334,10 @@ bool Units::ProcessCastNotInterruptible(Unit unit, const SpellRec* spell) {
                             }
 
                             case SPELL_AURA_MECHANIC_IMMUNITY:
-                                if (auraSpell->m_effectMiscValue[j] == SPELL_MECHANIC_SILENCE) {
+                                if (auraSpell->Effect(j).misc == SPELL_MECHANIC_SILENCE) {
                                     silence = 0;
                                     silenceSpecial = 0;
-                                } else if (auraSpell->m_effectMiscValue[j] == SPELL_MECHANIC_INTERRUPT) {
+                                } else if (auraSpell->Effect(j).misc == SPELL_MECHANIC_INTERRUPT) {
                                     interrupt = 0;
                                     interruptSpecial = 0;
                                 }
@@ -410,9 +409,7 @@ const SkillLineAbilityRec* Units::LookupAbility(Unit unit, int32_t spellId) {
 
 bool Units::IsSpellKnown(Unit unit, int32_t spellId) {
     if (Units::IsActivePlayer(unit)) {
-        if (static_cast<uint32_t>(spellId) <= static_cast<uint32_t>(g_table<SpellRec>.MaxId())) {
-            return s_knownSpellBits.IsSet(spellId);
-        }
+        return HasSpell(spellId);
     } else if (unit->m_obj->m_guid == CGPetInfo::GetPet(0)) {
         return HasPetSpell(spellId);
     }
@@ -523,11 +520,11 @@ bool Units::CheckAndReportSpellInhibitFlags(Unit unit, PendingSpellCast* cast, c
         }
     }
 
-    for (uint32_t i = 0; i < sizeof(spell->m_effect) / sizeof(spell->m_effect[0]); i++) {
-        int32_t effect = spell->m_effect[i];
+    for (uint32_t i = 0; i < spell->Effects().size(); i++) {
+        int32_t effect = spell->Effect(i).kind;
 
         if (effect == SPELL_EFFECT_LEARN_SPELL) {
-            int32_t learn = spell->m_effectTriggerSpell[i];
+            int32_t learn = spell->Effect(i).triggerSpell;
 
             if (!learn) {
                 WOWGUID none = { 0 };
@@ -556,7 +553,7 @@ bool Units::CheckAndReportSpellInhibitFlags(Unit unit, PendingSpellCast* cast, c
             }
         }
 
-        if (effect == SPELL_EFFECT_SUMMON_PET || effect == SPELL_EFFECT_TAMECREATURE || spell->m_effectAura[i] == SPELL_AURA_MOD_CHARM || spell->m_effectAura[i] == SPELL_AURA_MOD_POSSESS) {
+        if (effect == SPELL_EFFECT_SUMMON_PET || effect == SPELL_EFFECT_TAMECREATURE || spell->Effect(i).aura == SPELL_AURA_MOD_CHARM || spell->Effect(i).aura == SPELL_AURA_MOD_POSSESS) {
             const WOWGUID* controlled = &unit.Fields().unitFieldCharm;
 
             if (!*controlled) {
@@ -569,7 +566,7 @@ bool Units::CheckAndReportSpellInhibitFlags(Unit unit, PendingSpellCast* cast, c
             }
         }
 
-        if (spell->m_implicitTargetA[i] == SPELL_IMPLICIT_TARGET::TARGET_UNIT_PET || spell->m_implicitTargetB[i] == SPELL_IMPLICIT_TARGET::TARGET_UNIT_PET) {
+        if (spell->Effect(i).targetA == SPELL_IMPLICIT_TARGET::TARGET_UNIT_PET || spell->Effect(i).targetB == SPELL_IMPLICIT_TARGET::TARGET_UNIT_PET) {
             const WOWGUID* controlled = &unit.Fields().unitFieldCharm;
 
             if (!*controlled) {
@@ -591,7 +588,7 @@ bool Units::CheckAndReportSpellInhibitFlags(Unit unit, PendingSpellCast* cast, c
                 Unit petUnit = Unit::Find(*pet);
 
                 if (petUnit) {
-                    int32_t learn = spell->m_effectTriggerSpell[i];
+                    int32_t learn = spell->Effect(i).triggerSpell;
                     int32_t level;
 
                     if (!Units::GetSpellRequiredLevel(petUnit, learn, &level)) {
@@ -909,8 +906,8 @@ void Units::CancelShapeshift(Unit unit) {
             continue;
         }
 
-        for (uint32_t j = 0; j < NUM_SPELL_EFFECTS; j++) {
-            if (spell->m_effectAura[j] == SPELL_AURA_MOD_SHAPESHIFT && spell->m_effectMiscValue[j] == static_cast<int32_t>(Units::GetShapeshiftForm(unit))) {
+        for (uint32_t j = 0; j < spell->Effects().size(); j++) {
+            if (spell->Effect(j).aura == SPELL_AURA_MOD_SHAPESHIFT && spell->Effect(j).misc == static_cast<int32_t>(Units::GetShapeshiftForm(unit))) {
                 Spell_C_CancelAura(spell, unit, -1);
             }
         }
@@ -968,10 +965,10 @@ bool Units::CheckSelfResurrect(Unit unit) {
             continue;
         }
 
-        for (uint32_t effect = 0; effect < NUM_SPELL_EFFECTS; effect++) {
-            if (spell->m_effectAura[effect] == SPELL_AURA_PREVENT_RESURRECTION) {
+        for (uint32_t effect = 0; effect < spell->Effects().size(); effect++) {
+            if (spell->Effect(effect).aura == SPELL_AURA_PREVENT_RESURRECTION) {
                 char buffer[1024];
-                GetCustomSpellFailedString(buffer, sizeof(buffer), spell->m_effectMiscValue[effect]);
+                GetCustomSpellFailedString(buffer, sizeof(buffer), spell->Effect(effect).misc);
                 return false;
             }
         }
@@ -988,11 +985,11 @@ void Units::CheckApplyPeriodicClientTriggers(Unit unit) {
             continue;
         }
 
-        for (uint32_t effect = 0; effect < NUM_SPELL_EFFECTS; effect++) {
-            if (spell->m_effectAura[effect] == SPELL_AURA_PERIODIC_TRIGGER_SPELL_FROM_CLIENT) {
-                int32_t period = spell->m_effectAuraPeriod[effect];
+        for (uint32_t effect = 0; effect < spell->Effects().size(); effect++) {
+            if (spell->Effect(effect).aura == SPELL_AURA_PERIODIC_TRIGGER_SPELL_FROM_CLIENT) {
+                int32_t period = spell->Effect(effect).auraPeriod;
                 Spell_C_ModifySpellValue(spell, period, SPELLMOD_ACTIVATION_TIME);
-                Spell_C_AddPeriodicClientTrigger(unit->m_obj->m_guid, spell->m_ID, spell->m_effectTriggerSpell[effect], period);
+                Spell_C_AddPeriodicClientTrigger(unit->m_obj->m_guid, spell->m_ID, spell->Effect(effect).triggerSpell, period);
             }
         }
     }

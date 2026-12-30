@@ -1229,7 +1229,7 @@ float RadiusOf(const NewerVisuals::Moment& moment, const Where& where) {
     const float level = caster ? static_cast<float>(static_cast<int32_t>(caster.Fields().unitFieldLevel)) : 0.0f;
     float radius = 0.0f;
 
-    for (uint32_t effect = 0; effect < NUM_SPELL_EFFECTS; effect++) {
+    for (uint32_t effect = 0; effect < spell->Effects().size(); effect++) {
         if (const SpellRadiusRec* const row = spell->RadiusRow(effect)) {
             radius = std::max(radius, row->m_radius + level * row->m_radiusPerLevel);
         }

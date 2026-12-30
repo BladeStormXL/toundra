@@ -2044,7 +2044,7 @@ static int32_t Script_UnitPowerMax(lua_State* L) {
             powerType = unit.Fields().displayPower;
         }
 
-        power = unit.Fields().unitFieldMaxpower[powerType] / Spell_C_GetPowerDisplayMod(static_cast<POWER_TYPE>(powerType));
+        power = Units::GetMaxPower(unit, powerType) / Spell_C_GetPowerDisplayMod(static_cast<POWER_TYPE>(powerType));
     } else if (CGPartyMemberState* state = CGPartyMemberStateRepository::GetState(unitGuid)) {
         if (powerType == SCRIPT_POWER_TYPE_DISPLAYED || powerType == state->m_powerType) {
             power = state->m_maxPower / Spell_C_GetPowerDisplayMod(static_cast<POWER_TYPE>(state->m_powerType));
@@ -3385,13 +3385,13 @@ static int32_t Script_UnitCastingInfo(lua_State* L) {
         const LockRec* lock = GameObjects::GetLockRec(gameObject);
 
         if (lock) {
-            for (uint32_t i = 0; i < NUM_SPELL_EFFECTS; i++) {
-                if (spell->m_effect[i] != SPELL_EFFECT_OPEN_LOCK) {
+            for (uint32_t i = 0; i < spell->Effects().size(); i++) {
+                if (spell->Effect(i).kind != SPELL_EFFECT_OPEN_LOCK) {
                     continue;
                 }
 
                 for (uint32_t j = 0; j < NUM_LOCK_KEYS; j++) {
-                    if (lock->m_type[j] == LOCK_KEY_SKILL && spell->m_effectMiscValue[i] == lock->m_Index[j]) {
+                    if (lock->m_type[j] == LOCK_KEY_SKILL && spell->Effect(i).misc == lock->m_Index[j]) {
                         LOCK_ACTION action = lock->m_Action[j];
 
                         if (action >= 0) {

@@ -226,7 +226,15 @@ void Spell_C_CancelMeleeSpells();
 bool Spell_C_IsRestrictedAbility(const SpellRec* spell);
 bool Spell_C_HasEffect(const SpellRec* spell, int32_t effect);
 int32_t Spell_C_IsOverride(int32_t spellId, const OverrideSpellDataRec* rec);
-int32_t Spell_C_GetPowerCost(const SpellRec* srec, Unit unit);
+/** Whether the unit has to pay a cost of a spell: one that hangs on an aura counts while the unit has it. */
+bool Spell_C_CostCounts(const SpellRec* spell, uint32_t cost, Unit unit);
+/** The first of its costs that counts, which is the one scripts and texts name; the number of its costs when none does. */
+uint32_t Spell_C_GetMainCost(const SpellRec* spell, Unit unit);
+/** The kind of power of that cost, or of the first one when none counts. Kinds from NUM_POWER_TYPES on have no amount in the unit. */
+POWER_TYPE Spell_C_GetPowerType(const SpellRec* spell, Unit unit);
+/** What the unit pays of one of its costs, and of the main one: 0 when none counts, -1 without a unit. */
+int32_t Spell_C_GetCostAmount(const SpellRec* spell, uint32_t cost, Unit unit);
+int32_t Spell_C_GetPowerCost(const SpellRec* spell, Unit unit);
 bool Spell_C_HaveSpellPower(Unit unit, const SpellRec* spell);
 int32_t Spell_C_IsActionOnHold(const int32_t* spellId, int32_t index);
 int32_t Spell_C_NeedsCooldownEvent(int32_t itemId);
@@ -285,7 +293,8 @@ void Spell_C_ModifyCategoryRecovery(int32_t& recovery, const SpellRec* spell, in
 bool Spell_C_ModifySpellValue(const SpellRec* spell, int32_t& value, SPELL_MOD_OP modifier);
 bool Spell_C_ModifySpellValue(const SpellRec* spell, float& value, SPELL_MOD_OP modifier);
 uint32_t Spell_C_GetSpellLevel(const SpellRec* spell, BOOL isPet, BOOL isUnit);
-int32_t Spell_C_GetPowerCostPerSecond(const SpellRec* srec, Unit unit);
+int32_t Spell_C_GetCostPerSecond(const SpellRec* spell, uint32_t cost, Unit unit);
+int32_t Spell_C_GetPowerCostPerSecond(const SpellRec* spell, Unit unit);
 void Spell_C_GetMinMaxPoints(const SpellRec* spell, uint32_t effectIndex, float* minPoints, float* maxPoints, int32_t spellLevel, BOOL isPet, BOOL isUnit, int32_t noModifiers);
 void Spell_C_GetMinMaxRange(Unit caster, const SpellRec* spell, float* minRange, float* maxRange, int32_t friendly, CGObject_C* target);
 void Spell_C_GetMinMaxRange(Unit caster, const SpellRec* spell, float* minRange, float* maxRange, CGObject_C* target);

@@ -121,7 +121,13 @@ bool CGRuneInfo::HasRunesForSpell(int32_t spellId, int32_t* needed) {
         return true;
     }
 
-    if (spell->m_powerType != POWER_TYPE_RUNES) {
+    bool costsRunes = false;
+
+    for (uint32_t i = 0; i < spell->CostCount(); i++) {
+        costsRunes = costsRunes || (spell->Cost(i).powerType == POWER_TYPE_RUNES && Spell_C_CostCounts(spell, i, player));
+    }
+
+    if (!costsRunes) {
         return true;
     }
 

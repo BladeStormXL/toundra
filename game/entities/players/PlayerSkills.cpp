@@ -86,7 +86,7 @@ void Players::InitWeaponSkills() {
             continue;
         }
 
-        if (!s_defenseSpellId && rec->m_effect[0] == SPELL_EFFECT_DEFENSE) {
+        if (!s_defenseSpellId && rec->Effect(0).kind == SPELL_EFFECT_DEFENSE) {
             s_defenseSpellId = rec->m_ID;
         }
 
@@ -210,7 +210,7 @@ int32_t Players::SpellUsesWeaponSkill(Player player, const SpellRec* spell) {
         return spell->m_ID;
     }
 
-    if ((spell->m_attributesExB & SPELL_ATTR2::SPELL_ATTR2_IGNORE_WEAPONSKILL) || spell->m_effect[0] == SPELL_EFFECT_WEAPON || spell->m_equippedItemClass != ITEM_CLASS::ITEM_CLASS_WEAPON || !spell->m_equippedItemSubclass) {
+    if ((spell->m_attributesExB & SPELL_ATTR2::SPELL_ATTR2_IGNORE_WEAPONSKILL) || spell->Effect(0).kind == SPELL_EFFECT_WEAPON || spell->m_equippedItemClass != ITEM_CLASS::ITEM_CLASS_WEAPON || !spell->m_equippedItemSubclass) {
         return spell->m_ID;
     }
 
@@ -285,8 +285,8 @@ int32_t Players::GetLanguageSkill(Player player, uint32_t language, uint32_t& sk
                 continue;
             }
 
-            for (uint32_t j = 0; j < NUM_SPELL_EFFECTS; j++) {
-                if (spell->m_effectAura[j] == SPELL_AURA_COMPREHEND_LANGUAGE && spell->m_effectMiscValue[j] == static_cast<int32_t>(language)) {
+            for (uint32_t j = 0; j < spell->Effects().size(); j++) {
+                if (spell->Effect(j).aura == SPELL_AURA_COMPREHEND_LANGUAGE && spell->Effect(j).misc == static_cast<int32_t>(language)) {
                     skill = 300;
                     return 1;
                 }

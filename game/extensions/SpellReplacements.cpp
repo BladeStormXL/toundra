@@ -43,9 +43,9 @@ namespace ExtensionTables {
     }
 
     std::optional<SpellReplacement> ReplacementOf(const SpellRec& aura, int32_t effect) {
-        const int32_t kind = aura.m_effectAura[effect];
-        const int32_t points = aura.m_effectBasePoints[effect];
-        const int32_t sides = aura.m_effectDieSides[effect];
+        const int32_t kind = aura.Effect(effect).aura;
+        const int32_t points = aura.Effect(effect).basePoints;
+        const int32_t sides = aura.Effect(effect).dieSides;
 
         // A number drawn at random names no spell.
         if ((kind != AURA_REPLACE_ACTION_SPELLS && kind != AURA_REPLACE_ACTION_SPELLS_INSTANT) || points < 0 || sides < 0 || sides > 1) {
@@ -58,8 +58,8 @@ namespace ExtensionTables {
             return std::nullopt;
         }
 
-        SpellReplacement replacement = { spell->m_ID, aura.m_effectMiscValue[effect], aura.m_spellClassSet, {} };
-        std::copy_n(SpellRec::GetClassMask(&aura, effect), NUM_SPELL_CLASSES_MASK, replacement.mask);
+        SpellReplacement replacement = { spell->m_ID, aura.Effect(effect).misc, aura.m_spellClassSet, {} };
+        std::ranges::copy(aura.Effect(effect).classMask, replacement.mask);
         return replacement;
     }
 
@@ -118,8 +118,8 @@ namespace ExtensionTables {
                 const AuraData& aura = Units::AuraAt(player, i);
                 const SpellRec* spell = g_table<SpellRec>.Find(aura.m_spellId);
 
-                for (int32_t effect = 0; spell && effect < NUM_SPELL_EFFECTS; effect++) {
-                    if (!(aura.m_flags & (1 << effect)) || spell->m_effectAura[effect] != kind) {
+                for (uint32_t effect = 0; spell && effect < spell->Effects().size(); effect++) {
+                    if (!aura.HasEffect(effect) || spell->Effect(effect).aura != kind) {
                         continue;
                     }
 

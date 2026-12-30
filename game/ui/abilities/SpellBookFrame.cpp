@@ -1,8 +1,10 @@
 #include "game/ui/abilities/SpellBookFrame.h"
 #include "game/data/Types.h"
+#include <algorithm>
 #include <cstdlib>
+#include <unordered_set>
+#include <vector>
 #include <cstring>
-#include "engine/base/BitField.h"
 #include "engine/base/ConvertUTF.h"
 #include "engine/ui/script/FrameScript.h"
 #include "engine/storm/stpl.h"
@@ -13,6 +15,7 @@
 #include "game/data/records/SkillLineAbilityRec.h"
 #include "game/data/records/SpellIconRec.h"
 #include "game/data/names/ValidateName.h"
+#include "game/spells/ArrivedSpells.h"
 #include "game/spells/SpellEnums.h"
 #include "game/spells/SpellTable.h"
 #include "game/spells/Spell_C.h"
@@ -87,7 +90,9 @@ uint32_t s_petSpellList[MAXIMUM_LEARNED_SPELLS];
 
 uint32_t CGSpellBook::m_numPetSpells;
 
-TSBitField<TSFixedArray<uint32_t> > s_knownSpellBits;
+static std::unordered_set<uint32_t> s_knownSpellIds;
+/// Pet spells the client could not read yet.
+static std::vector<int32_t> s_awaitedPetSpells;
 
 TSFixedArray<int32_t> CGSpellBook::m_languageSpells;
 
@@ -203,8 +208,6 @@ void CGSpellBook::UpdateUsable() {
 }
 
 void CGSpellBook::InitializeGame() {
-    s_knownSpellBits.m_numBits = g_table<SpellRec>.MaxId() + 1;
-    s_knownSpellBits.m_array.SetCount(s_knownSpellBits.m_numBits ? ((s_knownSpellBits.m_numBits - 1) >> 5) + 1 : 0);
     CGSpellBook::m_languageSpells.SetCount(g_table<LanguagesRec>.MaxId() + 1);
     CGSpellBook::ClearSpells();
     memset(s_petSpellList, 0, sizeof(s_petSpellList));
@@ -228,10 +231,7 @@ int32_t CGSpellBook::GetSpellProgressionRank(const SpellRec* spell) {
 }
 
 void CGSpellBook::ClearSpells() {
-    if (s_knownSpellBits.m_numBits) {
-        memset(s_knownSpellBits.m_array.m_data, 0, sizeof(s_knownSpellBits.m_array.m_data[0]) * s_knownSpellBits.m_array.m_count);
-    }
-
+    s_knownSpellIds.clear();
     s_numSpells = 0;
     m_numHighestRankSpells = 0;
     memset(m_knownSpells, 0, sizeof(m_knownSpells));
@@ -285,12 +285,12 @@ void CGSpellBook::AddKnownSpell(int32_t spellId, BOOL notify, int32_t learned) {
         return;
     }
 
-    s_knownSpellBits.Set(spellId);
+    s_knownSpellIds.insert(spellId);
 
-    switch (spell->m_effect[0]) {
+    switch (spell->Effect(0).kind) {
         case SPELL_EFFECT_SUMMON:
         case SPELL_EFFECT_SUMMON_PET: {
-            int32_t creature = spell->m_effectMiscValue[0];
+            int32_t creature = spell->Effect(0).misc;
 
             if (creature) {
                 uint32_t i;
@@ -315,8 +315,8 @@ void CGSpellBook::AddKnownSpell(int32_t spellId, BOOL notify, int32_t learned) {
         }
 
         case SPELL_EFFECT_LANGUAGE: {
-            STORM_ASSERT(spell->m_effectMiscValue[0] < int(CGSpellBook::m_languageSpells.Count()));
-            CGSpellBook::m_languageSpells.m_data[spell->m_effectMiscValue[0]] = spellId;
+            STORM_ASSERT(spell->Effect(0).misc < int(CGSpellBook::m_languageSpells.Count()));
+            CGSpellBook::m_languageSpells.m_data[spell->Effect(0).misc] = spellId;
             CGChat::UpdateLanguages();
             break;
         }
@@ -332,7 +332,7 @@ void CGSpellBook::AddKnownSpell(int32_t spellId, BOOL notify, int32_t learned) {
         }
 
         case SPELL_EFFECT_SKINNING: {
-            s_skinningSpells[spell->m_effectMiscValue[0]] = spellId;
+            s_skinningSpells[spell->Effect(0).misc] = spellId;
             break;
         }
 
@@ -351,31 +351,31 @@ void CGSpellBook::AddKnownSpell(int32_t spellId, BOOL notify, int32_t learned) {
         *s_trackingSpells.New() = spellId;
     }
 
-    for (uint32_t i = 0; i < NUM_SPELL_EFFECTS; i++) {
-        if (spell->m_effect[i] != SPELL_EFFECT_DISPEL || spell->m_implicitTargetA[i] == SPELL_IMPLICIT_TARGET::TARGET_UNIT_TARGET_ENEMY) {
+    for (uint32_t i = 0; i < spell->Effects().size(); i++) {
+        if (spell->Effect(i).kind != SPELL_EFFECT_DISPEL || spell->Effect(i).targetA == SPELL_IMPLICIT_TARGET::TARGET_UNIT_TARGET_ENEMY) {
             continue;
         }
 
         uint32_t j;
 
         for (j = 0; j < s_dispelTypes.Count(); j++) {
-            if (s_dispelTypes.m_data[j] == spell->m_effectMiscValue[i]) {
+            if (s_dispelTypes.m_data[j] == spell->Effect(i).misc) {
                 break;
             }
         }
 
         if (j >= s_dispelTypes.Count()) {
-            *s_dispelTypes.New() = spell->m_effectMiscValue[i];
+            *s_dispelTypes.New() = spell->Effect(i).misc;
         }
     }
 
-    if (spell->m_effect[0] == SPELL_EFFECT_STEAL_BENEFICIAL_BUFF && spell->m_implicitTargetA[0] == SPELL_IMPLICIT_TARGET::TARGET_UNIT_TARGET_ENEMY) {
-        const SpellDispelTypeRec* dispel = g_table<SpellDispelTypeRec>.Find(spell->m_effectMiscValue[0]);
+    if (spell->Effect(0).kind == SPELL_EFFECT_STEAL_BENEFICIAL_BUFF && spell->Effect(0).targetA == SPELL_IMPLICIT_TARGET::TARGET_UNIT_TARGET_ENEMY) {
+        const SpellDispelTypeRec* dispel = g_table<SpellDispelTypeRec>.Find(spell->Effect(0).misc);
 
         if (dispel && dispel->m_mask) {
             s_dispelMask = dispel->m_mask;
         } else {
-            s_dispelMask = static_cast<int32_t>(BitOf(spell->m_effectMiscValue[0]));
+            s_dispelMask = static_cast<int32_t>(BitOf(spell->Effect(0).misc));
         }
     }
 
@@ -426,14 +426,7 @@ void CGSpellBook::AddKnownSpell(int32_t spellId, BOOL notify, int32_t learned) {
     }
 
     if (!(spell->m_attributesExB & SPELL_ATTR2::SPELL_ATTR2_NO_SHAPESHIFT_UI)) {
-        bool shapeshift = false;
-
-        for (uint32_t i = 0; i < NUM_SPELL_EFFECTS; i++) {
-            if (spell->m_effectAura[i] == SPELL_AURA_MOD_SHAPESHIFT || (spell->m_attributesExB & SPELL_ATTR2::SPELL_ATTR2_USE_SHAPESHIFT_BAR)) {
-                shapeshift = true;
-                break;
-            }
-        }
+        const bool shapeshift = (spell->m_attributesExB & SPELL_ATTR2::SPELL_ATTR2_USE_SHAPESHIFT_BAR) || std::ranges::any_of(spell->Effects(), [](const SpellEffect& effect) { return effect.aura == SPELL_AURA_MOD_SHAPESHIFT; });
 
         if (shapeshift) {
             Player player = ClntObjMgrGetActivePlayerObj();
@@ -500,7 +493,7 @@ void CGSpellBook::AddKnownSpell(int32_t spellId, BOOL notify, int32_t learned) {
 
         WOWGUID requester = { 0 };
         requester.m_guid = static_cast<uint32_t>(spellId) | WOWGUID_SPELL_QUERY_TAG;
-        CreatureStats_C* creature = g_creatureDBCache.GetRecord(spell->m_effectMiscValue[0], requester, CGSpellBook::CompanionCallback, reinterpret_cast<void*>(static_cast<intptr_t>(notify)), false);
+        CreatureStats_C* creature = g_creatureDBCache.GetRecord(spell->Effect(0).misc, requester, CGSpellBook::CompanionCallback, notify ? &s_pendingCompanions : nullptr, false);
 
         if (!creature) {
             s_pendingCompanions++;
@@ -790,12 +783,12 @@ void CGSpellBook::UpdateSpells(BOOL sortSpells, BOOL sortPetSpells, BOOL updateS
                 continue;
             }
 
-            for (uint32_t index = 0; index < NUM_SPELL_EFFECTS; index++) {
-                if (spell->m_effect[index] == SPELL_EFFECT_APPLY_AURA) {
-                    if (spell->m_effectAura[index] == SPELL_AURA_MOD_SILENCE) {
+            for (uint32_t index = 0; index < spell->Effects().size(); index++) {
+                if (spell->Effect(index).kind == SPELL_EFFECT_APPLY_AURA) {
+                    if (spell->Effect(index).aura == SPELL_AURA_MOD_SILENCE) {
                         CGSpellBook::m_silenceSchoolMask |= spell->m_schoolMask;
                     }
-                } else if (spell->m_effect[index] == SPELL_EFFECT_INTERRUPT_CAST) {
+                } else if (spell->Effect(index).kind == SPELL_EFFECT_INTERRUPT_CAST) {
                     CGSpellBook::m_interruptSchoolMask |= spell->m_schoolMask;
                 }
             }
@@ -921,12 +914,12 @@ int __cdecl SortCompanions(const void* a, const void* b) {
 
     if (const SpellRec* spell = g_table<SpellRec>.Find(*static_cast<const int32_t*>(a))) {
         WOWGUID requester = WOWGUID();
-        creatureA = g_creatureDBCache.GetRecord(spell->m_effectMiscValue[0], requester, nullptr, nullptr, false);
+        creatureA = g_creatureDBCache.GetRecord(spell->Effect(0).misc, requester, nullptr, nullptr, false);
     }
 
     if (const SpellRec* spell = g_table<SpellRec>.Find(*static_cast<const int32_t*>(b))) {
         WOWGUID requester = WOWGUID();
-        creatureB = g_creatureDBCache.GetRecord(spell->m_effectMiscValue[0], requester, nullptr, nullptr, false);
+        creatureB = g_creatureDBCache.GetRecord(spell->Effect(0).misc, requester, nullptr, nullptr, false);
     }
 
     if (creatureA && creatureB) {
@@ -1095,6 +1088,7 @@ void PrefetchSpellVisuals(int32_t spellId) {
     }
 }
 
+/// Any param but null: the player is told of the companion.
 void CGSpellBook::CompanionCallback(int32_t id, const WOWGUID& guid, void* param, bool success) {
     if (s_pendingCompanions <= 0) {
         return;
@@ -1266,11 +1260,11 @@ void CGSpellBook::UpdateSelection() {
 }
 
 int32_t CGSpellBook::GetCompanionType(const SpellRec* spell) {
-    if (spell->m_effect[0] == SPELL_EFFECT_SUMMON) {
+    if (spell->Effect(0).kind == SPELL_EFFECT_SUMMON) {
         return COMPANION_TYPE_CRITTER;
     }
 
-    if (spell->m_effectAura[0] == SPELL_AURA_MOUNTED) {
+    if (spell->Effect(0).aura == SPELL_AURA_MOUNTED) {
         return COMPANION_TYPE_MOUNT;
     }
 
@@ -1309,10 +1303,6 @@ int32_t CGSpellBook::FindCompanionSlotByID(int32_t spellId, int32_t type) {
 }
 
 bool HasPetSpell(int32_t spellId) {
-    if (static_cast<uint32_t>(spellId) > static_cast<uint32_t>(g_table<SpellRec>.MaxId())) {
-        return false;
-    }
-
     for (uint32_t i = 0; i < MAXIMUM_LEARNED_SPELLS; i++) {
         if (s_petSpellList[i] == static_cast<uint32_t>(spellId)) {
             return true;
@@ -1454,7 +1444,7 @@ const char* CGSpellBook::GetSpellTexture(int32_t slot, int32_t petSpell) {
         return nullptr;
     }
 
-    if (spell->m_effect[0] == SPELL_EFFECT_ATTACK) {
+    if (spell->Effect(0).kind == SPELL_EFFECT_ATTACK) {
         return CGActionBar::GetAttackTexture();
     }
 
@@ -1482,7 +1472,7 @@ BOOL CGSpellBook::IsSelectedSlot(int32_t slot, int32_t petSpell) {
 
     Player player = ClntObjMgrGetActivePlayerObj();
 
-    if (player && spell->m_effect[0] == SPELL_EFFECT_TRADE_SKILL) {
+    if (player && spell->Effect(0).kind == SPELL_EFFECT_TRADE_SKILL) {
         const SkillLineAbilityRec* ability = Units::LookupAbility(player, spell->m_ID);
 
         if (ability && !CGTradeSkillInfo::m_linkData && CGTradeSkillInfo::m_skillLineID == ability->m_skillLine) {
@@ -1490,12 +1480,12 @@ BOOL CGSpellBook::IsSelectedSlot(int32_t slot, int32_t petSpell) {
         }
     }
 
-    for (uint32_t i = 0; i < NUM_SPELL_EFFECTS; i++) {
-        if (spell->m_effectAura[i] != SPELL_AURA_MOD_SHAPESHIFT) {
+    for (uint32_t i = 0; i < spell->Effects().size(); i++) {
+        if (spell->Effect(i).aura != SPELL_AURA_MOD_SHAPESHIFT) {
             continue;
         }
 
-        int32_t form = spell->m_effectMiscValue[i];
+        int32_t form = spell->Effect(i).misc;
 
         if (form && player && static_cast<int32_t>(Units::GetShapeshiftForm(player)) == form) {
             return 1;
@@ -1573,6 +1563,7 @@ BOOL CGSpellBook::IsTrackingSpell(int32_t spellId) {
 void ClearPetSpellInfo() {
     memset(s_petSpellList, 0, sizeof(s_petSpellList));
     CGSpellBook::m_numPetSpells = 0;
+    s_awaitedPetSpells.clear();
 }
 
 void CGSpellBook::SendCompanionUpdate(int32_t type) {
@@ -1721,7 +1712,7 @@ bool CGSpellBook::IsUnlearnedSpell(int32_t spellId) {
 }
 
 bool HasSpell(uint32_t spellId) {
-    return spellId <= static_cast<uint32_t>(g_table<SpellRec>.MaxId()) && s_knownSpellBits.IsSet(spellId);
+    return s_knownSpellIds.contains(spellId);
 }
 
 void CGSpellBook::DelSpellFromNameCache(int32_t spellId, int32_t petSpell) {
@@ -1762,7 +1753,23 @@ void CGSpellBook::AddPetSpell(int32_t spellId) {
     if (spell && !(spell->m_attributes & SPELL_ATTR0::SPELL_ATTR0_DO_NOT_DISPLAY_SPELLBOOK_AURA_ICON_COMBAT_LOG) && !(spell->m_attributesExD & SPELL_ATTR4::SPELL_ATTR4_NOT_IN_SPELLBOOK)) {
         CGSpellBook::AddSpellToNameCache(spellId, 1);
         s_petSpellList[CGSpellBook::m_numPetSpells++] = spellId;
+    } else if (!spell && ExtensionTables::IsSpellAwaited(spellId)) {
+        s_awaitedPetSpells.push_back(spellId);
     }
+}
+
+void CGSpellBook::OnPetSpellsArrived(std::span<const int32_t> spells) {
+    const auto first = std::ranges::stable_partition(s_awaitedPetSpells, [&](int32_t spell) { return !ArrivedSpells::Has(spells, spell); });
+    const std::vector<int32_t> arrived(first.begin(), first.end());
+    s_awaitedPetSpells.erase(first.begin(), first.end());
+
+    if (arrived.empty()) {
+        return;
+    }
+
+    std::ranges::for_each(arrived, CGSpellBook::AddPetSpell);
+    CGSpellBook::UpdateSpells(0, 1, 0);
+    FrameScript_SignalEvent(SCRIPT_EVENT_PET_BAR_UPDATE, nullptr);
 }
 
 void CGSpellBook::UpdateUsablePower() {
@@ -1860,8 +1867,8 @@ BOOL CGSpellBook::CanShowAura(const SpellRec* spell, const WOWGUID* caster, bool
     if (spell->m_attributes & SPELL_ATTR0::SPELL_ATTR0_PASSIVE) {
         uint32_t i = 0;
 
-        while (!Spell_IsAreaAuraEffect(spell->m_effect[i])) {
-            if (++i >= NUM_SPELL_EFFECTS) {
+        while (!Spell_IsAreaAuraEffect(spell->Effect(i).kind)) {
+            if (++i >= spell->Effects().size()) {
                 return 0;
             }
         }
@@ -1905,8 +1912,8 @@ BOOL CGSpellBook::CanApplyAura(const AuraData* aura) {
             return 0;
         }
 
-        for (uint32_t i = 0; i < NUM_SPELL_EFFECTS; i++) {
-            if (Spell_IsAuraEffect(spell->m_effect[i])) {
+        for (uint32_t i = 0; i < spell->Effects().size(); i++) {
+            if (Spell_IsAuraEffect(spell->Effect(i).kind)) {
                 return 1;
             }
         }
@@ -1946,12 +1953,12 @@ int32_t CGSpellBook::FindRaidBuff(int32_t spellId) {
 
     const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
-    if (!spell || (spell->m_attributesExC & SPELL_ATTR3::SPELL_ATTR3_HIDE_IN_RAID_FILTER) || spell->m_implicitTargetA[0] == SPELL_IMPLICIT_TARGET::TARGET_UNIT_CASTER) {
+    if (!spell || (spell->m_attributesExC & SPELL_ATTR3::SPELL_ATTR3_HIDE_IN_RAID_FILTER) || spell->Effect(0).targetA == SPELL_IMPLICIT_TARGET::TARGET_UNIT_CASTER) {
         return 0;
     }
 
-    for (uint32_t i = 0; i < NUM_SPELL_EFFECTS; i++) {
-        int32_t effect = spell->m_effect[i];
+    for (uint32_t i = 0; i < spell->Effects().size(); i++) {
+        int32_t effect = spell->Effect(i).kind;
 
         if (effect == SPELL_EFFECT_APPLY_AREA_AURA_PARTY || effect == SPELL_EFFECT_APPLY_AREA_AURA_RAID || effect == SPELL_EFFECT_APPLY_AREA_AURA_PET || effect == SPELL_EFFECT_APPLY_AREA_AURA_OWNER || effect == SPELL_EFFECT_APPLY_AREA_AURA_FRIEND || effect == SPELL_EFFECT_APPLY_AREA_AURA_ENEMY || effect == SPELL_EFFECT_PERSISTENT_AREA_AURA) {
             return 0;
@@ -1970,8 +1977,8 @@ void CGSpellBook::GetAppropriateSpellRank(uint32_t* spellId, Unit caster, Unit t
 
     uint32_t i = 0;
 
-    while (!spell->m_effectAura[i]) {
-        if (++i >= NUM_SPELL_EFFECTS) {
+    while (!spell->Effect(i).aura) {
+        if (++i >= spell->Effects().size()) {
             return;
         }
     }
@@ -2050,8 +2057,8 @@ BOOL CGSpellBook::CanStealAura(Unit unit, const AuraData* aura, const SpellRec* 
         return 0;
     }
 
-    for (uint32_t i = 0; i < NUM_SPELL_EFFECTS; i++) {
-        if (((1 << i) & aura->m_flags) && Spell_IsAreaAuraEffect(spell->m_effect[i])) {
+    for (uint32_t i = 0; i < spell->Effects().size(); i++) {
+        if (aura->HasEffect(i) && Spell_IsAreaAuraEffect(spell->Effect(i).kind)) {
             return 0;
         }
     }
@@ -2081,7 +2088,7 @@ void CGSpellBook::DelKnownSpell(int32_t spellId, BOOL notify) {
         return;
     }
 
-    s_knownSpellBits.Clear(spellId);
+    s_knownSpellIds.erase(spellId);
 
     if (spellId == CGSpellBook::m_duelSpell) {
         CGSpellBook::m_duelSpell = 0;
@@ -2294,12 +2301,7 @@ void CGSpellBook::ShutdownGame() {
 
     s_skillInfos.Clear();
     s_numSkillInfos = 0;
-    s_knownSpellBits.m_numBits = 0;
-
-    if (s_knownSpellBits.m_array.m_count) {
-        s_knownSpellBits.m_array.Clear();
-    }
-
+    s_knownSpellIds.clear();
     CGSpellBook::m_languageSpells.Clear();
     s_spellsByName.Clear();
 }
@@ -2469,7 +2471,7 @@ static int32_t Script_GetCompanionInfo(lua_State* L) {
         return 0;
     }
 
-    int32_t creatureId = spell->m_effectMiscValue[0];
+    int32_t creatureId = spell->Effect(0).misc;
     lua_pushinteger(L, creatureId);
     CreatureStats_C* stats = g_creatureDBCache.GetRecord(creatureId, WOWGUID(), nullptr, nullptr, false);
 
@@ -2542,7 +2544,7 @@ static int32_t Script_IsAttackSpell(lua_State* L) {
 
     const SpellRec* spell = g_table<SpellRec>.Find(GetSpellIdBySlot(slot, petSpell));
 
-    if (spell && spell->m_effect[0] == SPELL_EFFECT_ATTACK) {
+    if (spell && spell->Effect(0).kind == SPELL_EFFECT_ATTACK) {
         lua_pushnumber(L, 1.0);
     } else {
         lua_pushnil(L);
@@ -3375,7 +3377,7 @@ static int32_t Script_GetSpellInfo(lua_State* L) {
 
     const char* texture = "";
 
-    if (spell->m_effect[0] == SPELL_EFFECT_ATTACK) {
+    if (spell->Effect(0).kind == SPELL_EFFECT_ATTACK) {
         texture = CGActionBar::GetAttackTexture();
     } else if ((spell->m_attributes & SPELL_ATTR0::SPELL_ATTR0_USES_RANGED_SLOT) && (spell->m_attributesExB & SPELL_ATTR2::SPELL_ATTR2_AUTO_REPEAT)) {
         texture = CGActionBar::GetRangedTexture();
@@ -3389,8 +3391,9 @@ static int32_t Script_GetSpellInfo(lua_State* L) {
 
     uint32_t powerCost = Spell_C_GetPowerCost(spell, caster);
     uint32_t powerCostPerSecond = Spell_C_GetPowerCostPerSecond(spell, caster);
-    uint32_t cost = powerCost / Spell_C_GetPowerDisplayMod(static_cast<POWER_TYPE>(spell->m_powerType));
-    int32_t costPerSecond = powerCostPerSecond / Spell_C_GetPowerDisplayMod(static_cast<POWER_TYPE>(spell->m_powerType));
+    const POWER_TYPE powerType = Spell_C_GetPowerType(spell, caster);
+    uint32_t cost = powerCost / Spell_C_GetPowerDisplayMod(powerType);
+    int32_t costPerSecond = powerCostPerSecond / Spell_C_GetPowerDisplayMod(powerType);
 
     if (costPerSecond <= 0) {
         lua_pushnumber(L, cost);
@@ -3400,7 +3403,7 @@ static int32_t Script_GetSpellInfo(lua_State* L) {
         lua_pushboolean(L, 1);
     }
 
-    lua_pushnumber(L, spell->m_powerType);
+    lua_pushnumber(L, powerType);
 
     if (spell->m_attributes & SPELL_ATTR0::SPELL_ATTR0_PASSIVE) {
         lua_pushnumber(L, 0.0);

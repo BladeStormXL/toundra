@@ -54,6 +54,16 @@ void AddStockPlaces(const StockFirst<Row, Element, HELD, COUNT>& column, const R
     AddPlacesOf<Element[HELD]>(StockOffset(row, row.*column.member), StockFirst<Row, Element, HELD, COUNT>::SHAPE.columns, places);
 }
 
+/// A value of each structure of an array.
+template <class Row, class Element, size_t HELD, class Value, uint32_t COUNT>
+void AddStockPlaces(const StockEach<Row, Element, HELD, Value, COUNT>& column, const Row& row, std::vector<StockPlace>& places) {
+    for (const Element& element : row.*column.member) {
+        for (const auto& value : column.Of(element.*column.value)) {
+            places.push_back({ StockOffset(row, value), StockPlace::Kind::Word });
+        }
+    }
+}
+
 /// The number of a row that its file has no column for.
 template <class Row>
 void AddStockPlaces(const StockRowNumber<Row>&, const Row&, std::vector<StockPlace>&) {

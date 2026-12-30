@@ -2040,8 +2040,8 @@ void UnitCombatLogPowerDrain(const WOWGUID& casterGuid, const WOWGUID& targetGui
 }
 
 bool SpellHasOpenLockEffect(const SpellRec* spell) {
-    for (uint32_t i = 0; i < NUM_SPELL_EFFECTS; i++) {
-        if (spell->m_effect[i] == SPELL_EFFECT_OPEN_LOCK) {
+    for (uint32_t i = 0; i < spell->Effects().size(); i++) {
+        if (spell->Effect(i).kind == SPELL_EFFECT_OPEN_LOCK) {
             return true;
         }
     }
@@ -2054,8 +2054,8 @@ bool SpellIsHiddenInCombatLog(const SpellRec* spell) {
         return true;
     }
 
-    for (uint32_t i = 0; i < NUM_SPELL_EFFECTS; i++) {
-        if (spell->m_effect[i] == SPELL_EFFECT_LEARN_SPELL) {
+    for (uint32_t i = 0; i < spell->Effects().size(); i++) {
+        if (spell->Effect(i).kind == SPELL_EFFECT_LEARN_SPELL) {
             return true;
         }
     }
@@ -2119,14 +2119,14 @@ void UnitCombatLogSpellMechanic(const WOWGUID& guid, const AuraData* aura, const
         return;
     }
 
-    for (uint32_t i = 0; i < NUM_SPELL_EFFECTS; i++) {
-        if (spell->m_effect[i] == SPELL_EFFECT_OPEN_LOCK) {
+    for (uint32_t i = 0; i < spell->Effects().size(); i++) {
+        if (spell->Effect(i).kind == SPELL_EFFECT_OPEN_LOCK) {
             return;
         }
     }
 
-    for (int32_t i = 0; i < NUM_SPELL_EFFECTS; i++) {
-        int32_t mechanicId = spell->m_effectMechanic[i];
+    for (uint32_t i = 0; i < spell->Effects().size(); i++) {
+        int32_t mechanicId = spell->Effect(i).mechanic;
 
         if (!mechanicId) {
             continue;
@@ -2135,7 +2135,7 @@ void UnitCombatLogSpellMechanic(const WOWGUID& guid, const AuraData* aura, const
         bool duplicate = false;
 
         for (int32_t j = i - 1; j >= 0; j--) {
-            if (mechanicId == spell->m_effectMechanic[j]) {
+            if (mechanicId == spell->Effect(j).mechanic) {
                 duplicate = true;
             }
         }
@@ -2157,14 +2157,10 @@ void UnitCombatLogSpellMechanic(const WOWGUID& guid, const AuraData* aura, const
         return;
     }
 
-    bool listed = spell->m_effectMechanic[0] == mechanicId;
-
-    if (spell->m_effectMechanic[1] == mechanicId) {
-        listed = true;
-    }
-
-    if (spell->m_effectMechanic[2] == mechanicId || listed) {
-        return;
+    for (const SpellEffect& effect : spell->Effects()) {
+        if (effect.mechanic == mechanicId) {
+            return;
+        }
     }
 
     const SpellMechanicRec* mechanic = g_table<SpellMechanicRec>.Find(mechanicId);

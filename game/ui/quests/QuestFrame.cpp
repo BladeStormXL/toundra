@@ -1304,8 +1304,8 @@ static int32_t Script_GetRewardSpell(lua_State* L) {
                 const SpellRec* cast = g_table<SpellRec>.Find(castId);
 
                 if (cast) {
-                    for (uint32_t i = 0; i < NUM_SPELL_EFFECTS; i++) {
-                        if (cast->m_effect[i] == SPELL_EFFECT_LEARN_SPELL || cast->m_effect[i] == SPELL_EFFECT_LEARN_PET_SPELL) {
+                    for (uint32_t i = 0; i < cast->Effects().size(); i++) {
+                        if (cast->Effect(i).kind == SPELL_EFFECT_LEARN_SPELL || cast->Effect(i).kind == SPELL_EFFECT_LEARN_PET_SPELL) {
                             learns = true;
                             break;
                         }

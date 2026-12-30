@@ -1,12 +1,13 @@
 #include "game/extensions/GivenSpells.h"
 #include <algorithm>
-#include <array>
 #include <bitset>
 #include <cmath>
 #include <cstring>
 #include <deque>
 #include <initializer_list>
+#include <iterator>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <unordered_set>
@@ -58,32 +59,35 @@ std::deque<SpellValues> s_values;
 std::vector<SpellRec> s_taken;
 std::unordered_set<int32_t> s_takenIds;
 
-/// An element of an array whose elements are `step` bytes apart, as those of a longer struct are.
+/// An element of an array whose elements are `step` bytes apart, as those of a longer struct are. What a shorter one lacks is 0.
 template <class Element>
 Element ElementAt(const Element* first, size_t step, size_t place) {
-    Element element;
-    memcpy(&element, std::as_bytes(std::span(first, 1)).data() + place * step, sizeof(element));
+    Element element = {};
+    memcpy(&element, std::as_bytes(std::span(first, 1)).data() + place * step, std::min(step, sizeof(element)));
     return element;
 }
 
-/// The effects of a spell, each at its place, all zero where it has none.
-using Effects = std::array<ext_spell_effect, NUM_SPELL_EFFECTS>;
+/// What a spell comes with: its effects, each at its place and all zero where it has none, and its costs in their order.
+struct Parts {
+    std::vector<ext_spell_effect> effects;
+    std::vector<ext_spell_cost> costs;
+};
 
 bool AreNumbers(std::initializer_list<float> values) {
     return std::ranges::all_of(values, [](float value) { return std::isfinite(value); });
 }
 
 /// Why the effects cannot be taken; empty when they are in `effects`.
-std::string ReadEffects(const ext_spell& spell, Effects& effects) {
-    if (spell.effect_count > NUM_SPELL_EFFECTS) {
-        return "it has " + std::to_string(spell.effect_count) + " effects, this client takes " + std::to_string(NUM_SPELL_EFFECTS);
+std::string ReadEffects(const ext_spell& spell, std::vector<ext_spell_effect>& effects) {
+    if (spell.effect_count > MAX_SPELL_EFFECTS) {
+        return "it has " + std::to_string(spell.effect_count) + " effects, this client takes " + std::to_string(MAX_SPELL_EFFECTS);
     }
 
     if (spell.effect_count && !spell.effects) {
         return "its effects are null";
     }
 
-    std::bitset<NUM_SPELL_EFFECTS> found;
+    std::bitset<MAX_SPELL_EFFECTS> found;
 
     for (uint32_t i = 0; i < spell.effect_count; i++) {
         const uint32_t step = spell.effects->struct_size;
@@ -100,8 +104,8 @@ std::string ReadEffects(const ext_spell& spell, Effects& effects) {
 
         const std::string name = "effect " + std::to_string(effect.index);
 
-        if (effect.index >= NUM_SPELL_EFFECTS) {
-            return name + " is above the last one this client takes, " + std::to_string(NUM_SPELL_EFFECTS - 1);
+        if (effect.index >= MAX_SPELL_EFFECTS) {
+            return name + " is above the last one this client takes, " + std::to_string(MAX_SPELL_EFFECTS - 1);
         }
 
         if (found[effect.index]) {
@@ -109,10 +113,6 @@ std::string ReadEffects(const ext_spell& spell, Effects& effects) {
         }
 
         found.set(effect.index);
-
-        if (effect.class_mask[NUM_SPELL_CLASSES_MASK]) {
-            return name + " has a fourth word in its class_mask, this client takes three";
-        }
 
         if (!AreNumbers({ effect.points_per_level, effect.points_per_combo, effect.bonus_coefficient, effect.chain_amplitude, effect.amplitude })) {
             return name + " has a value that is no number";
@@ -122,6 +122,7 @@ std::string ReadEffects(const ext_spell& spell, Effects& effects) {
             return name + " has a radius that is no number";
         }
 
+        effects.resize(std::max<size_t>(effects.size(), effect.index + 1));
         effects[effect.index] = effect;
     }
 
@@ -131,8 +132,71 @@ std::string ReadEffects(const ext_spell& spell, Effects& effects) {
 /// Of a cost in percent, which becomes a whole number.
 constexpr float MOST_PERCENT = 1000000.0f;
 
-/// Why the spell cannot be taken; empty when it can, its effects then being in `effects`.
-std::string WhyRefused(const ext_spell& spell, Effects& effects) {
+/// The kinds of power are told apart up to this one, also those the client has no bar for.
+constexpr int32_t MOST_POWER_TYPE = 127;
+
+/// Why a cost cannot be taken; empty when it can.
+std::string WhyRefused(const ext_spell_cost& cost) {
+    if (cost.power_type != POWER_TYPE_HEALTH && (cost.power_type < 0 || cost.power_type > MOST_POWER_TYPE)) {
+        return "its power_type is " + std::to_string(cost.power_type);
+    }
+
+    // Also for one that is no number.
+    if (!(std::fabs(cost.cost_percent) <= MOST_PERCENT)) {
+        return "its power_cost_percent is no percentage";
+    }
+
+    return {};
+}
+
+/// Why the costs cannot be taken; empty when they are in `costs`, the one in the struct of the spell when it names no others.
+std::string ReadCosts(const ext_spell& spell, std::vector<ext_spell_cost>& costs) {
+    if (!spell.cost_count) {
+        costs = { {
+            .struct_size = sizeof(ext_spell_cost),
+            .power_type = spell.power_type,
+            .cost = spell.power_cost,
+            .cost_per_level = spell.power_cost_per_level,
+            .cost_percent = spell.power_cost_percent,
+            .per_second = spell.power_per_second,
+            .per_second_per_level = spell.power_per_second_per_level,
+            .required_aura = 0,
+            .text = nullptr,
+        } };
+        return WhyRefused(costs.front());
+    }
+
+    if (spell.cost_count > EXT_SPELL_COSTS_MOST) {
+        return "it has " + std::to_string(spell.cost_count) + " costs, this client takes " + std::to_string(EXT_SPELL_COSTS_MOST);
+    }
+
+    if (!spell.costs) {
+        return "its costs are null";
+    }
+
+    const uint32_t step = spell.costs->struct_size;
+
+    if (step < sizeof(ext_spell_cost)) {
+        return "the struct_size of its costs is " + std::to_string(step) + ", at least " + std::to_string(sizeof(ext_spell_cost)) + " is needed";
+    }
+
+    for (uint32_t i = 0; i < spell.cost_count; i++) {
+        costs.push_back(ElementAt(spell.costs, step, i));
+
+        if (costs.back().struct_size != step) {
+            return "its costs do not have the same struct_size";
+        }
+
+        if (const std::string reason = WhyRefused(costs.back()); !reason.empty()) {
+            return "of cost " + std::to_string(i) + ", " + reason;
+        }
+    }
+
+    return {};
+}
+
+/// Why the spell cannot be taken; empty when it can, its effects and costs then being in `parts`.
+std::string WhyRefused(const ext_spell& spell, Parts& parts) {
     if (spell.id < 1 || spell.id > static_cast<int32_t>(EXT_SPELL_ID_MOST)) {
         return "its number is out of 1 to " + std::to_string(EXT_SPELL_ID_MOST);
     }
@@ -141,17 +205,8 @@ std::string WhyRefused(const ext_spell& spell, Effects& effects) {
         return "it was given already";
     }
 
-    if (spell.power_type != POWER_TYPE_HEALTH && (spell.power_type < 0 || spell.power_type >= NUM_POWER_TYPES)) {
-        return "its power_type is " + std::to_string(spell.power_type);
-    }
-
-    // Also for one that is no number.
-    if (!(std::fabs(spell.power_cost_percent) <= MOST_PERCENT)) {
-        return "its power_cost_percent is no percentage";
-    }
-
-    if (spell.class_mask[NUM_SPELL_CLASSES_MASK]) {
-        return "it has a fourth word in its class_mask, this client takes three";
+    if (std::string reason = ReadCosts(spell, parts.costs); !reason.empty()) {
+        return reason;
     }
 
     if (!std::isfinite(spell.speed)) {
@@ -162,12 +217,16 @@ std::string WhyRefused(const ext_spell& spell, Effects& effects) {
         return "its range is no number";
     }
 
-    if (std::string reason = ReadEffects(spell, effects); !reason.empty()) {
+    if (std::string reason = ReadEffects(spell, parts.effects); !reason.empty()) {
         return reason;
     }
 
+    if (parts.effects.empty()) {
+        return {};
+    }
+
     // The two lists of the spell book that the first effect names a place of.
-    const ext_spell_effect& first = effects[0];
+    const ext_spell_effect& first = parts.effects.front();
 
     if (first.effect == SPELL_EFFECT_LANGUAGE && (first.misc_value < 0 || first.misc_value > g_table<LanguagesRec>.MaxId())) {
         return "it teaches the language " + std::to_string(first.misc_value) + ", which there is not";
@@ -180,7 +239,66 @@ std::string WhyRefused(const ext_spell& spell, Effects& effects) {
     return {};
 }
 
-SpellValues ValuesOf(const ext_spell& spell, const Effects& effects) {
+/// Flags of the header into the words of the record.
+template <size_t COUNT>
+void Copy(int32_t (&to)[COUNT], const uint32_t (&from)[COUNT]) {
+    std::ranges::transform(from, to, [](uint32_t word) { return static_cast<int32_t>(word); });
+}
+
+template <size_t COUNT>
+void Copy(int32_t (&to)[COUNT], const int32_t (&from)[COUNT]) {
+    std::ranges::copy(from, to);
+}
+
+SpellEffect EffectOf(const ext_spell_effect& given) {
+    SpellEffect effect = {
+        .kind = given.effect,
+        .dieSides = given.die_sides,
+        .pointsPerLevel = given.points_per_level,
+        .basePoints = given.base_points,
+        .mechanic = given.mechanic,
+        .targetA = static_cast<SPELL_IMPLICIT_TARGET>(given.target_a),
+        .targetB = static_cast<SPELL_IMPLICIT_TARGET>(given.target_b),
+        .radiusIndex = 0,
+        .aura = given.aura,
+        .auraPeriod = given.aura_period,
+        .amplitude = given.amplitude,
+        .chainTargets = given.chain_targets,
+        .item = given.item,
+        .misc = given.misc_value,
+        .miscB = given.misc_value_b,
+        .triggerSpell = given.trigger_spell,
+        .pointsPerCombo = given.points_per_combo,
+        .classMask = {},
+        .chainAmplitude = given.chain_amplitude,
+        .bonusCoefficient = given.bonus_coefficient,
+    };
+    Copy(effect.classMask, given.class_mask);
+    return effect;
+}
+
+std::optional<SpellRadiusRec> RadiusOf(const ext_spell_effect& given) {
+    if (!(given.has & EXT_SPELL_EFFECT_RADIUS)) {
+        return std::nullopt;
+    }
+
+    return SpellRadiusRec{ .m_ID = 0, .m_radius = given.radius, .m_radiusPerLevel = given.radius_per_level, .m_radiusMax = given.radius_most };
+}
+
+SpellCost CostOf(const ext_spell_cost& given) {
+    return {
+        .powerType = given.power_type,
+        .cost = given.cost,
+        .costPerLevel = given.cost_per_level,
+        .costPercent = static_cast<int32_t>(std::round(given.cost_percent)),
+        .perSecond = given.per_second,
+        .perSecondPerLevel = given.per_second_per_level,
+        .requiredAura = given.required_aura,
+        .text = s_texts.Keep(given.text),
+    };
+}
+
+SpellValues ValuesOf(const ext_spell& spell, const Parts& parts) {
     SpellValues values;
 
     if (spell.has & EXT_SPELL_CAST_TIME) {
@@ -202,13 +320,12 @@ SpellValues ValuesOf(const ext_spell& spell, const Effects& effects) {
         };
     }
 
-    for (size_t i = 0; i < effects.size(); i++) {
-        const ext_spell_effect& effect = effects[i];
-
-        if (effect.has & EXT_SPELL_EFFECT_RADIUS) {
-            values.radii[i] = { .m_ID = 0, .m_radius = effect.radius, .m_radiusPerLevel = effect.radius_per_level, .m_radiusMax = effect.radius_most };
-        }
-    }
+    values.effects.reserve(parts.effects.size());
+    values.radii.reserve(parts.effects.size());
+    values.costs.reserve(parts.costs.size());
+    std::ranges::transform(parts.effects, std::back_inserter(values.effects), EffectOf);
+    std::ranges::transform(parts.effects, std::back_inserter(values.radii), RadiusOf);
+    std::ranges::transform(parts.costs, std::back_inserter(values.costs), CostOf);
 
     // As scripts write the number of a file.
     values.icon = spell.icon_file ? std::to_string(spell.icon_file) : "";
@@ -216,44 +333,7 @@ SpellValues ValuesOf(const ext_spell& spell, const Effects& effects) {
     return values;
 }
 
-/// Flags of the header into the words of the record, which may have fewer: the others are 0.
-template <size_t COUNT, size_t GIVEN>
-void Copy(int32_t (&to)[COUNT], const uint32_t (&from)[GIVEN]) {
-    static_assert(COUNT <= GIVEN);
-    std::ranges::transform(std::span(from).template first<COUNT>(), to, [](uint32_t word) { return static_cast<int32_t>(word); });
-}
-
-template <size_t COUNT>
-void Copy(int32_t (&to)[COUNT], const int32_t (&from)[COUNT]) {
-    std::ranges::copy(from, to);
-}
-
-void PutEffect(const ext_spell_effect& effect, size_t place, SpellRec& row) {
-    row.m_effect[place] = effect.effect;
-    row.m_effectAura[place] = effect.aura;
-    row.m_effectBasePoints[place] = effect.base_points;
-    row.m_effectDieSides[place] = effect.die_sides;
-    row.m_effectRealPointsPerLevel[place] = effect.points_per_level;
-    row.m_effectPointsPerCombo[place] = effect.points_per_combo;
-    row.m_effectBonusCoefficient[place] = effect.bonus_coefficient;
-    row.m_implicitTargetA[place] = static_cast<SPELL_IMPLICIT_TARGET>(effect.target_a);
-    row.m_implicitTargetB[place] = static_cast<SPELL_IMPLICIT_TARGET>(effect.target_b);
-    row.m_effectChainTargets[place] = effect.chain_targets;
-    row.m_effectChainAmplitude[place] = effect.chain_amplitude;
-    row.m_effectAuraPeriod[place] = effect.aura_period;
-    row.m_effectAmplitude[place] = effect.amplitude;
-    row.m_effectMechanic[place] = effect.mechanic;
-    row.m_effectMiscValue[place] = effect.misc_value;
-    row.m_effectMiscValueB[place] = effect.misc_value_b;
-    row.m_effectItemType[place] = effect.item;
-    row.m_effectTriggerSpell[place] = effect.trigger_spell;
-
-    // One array for each effect, which holds the words of its mask.
-    int32_t(*const masks[])[NUM_SPELL_CLASSES_MASK] = { &row.m_effectSpellClassMaskA, &row.m_effectSpellClassMaskB, &row.m_effectSpellClassMaskC };
-    Copy(*masks[place], effect.class_mask);
-}
-
-SpellRec RowOf(const ext_spell& spell, const Effects& effects) {
+SpellRec RowOf(const ext_spell& spell, const Parts& parts) {
     SpellRec row = {};
     row.m_ID = spell.id;
     row.m_name_lang = s_texts.Keep(spell.name);
@@ -286,12 +366,6 @@ SpellRec RowOf(const ext_spell& spell, const Effects& effects) {
     row.m_speed = spell.speed;
     row.m_spellMissileID = spell.missile;
 
-    row.m_powerType = spell.power_type;
-    row.m_manaCost = spell.power_cost;
-    row.m_manaCostPerLevel = spell.power_cost_per_level;
-    row.m_manaCostPct = static_cast<int32_t>(std::round(spell.power_cost_percent));
-    row.m_manaPerSecond = spell.power_per_second;
-    row.m_manaPerSecondPerLevel = spell.power_per_second_per_level;
     row.m_runeCostID = spell.rune_cost;
     row.m_powerDisplayID = spell.power_display;
 
@@ -345,11 +419,14 @@ SpellRec RowOf(const ext_spell& spell, const Effects& effects) {
     row.m_modalNextSpell = spell.modal_next_spell;
     row.m_descriptionVariablesID = spell.description_variables;
 
-    for (size_t i = 0; i < effects.size(); i++) {
-        PutEffect(effects[i], i, row);
-    }
-
-    row.m_given = &s_values.emplace_back(ValuesOf(spell, effects));
+    row.m_given = &s_values.emplace_back(ValuesOf(spell, parts));
+    const SpellCost& cost = row.m_given->costs.front();
+    row.m_powerType = cost.powerType;
+    row.m_manaCost = cost.cost;
+    row.m_manaCostPerLevel = cost.costPerLevel;
+    row.m_manaCostPct = cost.costPercent;
+    row.m_manaPerSecond = cost.perSecond;
+    row.m_manaPerSecondPerLevel = cost.perSecondPerLevel;
     return row;
 }
 
@@ -368,32 +445,75 @@ void Refuse(const std::string& what, const std::string& reason, uint32_t spells)
     Ecs::ExtensionHostLog(EXT_LOG_ERROR, ("rows: " + what + " refused: " + reason).c_str());
 }
 
+/// The first struct of a spell ended with description_variables. What was added since counts as 0 in it.
+constexpr size_t FIRST_SIZE = offsetof(ext_spell, costs);
+
+/// Why the spells of a call cannot be read at all; empty when they can.
+std::string WhyUnread(const ext_spell& first) {
+    if (first.struct_size >= FIRST_SIZE) {
+        return {};
+    }
+
+    return "struct_size is " + std::to_string(first.struct_size) + ", at least " + std::to_string(FIRST_SIZE) + " is needed";
+}
+
+/// Why a spell that was copied is not taken; empty when it is in `row`.
+std::string Read(const ext_spell& spell, SpellRec& row) {
+    Parts parts;
+    std::string reason = WhyRefused(spell, parts);
+
+    if (reason.empty()) {
+        row = RowOf(spell, parts);
+    }
+
+    return reason;
+}
+
+/// Puts a spell that was copied in the list. Why not; empty when it was.
+std::string PutInList(const ext_spell& spell) {
+    SpellRec row = {};
+    std::string reason = Read(spell, row);
+
+    if (reason.empty()) {
+        s_taken.push_back(row);
+        s_takenIds.insert(spell.id);
+    }
+
+    return reason;
+}
+
 static_assert(EXT_SPELL_ID_MOST < Formats::GIVEN_IDS, "each number a spell may have is found at once");
 
 } // namespace
 
-uint32_t GivenSpells::Take(const ext_spell* spells, uint32_t count) {
-    const uint32_t step = spells->struct_size;
+std::string GivenSpells::Read(const ext_spell& spell, SpellRec& row) {
+    std::string reason = WhyUnread(spell);
+    return reason.empty() ? ::Read(ElementAt(&spell, spell.struct_size, 0), row) : "its " + reason;
+}
 
-    if (step < sizeof(ext_spell)) {
-        Refuse("the " + std::to_string(count) + " spells of a call are", "their struct_size is " + std::to_string(step) + ", at least " + std::to_string(sizeof(ext_spell)) + " is needed", count);
+std::string GivenSpells::TakeOne(const ext_spell& spell) {
+    std::string reason = WhyUnread(spell);
+    return reason.empty() ? PutInList(ElementAt(&spell, spell.struct_size, 0)) : "its " + reason;
+}
+
+uint32_t GivenSpells::Take(const ext_spell* spells, uint32_t count) {
+    if (const std::string reason = WhyUnread(*spells); !reason.empty()) {
+        Refuse("the " + std::to_string(count) + " spells of a call are", "their " + reason, count);
         return 0;
     }
 
+    const uint32_t step = spells->struct_size;
     uint32_t taken = 0;
 
     for (uint32_t i = 0; i < count; i++) {
         const ext_spell spell = ElementAt(spells, step, i);
-        Effects effects = {};
-        const std::string reason = spell.struct_size == step ? WhyRefused(spell, effects) : "its struct_size is not that of the first of the array";
+        const std::string reason = spell.struct_size == step ? PutInList(spell) : "its struct_size is not that of the first of the array";
 
         if (!reason.empty()) {
             Refuse("spell " + std::to_string(spell.id) + " is", reason, 1);
             continue;
         }
 
-        s_taken.push_back(RowOf(spell, effects));
-        s_takenIds.insert(spell.id);
         taken++;
     }
 

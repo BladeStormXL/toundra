@@ -3006,7 +3006,7 @@ void CGGameUI::SetCursorSpell(int32_t spellId) {
 
     const char* texture = nullptr;
 
-    if (spell->m_effect[0] == SPELL_EFFECT_ATTACK) {
+    if (spell->Effect(0).kind == SPELL_EFFECT_ATTACK) {
         texture = CGActionBar::GetAttackTexture();
     } else if ((spell->m_attributes & SPELL_ATTR0::SPELL_ATTR0_USES_RANGED_SLOT) && (spell->m_attributesExB & SPELL_ATTR2::SPELL_ATTR2_AUTO_REPEAT)) {
         texture = CGActionBar::GetRangedTexture();
@@ -3961,8 +3961,8 @@ void CGGameUI::TargetTradeItem() {
         return;
     }
 
-    for (uint32_t i = 0; i < NUM_SPELL_EFFECTS; i++) {
-        if (spell->m_effect[i] != SPELL_EFFECT_ENCHANT_ITEM) {
+    for (uint32_t i = 0; i < spell->Effects().size(); i++) {
+        if (spell->Effect(i).kind != SPELL_EFFECT_ENCHANT_ITEM) {
             continue;
         }
 
@@ -3973,7 +3973,7 @@ void CGGameUI::TargetTradeItem() {
         }
 
         const SpellItemEnchantmentRec* existing = g_table<SpellItemEnchantmentRec>.Find(current);
-        const SpellItemEnchantmentRec* replacement = g_table<SpellItemEnchantmentRec>.Find(spell->m_effectMiscValue[i]);
+        const SpellItemEnchantmentRec* replacement = g_table<SpellItemEnchantmentRec>.Find(spell->Effect(i).misc);
 
         if (existing && replacement) {
             FrameScript_SignalEvent(SCRIPT_EVENT_TRADE_REPLACE_ENCHANT, "%s%s", existing->m_name_lang, replacement->m_name_lang);
@@ -4384,8 +4384,8 @@ void CGGameUI::CastItemSpell(WOWGUID guid, int32_t confirmed) {
         return;
     }
 
-    for (uint32_t i = 0; i < NUM_SPELL_EFFECTS; i++) {
-        int32_t effect = spell->m_effect[i];
+    for (uint32_t i = 0; i < spell->Effects().size(); i++) {
+        int32_t effect = spell->Effect(i).kind;
 
         if (effect == SPELL_EFFECT_ENCHANT_ITEM || effect == SPELL_EFFECT_ENCHANT_ITEM_TEMPORARY || effect == SPELL_EFFECT_ENCHANT_ITEM_PRISMATIC) {
             if (Items::IsPetition(item)) {
@@ -4394,8 +4394,8 @@ void CGGameUI::CastItemSpell(WOWGUID guid, int32_t confirmed) {
 
             bool matchesSubclass = false;
 
-            if (spell->m_effectMiscValueB[i]) {
-                const ItemSubClassRec* subclass = ItemSubClasses::Find(ITEM_CLASS::ITEM_CLASS_TRADE_GOODS, spell->m_effectMiscValueB[i]);
+            if (spell->Effect(i).miscB) {
+                const ItemSubClassRec* subclass = ItemSubClasses::Find(ITEM_CLASS::ITEM_CLASS_TRADE_GOODS, spell->Effect(i).miscB);
 
                 if (subclass && subclass->m_subClassID == static_cast<int32_t>(Items::GetSubtypeID(item)) && subclass->m_classID == static_cast<int32_t>(Items::GetClassID(item))) {
                     matchesSubclass = true;
@@ -4412,7 +4412,7 @@ void CGGameUI::CastItemSpell(WOWGUID guid, int32_t confirmed) {
                 return;
             }
 
-            const SpellItemEnchantmentRec* enchant = g_table<SpellItemEnchantmentRec>.Find(spell->m_effectMiscValue[i]);
+            const SpellItemEnchantmentRec* enchant = g_table<SpellItemEnchantmentRec>.Find(spell->Effect(i).misc);
 
             if (enchant && (enchant->m_flags & ENCHANTMENT_FLAG_SOULBOUND) && !Items::IsBound(item) && !confirmed && Items::GetInventoryType(item)) {
                 CGGameUI::m_lastItemSpellTarget = item.Guid();
@@ -4422,7 +4422,7 @@ void CGGameUI::CastItemSpell(WOWGUID guid, int32_t confirmed) {
 
             ItemPurchaseData* purchase = item.State().m_purchaseData.get();
 
-            if (purchase && spell->m_effect[i] != SPELL_EFFECT_ENCHANT_ITEM_TEMPORARY && !confirmed && static_cast<int32_t>(purchase->m_purchasePlayedTime - Players::GetPlayedTime(ClntObjMgrGetActivePlayerObj()) + ItemPurchaseData::REFUND_PERIOD_SECONDS) > 0) {
+            if (purchase && spell->Effect(i).kind != SPELL_EFFECT_ENCHANT_ITEM_TEMPORARY && !confirmed && static_cast<int32_t>(purchase->m_purchasePlayedTime - Players::GetPlayedTime(ClntObjMgrGetActivePlayerObj()) + ItemPurchaseData::REFUND_PERIOD_SECONDS) > 0) {
                 CGGameUI::m_lastItemSpellTarget = item.Guid();
                 FrameScript_SignalEvent(SCRIPT_EVENT_END_REFUND, "%d", END_REFUND_TYPE_ITEM_SPELL);
                 return;
@@ -4431,7 +4431,7 @@ void CGGameUI::CastItemSpell(WOWGUID guid, int32_t confirmed) {
             if (Items::IsBound(item) && !Items::IsBoundForTrade(item) && !confirmed) {
                 const SpellItemEnchantmentRec* boundEnchant;
 
-                if (spell->m_effect[i] != SPELL_EFFECT_ENCHANT_ITEM_TEMPORARY || ((boundEnchant = g_table<SpellItemEnchantmentRec>.Find(spell->m_effectMiscValue[i])) && (boundEnchant->m_flags & ENCHANTMENT_FLAG_SOULBOUND))) {
+                if (spell->Effect(i).kind != SPELL_EFFECT_ENCHANT_ITEM_TEMPORARY || ((boundEnchant = g_table<SpellItemEnchantmentRec>.Find(spell->Effect(i).misc)) && (boundEnchant->m_flags & ENCHANTMENT_FLAG_SOULBOUND))) {
                     CGGameUI::m_lastItemSpellTarget = item.Guid();
                     FrameScript_SignalEvent(SCRIPT_EVENT_END_BOUND_TRADEABLE, "%s", "itemenchant");
                     return;
@@ -4447,7 +4447,7 @@ void CGGameUI::CastItemSpell(WOWGUID guid, int32_t confirmed) {
                 }
             }
 
-            uint32_t slot = spell->m_effect[i] != SPELL_EFFECT_ENCHANT_ITEM;
+            uint32_t slot = spell->Effect(i).kind != SPELL_EFFECT_ENCHANT_ITEM;
 
             if (!Items::IsPetition(item)) {
                 int32_t existingId = item.Fields().m_itemFieldEnchantment[slot].id;
@@ -4466,7 +4466,7 @@ void CGGameUI::CastItemSpell(WOWGUID guid, int32_t confirmed) {
             }
         }
 
-        effect = spell->m_effect[i];
+        effect = spell->Effect(i).kind;
 
         if (effect != SPELL_EFFECT_PROSPECTING && effect != SPELL_EFFECT_MILLING) {
             continue;
@@ -4477,7 +4477,7 @@ void CGGameUI::CastItemSpell(WOWGUID guid, int32_t confirmed) {
             return;
         }
 
-        if (spell->m_effect[i] == SPELL_EFFECT_MILLING && !(Items::GetItemStaticFlags(item, 0) & ITEM_STATIC_FLAGS::ITEM_FLAG_IS_MILLABLE)) {
+        if (spell->Effect(i).kind == SPELL_EFFECT_MILLING && !(Items::GetItemStaticFlags(item, 0) & ITEM_STATIC_FLAGS::ITEM_FLAG_IS_MILLABLE)) {
             Spell_C_SpellFailed(cast, spell, 16, -1, -1, false);
             return;
         }
@@ -11305,11 +11305,11 @@ static int32_t Script_IsDressableItem(lua_State* L) {
             continue;
         }
 
-        if (spell->m_effect[0] != SPELL_EFFECT_LEARN_SPELL) {
+        if (spell->Effect(0).kind != SPELL_EFFECT_LEARN_SPELL) {
             continue;
         }
 
-        int32_t learnedId = spell->m_effectTriggerSpell[0];
+        int32_t learnedId = spell->Effect(0).triggerSpell;
 
         if (!learnedId) {
             for (uint32_t j = 0; j < NUM_ITEM_SPELLS; j++) {
@@ -11322,12 +11322,12 @@ static int32_t Script_IsDressableItem(lua_State* L) {
 
         const SpellRec* learned = g_table<SpellRec>.Find(learnedId);
 
-        if (!learned || learned->m_effect[0] != SPELL_EFFECT_CREATE_ITEM) {
+        if (!learned || learned->Effect(0).kind != SPELL_EFFECT_CREATE_ITEM) {
             continue;
         }
 
         WOWGUID created = WOWGUID();
-        ItemStats_C* createdStats = g_itemDBCache.GetRecord(learned->m_effectItemType[0], created, nullptr, nullptr, false);
+        ItemStats_C* createdStats = g_itemDBCache.GetRecord(learned->Effect(0).item, created, nullptr, nullptr, false);
 
         if (createdStats && createdStats->m_inventoryType) {
             lua_pushnumber(L, 1.0);

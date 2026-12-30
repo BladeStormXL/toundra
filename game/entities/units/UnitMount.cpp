@@ -317,12 +317,12 @@ void Units::CancelShapeshiftForMount(Unit unit) {
             continue;
         }
 
-        for (uint32_t effect = 0; effect < NUM_SPELL_EFFECTS; effect++) {
-            if (spell->m_effectAura[effect] != SPELL_AURA_MOD_SHAPESHIFT) {
+        for (uint32_t effect = 0; effect < spell->Effects().size(); effect++) {
+            if (spell->Effect(effect).aura != SPELL_AURA_MOD_SHAPESHIFT) {
                 continue;
             }
 
-            const SpellShapeshiftFormRec* form = g_table<SpellShapeshiftFormRec>.Find(spell->m_effectMiscValue[effect]);
+            const SpellShapeshiftFormRec* form = g_table<SpellShapeshiftFormRec>.Find(spell->Effect(effect).misc);
 
             if (!form) {
                 continue;
