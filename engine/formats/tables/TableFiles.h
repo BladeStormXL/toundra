@@ -13,7 +13,8 @@ namespace Formats {
  *     static constexpr Formats::TableFiles FILES = { .newer = "SoundKit", .with = "SpellVisual", .neededBy = "SpellVisual" };
  *
  * Tables whose rows lead to each other are one group: beside a 3.3.5 row a newer one of another table says the wrong thing. `with` and
- * `neededBy` are names of other newer tables, and speak of the newer rows alone.
+ * `neededBy` are names of other newer tables, and speak of the newer rows alone. A table has no `neededBy` when only a part is missed
+ * without it: who reads a row that names one of its rows then leaves that part out, and takes no 3.3.5 row of the same number.
  */
 struct TableFiles {
     const char* stock = nullptr;    ///< of the 3.3.5 client (.dbc)

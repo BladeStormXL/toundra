@@ -115,7 +115,7 @@ struct AnimationRow {
  * Not read: ForcedVariation, OverrideConfigFlags, BlendInTimeMs and BlendOutTimeMs, and a last one, 1 in every row at hand.
  */
 struct AnimKitSegmentRow {
-    static constexpr Formats::TableFiles FILES = { .newer = "AnimKitSegment", .with = "SpellVisual", .neededBy = "SpellVisual" };
+    static constexpr Formats::TableFiles FILES = { .newer = "AnimKitSegment", .with = "SpellVisual" };
 
     static constexpr int32_t NO_SEGMENT = -1;
     /// What starts it: the kit does or, after it, startConditionDelay.

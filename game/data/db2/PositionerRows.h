@@ -13,7 +13,7 @@
 
 /** Where a model stands: the first of its states. */
 struct PositionerRow {
-    static constexpr Formats::TableFiles FILES = { .newer = "Positioner", .with = "SpellVisual", .neededBy = "SpellVisual" };
+    static constexpr Formats::TableFiles FILES = { .newer = "Positioner", .with = "SpellVisual" };
 
     uint32_t id = 0;
     /// A PositionerStateRow.

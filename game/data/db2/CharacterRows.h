@@ -16,6 +16,10 @@
  *
  * CreatureExtraRow alone is filled from both files, each row from its own file, as the rows of CreatureRows.h.
  *
+ * Without the tables of its bones, of its extra models, of its other bodies, of the meshes an item changes and of what a helmet hides, a
+ * character is drawn without these; without CreatureDisplayInfoOption a creature takes the first choices. Without any other it would lack
+ * a part of itself, or be another one: the characters are then those of the 3.3.5 files.
+ *
  * A column that no reader follows is not read.
  */
 
@@ -358,7 +362,7 @@ struct CharacterConversionRow {
 
 /** The places a choice gives some bones of the model: the shape of a face. */
 struct CharacterBoneSetRow {
-    static constexpr Formats::TableFiles FILES = { .newer = "ChrCustomizationBoneSet", .with = "ChrModel", .neededBy = "ChrModel" };
+    static constexpr Formats::TableFiles FILES = { .newer = "ChrCustomizationBoneSet", .with = "ChrModel" };
 
     uint32_t id = 0;
     /// The file of the places.
@@ -379,7 +383,7 @@ struct CharacterBoneSetRow {
 
 /** A mesh of another model that a choice adds, which moves with the bones of the character. */
 struct CharacterSkinnedModelRow {
-    static constexpr Formats::TableFiles FILES = { .newer = "ChrCustomizationSkinnedModel", .with = "ChrModel", .neededBy = "ChrModel" };
+    static constexpr Formats::TableFiles FILES = { .newer = "ChrCustomizationSkinnedModel", .with = "ChrModel" };
 
     uint32_t id = 0;
     /// The file of the other model.
@@ -402,7 +406,7 @@ struct CharacterSkinnedModelRow {
 
 /** Another body a choice gives the character in place of the one of its model, as an orc that stands upright. */
 struct CharacterBodyRow {
-    static constexpr Formats::TableFiles FILES = { .newer = "ChrCustomizationCondModel", .with = "ChrModel", .neededBy = "ChrModel" };
+    static constexpr Formats::TableFiles FILES = { .newer = "ChrCustomizationCondModel", .with = "ChrModel" };
 
     uint32_t id = 0;
     /// The CreatureModelData row of the body, of the newer file.
@@ -420,7 +424,7 @@ struct CharacterBodyRow {
 
 /** A mesh of what a character wears that another one takes the place of: the cloak that leaves room for a tail. */
 struct CharacterItemGeosetRow {
-    static constexpr Formats::TableFiles FILES = { .newer = "ChrCustItemGeoModify", .with = "ChrModel", .neededBy = "ChrModel" };
+    static constexpr Formats::TableFiles FILES = { .newer = "ChrCustItemGeoModify", .with = "ChrModel" };
 
     uint32_t id = 0;
     uint32_t group = 0;
@@ -537,7 +541,7 @@ struct CreatureItemRow {
  * the name of its skin; the newer one gives its skin by number, and its look by choices (CreatureChoiceRow).
  */
 struct CreatureExtraRow {
-    static constexpr Formats::TableFiles FILES = { .stock = "CreatureDisplayInfoExtra", .newer = "CreatureDisplayInfoExtra", .with = "CreatureDisplayInfo", .neededBy = "CreatureDisplayInfo" };
+    static constexpr Formats::TableFiles FILES = { .stock = "CreatureDisplayInfoExtra", .newer = "CreatureDisplayInfoExtra", .with = "CreatureDisplayInfo" };
     static constexpr uint32_t ITEMS = 11;
 
     enum FLAGS : uint32_t {

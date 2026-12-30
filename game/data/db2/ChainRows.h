@@ -14,7 +14,7 @@
  * its own columns; a member the file has no column for keeps the value given here.
  */
 struct SpellChainRow {
-    static constexpr Formats::TableFiles FILES = { .stock = "SpellChainEffects", .newer = "SpellChainEffects", .with = "SpellVisual", .neededBy = "SpellVisual" };
+    static constexpr Formats::TableFiles FILES = { .stock = "SpellChainEffects", .newer = "SpellChainEffects", .with = "SpellVisual" };
 
     static constexpr uint32_t MOST_TEXTURES = 3;
     static constexpr uint32_t MOST_NEXT = 11;
@@ -230,7 +230,7 @@ struct SpellChainRow {
 
 /** The beam of a newer kit: a chain with ends of its own. */
 struct BeamEffectRow {
-    static constexpr Formats::TableFiles FILES = { .newer = "BeamEffect", .with = "SpellVisual", .neededBy = "SpellVisual" };
+    static constexpr Formats::TableFiles FILES = { .newer = "BeamEffect", .with = "SpellVisual" };
 
     enum Flags : uint32_t {
         FLAG_LASTS = 0x1,           ///< until its event ends, else as long as its chain says
@@ -275,7 +275,7 @@ struct BeamEffectRow {
 
 /** A place from another: a way, a turn and a size. */
 struct TransformMatrixRow {
-    static constexpr Formats::TableFiles FILES = { .newer = "TransformMatrix", .with = "SpellVisual", .neededBy = "SpellVisual" };
+    static constexpr Formats::TableFiles FILES = { .newer = "TransformMatrix", .with = "SpellVisual" };
 
     uint32_t id = 0;
     float position[3] = {};

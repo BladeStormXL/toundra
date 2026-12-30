@@ -832,8 +832,13 @@ void ShowModel(const NewerVisuals::Moment& moment, const SpellVisualEventRow& ro
     s_counts.models++;
 }
 
+/// Whether there is the sound a newer row names. Without newer sounds there is none: a 3.3.5 one of the same number may be another.
+bool HasSound(uint32_t soundId) {
+    return !g_table<SoundKitRow>.NewerRows().empty() && SI2::SoundKitExists(static_cast<int32_t>(soundId));
+}
+
 void PlaySound(const NewerVisuals::Moment& moment, const SpellVisualEventRow& row, uint32_t soundId, const Where& where) {
-    if (!SI2::SoundKitExists(static_cast<int32_t>(soundId))) {
+    if (!HasSound(soundId)) {
         LeftOut(NewerVisuals::REASON_SOUND_MISSING, soundId, "the sound");
         return;
     }
@@ -1755,7 +1760,7 @@ void ShowMissile(Unit caster, RunningNewerVisuals::Flight& flight, const NewerVi
     }
 
     const int32_t soundId = static_cast<int32_t>(missile.soundId);
-    const bool sounds = soundId && SI2::SoundKitExists(soundId);
+    const bool sounds = soundId && HasSound(missile.soundId);
     const bool overGround = (missile.flags & SpellVisualMissileRow::FLAG_FOLLOWS_GROUND) != 0;
 
     if (missile.missileMotionId || sounds || overGround) {

@@ -17,6 +17,11 @@
  * its missiles are the rows of a set (SpellVisualMissileRow); and a newer kit is a list of effects
  * (SpellVisualKitEffectRow), each of one type. The lists are played as lists (game/spells/NewerVisuals.h).
  *
+ * Without one of SpellVisualEvent, SpellVisualKit, SpellVisualKitEffect, SpellVisualKitModelAttach, SpellVisualEffectName,
+ * SpellVisualMissile and SpellVisualAnim a spell would have no kit, no model, no missile or no gesture where the 3.3.5 rows give it one:
+ * the visuals are then those of the 3.3.5 file. Of any other table that nobody gives only what names its rows is left out: the
+ * procedures, the chains and the beams, the sounds, the kits of animations, the surfaces, the camera, the places a positioner works out.
+ *
  * These tables have hundreds of thousands of rows: a column no code reads is no member. Each type names those it leaves out, as
  * their public definitions do.
  */
@@ -357,7 +362,7 @@ struct SpellVisualAnimRow {
 
 /** A procedure of a kit: a kind, and four numbers whose meaning the kind gives. */
 struct SpellProceduralEffectRow {
-    static constexpr Formats::TableFiles FILES = { .newer = "SpellProceduralEffect", .with = "SpellVisual", .neededBy = "SpellVisual" };
+    static constexpr Formats::TableFiles FILES = { .newer = "SpellProceduralEffect", .with = "SpellVisual" };
     static constexpr uint32_t VALUES = 4;
 
     /// The kinds of the 3.3.5 kits keep their numbers (SPELL_VISUAL_CHAR_PROC); these are newer.
@@ -425,7 +430,7 @@ struct SpellVisualKitAreaModelRow {
  * MaxInstances, how many play at once; SoundMixGroupID.
  */
 struct SoundKitRow {
-    static constexpr Formats::TableFiles FILES = { .newer = "SoundKit", .with = "SpellVisual", .neededBy = "SpellVisual" };
+    static constexpr Formats::TableFiles FILES = { .newer = "SoundKit", .with = "SpellVisual" };
 
     /// Flags the public descriptions of the table name.
     enum Flags : uint32_t {

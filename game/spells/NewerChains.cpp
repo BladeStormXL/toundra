@@ -123,6 +123,11 @@ void Aim(const NewerVisuals::Moment& moment, bool inWorld, Asked& asked) {
     }
 }
 
+/// The rows of the chain a newer row names. Without newer chains there are none: a 3.3.5 one of the same number may be another.
+std::vector<const SpellChainRow*> RowsOf(uint32_t chainId) {
+    return g_table<SpellChainRow>.NewerRows().empty() ? std::vector<const SpellChainRow*>() : CLightning::ChainsOf(chainId);
+}
+
 C3Vector OffsetOf(uint32_t matrixId) {
     const TransformMatrixRow* matrix = matrixId ? g_table<TransformMatrixRow>.Find(matrixId) : nullptr;
     return matrix ? C3Vector(matrix->position[0], matrix->position[1], matrix->position[2]) : C3Vector();
@@ -170,7 +175,7 @@ Asked NewerChains::OfBeam(const NewerVisuals::Moment& moment, uint32_t beamId, b
 std::vector<uint32_t> NewerChains::SoundsOf(uint32_t chainId) {
     std::vector<uint32_t> sounds;
 
-    for (const SpellChainRow* chain : CLightning::ChainsOf(chainId)) {
+    for (const SpellChainRow* chain : RowsOf(chainId)) {
         if (chain->soundKitId && std::ranges::find(sounds, chain->soundKitId) == sounds.end()) {
             sounds.push_back(chain->soundKitId);
         }
@@ -191,7 +196,7 @@ NewerChains::Held::Held(CEffect& effect, Asked asked, uint32_t now) : m_effect(&
         this->m_lines.push_back(line);
     }
 
-    for (const SpellChainRow* row : CLightning::ChainsOf(this->m_asked.chainId)) {
+    for (const SpellChainRow* row : RowsOf(this->m_asked.chainId)) {
         const std::shared_ptr<const ChainTextures> textures = ChainTextures::Of(*row);
 
         for (uint32_t line = 0; textures && line < this->m_lines.size(); line++) {

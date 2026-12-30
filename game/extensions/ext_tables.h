@@ -3738,9 +3738,10 @@ typedef struct ext_models_api {
  * file once, and keep nothing nobody asked for: the player waits.
  *
  * Tables whose rows lead to each other count together, for a newer row beside a 3.3.5 one of another table says the wrong thing. So a
- * table that is not given, for any reason, use_newer of "rows" among them, takes with it those that need it, and those that are wrong
- * without it: the client lets go what it was given of them, and says in one line what was missing. After a fault that keeps you from
- * going on, answer EXT_TABLE_NONE for all that is still to come: what was given stays, by whole groups.
+ * table that is not given, for any reason, use_newer of "rows" among them, takes with it those that need it, and those that would be
+ * drawn wrong without it: the client lets go what it was given of them, and says in one line what was missing. Where the rest is right
+ * without it, only the parts that name its rows are left out: a spell without its beam or its sound is still the newer one. After a
+ * fault that keeps you from going on, answer EXT_TABLE_NONE for all that is still to come: what was given stays, by whole groups.
  *
  * What the rows are is for the giver to say, with these rules:
  * - each number of a row once. When it is there twice the first one counts, and of two files that of the language of the client

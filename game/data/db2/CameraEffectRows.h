@@ -126,7 +126,7 @@ struct CameraEffectEntryRow {
 
 /** A curve: its points are the CurvePoint rows that name it. Of those of the file the client keeps the ones another row names. */
 struct CurveRow {
-    static constexpr Formats::TableFiles FILES = { .newer = "Curve", .with = "CameraEffectEntry" };
+    static constexpr Formats::TableFiles FILES = { .newer = "Curve", .with = "SpellVisual" };
 
     /// How the points are joined.
     enum Type : uint32_t {
