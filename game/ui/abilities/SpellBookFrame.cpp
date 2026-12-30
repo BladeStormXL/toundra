@@ -426,14 +426,7 @@ void CGSpellBook::AddKnownSpell(int32_t spellId, BOOL notify, int32_t learned) {
     }
 
     if (!(spell->m_attributesExB & SPELL_ATTR2::SPELL_ATTR2_NO_SHAPESHIFT_UI)) {
-        bool shapeshift = false;
-
-        for (uint32_t i = 0; i < spell->Effects().size(); i++) {
-            if (spell->Effect(i).aura == SPELL_AURA_MOD_SHAPESHIFT || (spell->m_attributesExB & SPELL_ATTR2::SPELL_ATTR2_USE_SHAPESHIFT_BAR)) {
-                shapeshift = true;
-                break;
-            }
-        }
+        const bool shapeshift = (spell->m_attributesExB & SPELL_ATTR2::SPELL_ATTR2_USE_SHAPESHIFT_BAR) || std::ranges::any_of(spell->Effects(), [](const SpellEffect& effect) { return effect.aura == SPELL_AURA_MOD_SHAPESHIFT; });
 
         if (shapeshift) {
             Player player = ClntObjMgrGetActivePlayerObj();
