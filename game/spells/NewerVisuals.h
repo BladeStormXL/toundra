@@ -56,6 +56,9 @@ enum MISS_REASON : int32_t;
  * A chain or a beam goes from the caster to others: NewerChains.h. One for an aura is of who gave the aura, and ends
  * with his: a unit that bears the same aura of two casters is tied to both.
  *
+ * Models that come down over an area, as the arrows of a volley, are over the circle the spell reaches: AreaModels.h. A kit on a unit has
+ * no such place, and leaves them out.
+ *
  * What the player asks to see less of. When a kit or a missile starts, SpellDensity.h says whether it shows whole, less visible, not at all, or
  * whether another one plays in its place. What is not shown still sounds, moves its unit and arrives.
  *
@@ -112,6 +115,7 @@ struct Counts {
     uint32_t procedures = 0;
     uint32_t surfaces = 0;   ///< effects on the surface of a model: MaterialEffects.h
     uint32_t chains = 0;     ///< by a procedure or by a beam
+    uint32_t rains = 0;      ///< models that come down over an area: AreaModels.h
     uint32_t missiles = 0;
     uint32_t ended = 0;      ///< effects ended by a moment
     uint32_t later = 0;      ///< starts and ends put off by a delay

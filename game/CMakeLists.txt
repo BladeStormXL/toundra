@@ -210,6 +210,7 @@ add_library(Magic STATIC
     spells/ItemCooldowns.cpp
     spells/KitSounds.cpp
     spells/KitVariation.cpp
+    spells/AreaModels.cpp
     spells/MaterialEffects.cpp
     spells/Spell.cpp
     spells/SpellAmounts.cpp
@@ -225,7 +226,6 @@ add_library(Magic STATIC
     spells/Positioners.cpp
     spells/UnitAnimKits.cpp
     spells/SpellVisuals.cpp
-    spells/SpellVisuals_CVar.cpp
     spells/Spell_C.cpp
 )
 

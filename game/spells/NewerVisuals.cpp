@@ -15,6 +15,7 @@
 #include "engine/platform/TimeManager.h"
 #include "engine/storm/storm.h"
 #include "game/data/db2/Animations.h"
+#include "game/data/records/SpellRadiusRec.h"
 #include "game/data/records/SpellRec.h"
 #include "game/ecs/Ecs.h"
 #include "game/entities/effects/Effect_C.h"
@@ -25,6 +26,8 @@
 #include "game/entities/effects/ViolenceLevels.h"
 #include "game/entities/manager/ObjectMgrClient.h"
 #include "game/entities/movement/Movement_C.h"
+#include "game/entities/objects/DynamicObject.h"
+#include "game/entities/objects/DynamicObjects.h"
 #include "game/entities/objects/Object_C.h"
 #include "game/entities/units/UnitCombatLog_C.h"
 #include <cstdint>
@@ -47,10 +50,12 @@
 #include "game/entities/units/UnitMotion.h"
 #include "game/entities/units/UnitSpellRules.h"
 #include "game/entities/units/UnitWeapons.h"
+#include "game/spells/AreaModels.h"
 #include "game/spells/NewerChains.h"
 #include "game/spells/NewerMissiles.h"
 #include "game/spells/NewerProcedures.h"
 #include "game/spells/SpellEnums.h"
+#include "game/spells/Spell_C.h"
 #include "game/sound/SoundInterface2.h"
 #include "game/spells/KitSounds.h"
 #include "game/spells/KitVariation.h"
@@ -1058,6 +1063,8 @@ void EndEffect(CGObject_C* holder, CEffect* effect) {
 
 /// Ends at once what this row started for the spell of this caster on the object: before the row starts again.
 void Drop(CGObject_C* holder, const SpellVisualEventRow& row, uint32_t spellId, WOWGUID caster) {
+    AreaModels::End(holder->m_obj->m_guid, [&](const AreaModels::Origin& origin) { return origin.event == &row && origin.spellId == spellId && origin.caster == OwnerOf(row, caster); });
+
     for (CEffect* effect = holder->m_effectList; effect;) {
         CEffect* next = effect->m_next;
 
@@ -1176,6 +1183,79 @@ void ShowOnSurface(const NewerVisuals::Moment& moment, const SpellVisualEventRow
     }
 }
 
+/// How far around its place the spell reaches: that of the area on the ground, or the widest of its effects.
+float RadiusOf(const NewerVisuals::Moment& moment, const Where& where) {
+    if (const DynamicObject area = DynamicObject::From(where.holder)) {
+        return area.Fields().m_radius;
+    }
+
+    const SpellRec* const spell = g_table<SpellRec>.Find(static_cast<int32_t>(moment.spellId));
+    const Unit caster = UnitOf(ObjectOf(moment.caster));
+
+    if (!spell) {
+        return 0.0f;
+    }
+
+    const float level = caster ? static_cast<float>(static_cast<int32_t>(caster.Fields().unitFieldLevel)) : 0.0f;
+    float radius = 0.0f;
+
+    for (uint32_t effect = 0; effect < NUM_SPELL_EFFECTS; effect++) {
+        if (const SpellRadiusRec* const row = spell->RadiusRow(effect)) {
+            radius = std::max(radius, row->m_radius + level * row->m_radiusPerLevel);
+        }
+    }
+
+    int32_t flat = 0;
+    int32_t percent = 0;
+
+    // The client knows what changes the spells of its own player alone.
+    if (radius > 0.0f && caster && moment.caster == ClntObjMgrGetActivePlayer() && Spell_C_GetSpellModifiers(spell, SPELLMOD_RADIUS, flat, percent)) {
+        radius = (radius + static_cast<float>(flat)) * static_cast<float>(percent) * SPELL_PERCENT_TO_FRACTION;
+    }
+
+    return radius;
+}
+
+/// Lets the models of one row come down over the circle the spell reaches.
+void ShowOverArea(const NewerVisuals::Moment& moment, const SpellVisualEventRow& row, uint32_t rowId, float seen, const Where& where) {
+    const SpellVisualKitAreaModelRow* const model = g_table<SpellVisualKitAreaModelRow>.Find(rowId);
+
+    if (!model) {
+        LeftOut(NewerVisuals::REASON_ROW_MISSING, rowId, "the row of models over an area");
+        return;
+    }
+
+    AreaModels::Asked asked;
+    asked.file = FileKey(model->modelFile);
+
+    if (asked.file.IsEmpty() || !SFile::FileExists(asked.file)) {
+        LeftOut(NewerVisuals::REASON_MODEL_MISSING, model->modelFile, "over an area, the model file");
+        return;
+    }
+
+    const auto sane = [](float value, float most) { return std::isfinite(value) ? std::clamp(value, 0.0f, most) : 0.0f; };
+    asked.place = where.place;
+    asked.transport = where.transport;
+    asked.radius = sane(RadiusOf(moment, where), 100.0f);
+    asked.facing = FacingOf(where.holder);
+    asked.scale = model->scale > 0.0f ? sane(model->scale, 100.0f) : 1.0f;
+    asked.seen = seen;
+    asked.rate = sane(model->rate, 10000.0f);
+    asked.spacing = sane(model->spacing, 1000.0f);
+    asked.lifeMs = model->life;
+    asked.lasts = !OneShot(row);
+    asked.origin.event = &row;
+    asked.origin.spellId = moment.spellId;
+    asked.origin.caster = OwnerOf(row, moment.caster);
+    asked.origin.holder = where.holder->m_obj->m_guid;
+
+    if (AreaModels::Start(asked)) {
+        s_counts.rains++;
+    } else {
+        LeftOut(NewerVisuals::REASON_PROCEDURE, SPELL_VISUAL_CHAR_PROC_BLIZZARD, "without an end, the kind of procedure");
+    }
+}
+
 /// Shows a procedure of a kit on the unit the event is on. One at a place has no unit. Of a kit that is less visible only the chains and the
 /// light over the body are: the trails of the weapons, the tints, the flashes and the opacity of the unit keep their full strength.
 ///
@@ -1192,6 +1272,13 @@ void PlayProcedure(const NewerVisuals::Moment& moment, const SpellVisualEventRow
         }
     } else if (kit.IsLeftOut()) {
         return;
+    } else if (procedure->type == SPELL_VISUAL_CHAR_PROC_BLIZZARD && where.inWorld) {
+        // Up to two rows; a value that names none is no whole number above 0.
+        for (const float value : { procedure->value[0], procedure->value[1] }) {
+            if (value >= 1.0f && value < 1.0e6f) {
+                ShowOverArea(moment, row, static_cast<uint32_t>(value), kit.seen, where);
+            }
+        }
     } else if (MaterialEffects::Plays(SpellVisualKitEffectRow::TYPE_PROCEDURE, procedureId)) {
         ShowOnSurface(moment, row, SpellVisualKitEffectRow::TYPE_PROCEDURE, procedureId, kit.seen, where);
     } else if (!unit || !NewerProcedures::Plays(*procedure)) {
@@ -1439,6 +1526,7 @@ void EndOn(CGObject_C* holder, uint32_t spellId, WOWGUID caster, const Test& tes
     s_counts.ended += MaterialEffects::End(holder, [&](const MaterialEffects::Origin& origin, bool endless) { return isOf(origin) && test(*origin.event, endless); });
     // The strokes of a trail end by themselves.
     s_counts.ended += NewerTrails::End(holder->m_obj->m_guid, [&](const NewerTrails::Origin& origin) { return isOf(origin) && test(*origin.event, false); });
+    s_counts.ended += AreaModels::End(holder->m_obj->m_guid, [&](const AreaModels::Origin& origin) { return isOf(origin) && test(*origin.event, false); });
 }
 
 /// Of an aura the unit has of another caster too, ends the chains to the caster whose aura goes.
@@ -1961,6 +2049,7 @@ std::string NewerVisuals::Describe() {
     add("models shown", s_counts.models);
     add("sounds played", s_counts.sounds);
     add("chains shown", s_counts.chains);
+    add("models over an area shown", s_counts.rains);
     add("animations played", s_counts.animations);
     add("shakes of the camera", s_counts.shakes);
     add("procedures shown", s_counts.procedures);
@@ -2535,6 +2624,7 @@ void NewerVisuals::Tick() {
 
 void NewerVisuals::Gone(CGObject_C* object) {
     MaterialEffects::Gone(object);
+    AreaModels::End(object->m_obj->m_guid, [](const AreaModels::Origin&) { return true; });
 
     if (object->m_entity && Ecs::BoxOf(object->m_entity, Ecs::BOX_NEWER_VISUALS)) {
         Ecs::BoxRelease(object->m_entity, Ecs::BOX_NEWER_VISUALS);

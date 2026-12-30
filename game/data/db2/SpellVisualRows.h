@@ -386,6 +386,40 @@ struct SpellProceduralEffectRow {
 };
 
 /**
+ * Copies of a model that come down over an area (game/spells/AreaModels.h): a procedure of kind SPELL_VISUAL_CHAR_PROC_BLIZZARD names one
+ * row with its value 0 and may name another with its value 1.
+ *
+ * Deduced from the values of the rows: the time is how long a copy stays, the rate how many come in a second, the spacing how far they are
+ * from one another. Not read: 1 flags whose meaning is not known.
+ */
+struct SpellVisualKitAreaModelRow {
+    static constexpr Formats::TableFiles FILES = { .newer = "SpellVisualKitAreaModel", .layout = 0x73AFF8E4, .with = "SpellVisual" };
+
+    uint32_t id = 0;
+    uint32_t modelFile = 0;
+    /// In milliseconds; 0: as long as the model says.
+    uint32_t life = 0;
+    /// 0: all at once.
+    float rate = 0.0f;
+    /// 0: anywhere in the area.
+    float spacing = 0.0f;
+    float scale = 1.0f;
+
+    static std::span<const Formats::RowColumn> NewerColumns() {
+        using enum Formats::ColumnKind;
+        static constexpr Formats::RowColumn COLUMNS[] = {
+            { offsetof(SpellVisualKitAreaModelRow, id), Formats::COLUMN_ID, 1, U32 },
+            { offsetof(SpellVisualKitAreaModelRow, modelFile), 0, 1, U32 },
+            { offsetof(SpellVisualKitAreaModelRow, life), 2, 1, U32, 16 },
+            { offsetof(SpellVisualKitAreaModelRow, rate), 3, 1, F32 },
+            { offsetof(SpellVisualKitAreaModelRow, spacing), 4, 1, F32 },
+            { offsetof(SpellVisualKitAreaModelRow, scale), 5, 1, F32 },
+        };
+        return COLUMNS;
+    }
+};
+
+/**
  * A sound of the newer table of sounds: how loud and how far. Its files are SoundKitEntry rows.
  *
  * Not read: 0 its type, 5 its echo, 7 to 10 how much louder, softer, higher and lower it may be, 11 the kind of speech, 12 its pitch, 13 the
