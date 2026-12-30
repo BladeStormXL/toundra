@@ -182,7 +182,7 @@ namespace ExtensionTables {
     }
 
     static int ApiSetAttackPolicy(uint32_t flags) {
-        if (!OnMainThread() || (flags & ~(EXT_ATTACK_KEEP_ASKED | EXT_ATTACK_SHOOT_MOVING))) {
+        if (!OnMainThread() || (flags & ~(EXT_ATTACK_KEEP_ASKED | EXT_ATTACK_SHOOT_MOVING | EXT_ATTACK_SHOTS_FIRST))) {
             return 0;
         }
 

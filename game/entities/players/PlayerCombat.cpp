@@ -325,7 +325,8 @@ void Players::CombatModeEnter(Player player, const WOWGUID& target, int32_t queu
     }
 
     if (asked == ATTACK_REQUEST_NONE) {
-        asked = contact ? ATTACK_REQUEST_MELEE : ATTACK_REQUEST_RANGED;
+        const bool shotsFirst = (ExtensionTables::g_attackPolicy & EXT_ATTACK_SHOTS_FIRST) != 0;
+        asked = contact && !shotsFirst ? ATTACK_REQUEST_MELEE : ATTACK_REQUEST_RANGED;
     }
 
     player.State().m_combatMode.m_request = asked;

@@ -3794,12 +3794,7 @@ static int32_t Script_GetComboPoints(lua_State* L) {
     double points = 0.0;
 
     if (unit == ClntObjMgrGetActivePlayer()) {
-        Player player = ClntObjMgrGetActivePlayerObj();
-        uint8_t classId = player ? player.Fields().classId : 0;
-
-        if (!player || classId == CLASS_ROGUE || classId == CLASS_DRUID) {
-            points = CGGameUI::GetComboPoints(target);
-        }
+        points = CGGameUI::GetComboPoints(target);
     } else if (unit == CGPetInfo::GetPet(0)) {
         points = CGPetInfo::GetComboPoints(target);
     }

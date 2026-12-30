@@ -2508,6 +2508,7 @@ typedef struct ext_variables_api {
 
 #define EXT_ATTACK_KEEP_ASKED 1u   /* the fight stays with the shots or the blows the player asked for */
 #define EXT_ATTACK_SHOOT_MOVING 2u /* the first shot does not wait for the player to stand still */
+#define EXT_ATTACK_SHOTS_FIRST 4u  /* with KEEP_ASKED: an attack that does not say which kind goes to the shots, at contact too */
 
 typedef struct ext_spells_api {
     uint32_t struct_size;
@@ -2598,7 +2599,11 @@ typedef struct ext_spells_api {
      * target. The server decides: one that lets nobody shoot on the move holds the shot until the player stops. It does nothing
      * for a mounted player, whom the shot takes off the mount: that one still has to stand still.
      *
-     * Neither starts a fight: that still takes a press, and an action a script may not do stays refused to it.
+     * EXT_ATTACK_SHOTS_FIRST, with EXT_ATTACK_KEEP_ASKED and nothing without it: what goes by the distance above asks for the shots at
+     * any distance. Attack and a melee ability still ask for the blows. A client that does not know the flag refuses the whole call:
+     * ask again without it.
+     *
+     * None starts a fight: that still takes a press, and an action a script may not do stays refused to it.
      *
      * 1, or 0 with nothing changed for an unknown flag.
      */
