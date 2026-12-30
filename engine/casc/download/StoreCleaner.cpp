@@ -15,6 +15,8 @@ constexpr uint32_t PART = 1 << 20;
 constexpr uint32_t LEAST_COST = 4096;
 /// A file is emptied when one byte in so many of it is dead: each byte won costs three that are copied at most.
 constexpr uint64_t DEAD_SHARE = 4;
+/// Left free beside what is copied, above what the store leaves free anyway: cleaning never brings a download to a full disk.
+constexpr uint64_t MARGIN = 256 << 20;
 constexpr uint64_t MOST_TEXT = 1 << 20;
 
 /** What the store has, for who reads the lists of a build. It keeps in mind which ones were read. */
@@ -228,7 +230,7 @@ bool StoreCleaner::TakeNext() {
         this->m_waiting.pop_front();
 
         // What is emptied leaves the disk at the next start only: no more than one file's room is taken meanwhile.
-        if (this->m_copied + alive > this->m_store.m_options.fileSize || this->m_store.GetRoom() < alive) {
+        if (this->m_copied + alive > this->m_store.m_options.fileSize || (alive && this->m_store.GetRoom() < alive + MARGIN)) {
             continue;
         }
 
@@ -377,7 +379,23 @@ void StoreCleaner::Retire() {
         }
     }
 
-    target->unnamed.push_back(StoreRecord::RetiredOf(from.number, index));
+    // It is known before the file that said it may go.
+    if (!store.Settle()) {
+        this->End("the disk does not take more");
+        return;
+    }
+
+    // Where all of it that lives is now, whichever start copied it, and the file that says so.
+    std::set<uint32_t> keepers = { target->number };
+
+    for (const Piece& piece : store.m_pieces) {
+        if (const Piece* const other = piece.file == &from && this->m_living->Has(piece.id) ? store.Find(piece.id) : nullptr) {
+            keepers.insert(other->file->number);
+        }
+    }
+
+    const std::vector<StoreRecord> marks = StoreRecord::RetiredOf(from.number, index, keepers);
+    target->unnamed.insert(target->unnamed.end(), marks.begin(), marks.end());
 
     if (!store.Settle()) {
         std::erase_if(target->unnamed, [](const StoreRecord& record) { return record.kind == StoreRecord::RETIRED; });

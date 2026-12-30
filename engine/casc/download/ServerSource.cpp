@@ -137,6 +137,8 @@ class ServerSource::StoredFile : public SourceFile {
             const Piece* const piece = this->m_source.m_store.Find(this->m_piece.id);
 
             if (piece && piece->good.load(std::memory_order_acquire) >= at + out.size()) {
+                this->m_source.m_store.NoteRead();
+
                 if (PieceStore::Read(*piece, at, out)) {
                     return ReadResult::Read;
                 }
@@ -267,6 +269,7 @@ void ServerSource::Stop() {
     // One that is made after this is stopped where it is made.
     if (downloader) {
         downloader->Stop();
+        this->m_store.Leave();
     }
 }
 
@@ -511,6 +514,7 @@ void ServerSource::StartDownloader(const ServerPlace& place) {
 
     if (this->m_isStopped) {
         this->m_downloader->Stop();
+        this->m_store.Leave();
     }
 }
 
@@ -610,10 +614,11 @@ void ServerSource::StartCleaning(const CleaningOptions& options, CleaningEnd end
     living->options = options;
     living->end = std::move(end);
     this->m_cleaning = std::jthread([this, living, own = TextOf(this->GetFolder().filename()), build = this->m_build->Text()](const std::stop_token& stop) {
-        SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_LOWEST);
         std::mutex mutex;
         std::unique_lock wait(mutex);
         std::condition_variable_any().wait_for(wait, stop, living->options.after, [] { return false; });
+        // For the processor and for the disk.
+        SetThreadPriority(GetCurrentThread(), THREAD_MODE_BACKGROUND_BEGIN);
         std::string reason;
 
         try {
@@ -623,6 +628,9 @@ void ServerSource::StartCleaning(const CleaningOptions& options, CleaningEnd end
         } catch (const std::bad_alloc&) {
             reason = "there is too little memory";
         }
+
+        // Others wait for the locks that follow.
+        SetThreadPriority(GetCurrentThread(), THREAD_MODE_BACKGROUND_END);
 
         if (stop.stop_requested()) {
             return;

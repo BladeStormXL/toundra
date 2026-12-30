@@ -2,7 +2,6 @@
 #include <algorithm>
 #include <bit>
 #include <charconv>
-#include <ranges>
 #include <set>
 #include <windows.h>
 #include <ankerl/unordered_dense.h>
@@ -65,10 +64,18 @@ uint64_t StoreRecord::GetCheck() const {
     return ankerl::unordered_dense::detail::hash_bytes(bytes.data(), bytes.size());
 }
 
-StoreRecord StoreRecord::RetiredOf(uint32_t file, Bytes index) {
-    StoreRecord record = { Key::Of(index), index.size(), 1, 1, file, RETIRED, 0 };
-    record.check = record.GetCheck();
-    return record;
+std::vector<StoreRecord> StoreRecord::RetiredOf(uint32_t file, Bytes index, const std::set<uint32_t>& keepers) {
+    const Key key = Key::Of(index);
+    const uint32_t count = static_cast<uint32_t>(keepers.size());
+    std::vector<StoreRecord> records;
+
+    for (const uint32_t keeper : keepers) {
+        StoreRecord record = { key, index.size(), keeper, static_cast<uint32_t>(records.size()) << 16 | count, file, RETIRED, 0 };
+        record.check = record.GetCheck();
+        records.push_back(record);
+    }
+
+    return records;
 }
 
 PieceStore::PieceStore(StoreOptions options) : m_options(std::move(options)) {
@@ -130,14 +137,33 @@ bool PieceStore::Hold(StoreFile& file, DiskHandle data) const {
     return true;
 }
 
-bool PieceStore::DeletePair(uint32_t number, const StoreRecord& record) {
+bool PieceStore::IsReached(uint32_t number, Bytes index) const {
+    const DiskHandle data(this->PathOfFile(number, ".data"), DiskMode::ReadShared);
+    uint64_t size = 0;
+
+    if (!data || !data.GetSize(size)) {
+        return false;
+    }
+
+    const Records<StoreRecord> records(index);
+
+    for (size_t i = 0; i < records.size(); i++) {
+        if (const StoreRecord record = records[i]; record.IsRight() && record.IsPiece() && record.file == number && !Fits(size, record.at, record.good)) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+void PieceStore::DeletePair(uint32_t number, const Key& known) {
     const std::filesystem::path dataPath = this->PathOfFile(number, ".data");
     const DiskHandle index(this->PathOfFile(number, ".index"), DiskMode::ReadAlone);
     LargeVector<uint8_t> bytes;
 
     // Again: now nobody changes it any more.
-    if (!index || !index.IsPlain() || !ReadWhole(index, bytes) || Key::Of(bytes) != record.key) {
-        return false;
+    if (!index || !index.IsPlain() || !ReadWhole(index, bytes) || Key::Of(bytes) != known) {
+        return;
     }
 
     uint64_t size = 0;
@@ -146,21 +172,24 @@ bool PieceStore::DeletePair(uint32_t number, const StoreRecord& record) {
 
         // The data goes first: without its index nobody could tell whose it is.
         if (!data ? GetLastError() != ERROR_FILE_NOT_FOUND : !data.IsPlain() || !data.GetSize(size) || !data.Delete()) {
-            return false;
+            return;
         }
     }
     std::error_code failed;
 
-    if (std::filesystem::exists(dataPath, failed) || failed || !index.Delete()) {
-        return false;
+    if (!std::filesystem::exists(dataPath, failed) && !failed && index.Delete()) {
+        this->m_givenBack += size + bytes.size();
     }
-
-    this->m_givenBack += size + bytes.size();
-    return true;
 }
 
-std::set<uint32_t> PieceStore::DeleteRetired() {
-    std::vector<StoreRecord> records;
+void PieceStore::DeleteRetired() {
+    /** All lines of one file that is to go. */
+    struct Retired {
+        StoreRecord record;
+        std::vector<uint32_t> keepers;
+    };
+    std::vector<Retired> retired;
+    std::set<uint32_t> reached;
     uint32_t highest = 0;
     std::error_code failed;
 
@@ -178,33 +207,43 @@ std::set<uint32_t> PieceStore::DeleteRetired() {
             continue;
         }
 
-        for (const Records<StoreRecord> found{ Bytes(bytes) }; const size_t i : std::views::iota(size_t(0), found.size())) {
-            if (const StoreRecord record = found[i]; record.kind == StoreRecord::RETIRED && record.IsRight() && record.file < MOST_FILES_OF_STORE) {
-                records.push_back(record);
+        if (this->IsReached(number, bytes)) {
+            reached.insert(number);
+        }
+
+        const Records<StoreRecord> found{ Bytes(bytes) };
+
+        for (size_t i = 0; i < found.size(); i++) {
+            const StoreRecord record = found[i];
+
+            if (record.kind != StoreRecord::RETIRED || !record.IsRight()) {
+                continue;
+            }
+
+            const uint32_t count = record.good & 0xFFFF;
+            const uint32_t which = record.good >> 16;
+
+            if (!which && record.file < MOST_FILES_OF_STORE) {
+                retired.push_back({ record, { record.size } });
+            } else if (which && !retired.empty() && retired.back().keepers.size() == which && retired.back().record.file == record.file && retired.back().record.key == record.key && (retired.back().record.good & 0xFFFF) == count) {
+                retired.back().keepers.push_back(record.size);
             }
         }
     }
 
-    std::set<uint32_t> retired;
-    const bool isPlain = !records.empty() && IsPlainFolder(this->m_options.folder);
+    // A disk may have lost what was copied, whatever it said then.
+    std::erase_if(retired, [&](const Retired& one) { return one.keepers.size() != (one.record.good & 0xFFFF) || !std::ranges::all_of(one.keepers, [&](uint32_t keeper) { return reached.contains(keeper); }); });
 
-    for (const StoreRecord& record : records) {
-        LargeVector<uint8_t> bytes;
-
-        // What was written in it since may be needed.
-        if (!ReadWhole(DiskHandle(this->PathOfFile(record.file, ".index"), DiskMode::ReadShared), bytes) || bytes.size() != record.at || Key::Of(bytes) != record.key) {
-            continue;
-        }
-
-        retired.insert(record.file);
-
-        // The highest number stays, so that none is given twice: an index elsewhere may still speak of it.
-        if (isPlain && !failed && record.file < highest) {
-            this->DeletePair(record.file, record);
-        }
+    if (failed || retired.empty() || !IsPlainFolder(this->m_options.folder)) {
+        return;
     }
 
-    return retired;
+    for (const Retired& one : retired) {
+        // The highest number stays, so that none is given twice: an index elsewhere may still speak of it.
+        if (one.record.file < highest) {
+            this->DeletePair(one.record.file, one.record.key);
+        }
+    }
 }
 
 bool PieceStore::Open(std::string& error) {
@@ -213,12 +252,12 @@ bool PieceStore::Open(std::string& error) {
     this->m_guard.Enter(this->m_options.folder);
     // One that is retiring a file ends first. If it does not, each file it empties is still there.
     const StoreGuard::Door door(this->m_guard, LONGEST_DOOR);
-    const std::set<uint32_t> retired = this->DeleteRetired();
+    this->DeleteRetired();
 
     for (std::filesystem::directory_iterator it(this->m_options.folder, failed), end; !failed && it != end; it.increment(failed)) {
         uint32_t number = 0;
 
-        if (ParseName(it->path(), ".data", number) && !retired.contains(number)) {
+        if (ParseName(it->path(), ".data", number)) {
             this->m_files.push_back(std::make_unique<StoreFile>());
             this->m_files.back()->number = number;
         }

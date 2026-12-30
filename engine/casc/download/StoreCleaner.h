@@ -58,8 +58,9 @@ bool FindLiving(const PieceStore& store, LivingPieces& living, const std::functi
  * Gives back the room of pieces that no server names any more.
  *
  * Data files only grow, so one is emptied: its living pieces are copied to a file with a higher number, and once the disk has them and an index
- * names them, a last record says that the old file is to go. The next start of the store deletes it, before it reads anything (see
- * PieceStore::Open): until then all that was found in it is read from it. A stop at any moment leaves each living piece in one place at least.
+ * names them, a last record says that the old file is to go, and which files have to be whole for that. The next start of the store deletes it,
+ * before it reads anything (see PieceStore::Open): until then all that was found in it is read from it. A stop at any moment leaves each living
+ * piece in one place at least.
  *
  * It is for the thread that writes in the store, a small part at a time, while that thread has nothing else to do.
  */
@@ -68,7 +69,7 @@ class StoreCleaner {
     explicit StoreCleaner(PieceStore& store) : m_store(store) {}
 
     void Start(std::shared_ptr<const LivingPieces> living) { this->m_living = std::move(living); }
-    /// Copies a part when it is time for one.
+    /// Copies a part when it is time for one and nothing was read of late.
     void GoOn(std::chrono::steady_clock::time_point now);
     std::chrono::steady_clock::time_point GetNextTime() const { return this->m_living ? this->m_next : std::chrono::steady_clock::time_point::max(); }
 

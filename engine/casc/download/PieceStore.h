@@ -28,8 +28,11 @@ struct StoreOptions {
 };
 
 /**
- * One line of an index: that the first `good` bytes of a piece are in a data file, or that they are no longer to be used. One of the kind
- * RETIRED says that nothing in the data file is needed any more. A client that does not know a kind passes over it.
+ * One line of an index: that the first `good` bytes of a piece are in a data file, or that they are no longer to be used. A client that does not
+ * know a kind passes over it.
+ *
+ * Those of the kind RETIRED say that nothing in the data file is needed any more, as long as other files are whole: one line for each of those,
+ * all together. `size` is its number, and `good` how many lines there are, above 16 bits for which one it is.
  */
 struct StoreRecord {
     static constexpr uint32_t RETIRED = 16;
@@ -48,7 +51,7 @@ struct StoreRecord {
     bool IsPiece() const { return this->kind <= static_cast<uint32_t>(SourceKind::Index); }
     bool IsDrop() const { return this->IsPiece() && !this->good; }
     /// It holds for the index as it is: one that has grown since, or another one with the number, does not go.
-    static StoreRecord RetiredOf(uint32_t file, Bytes index);
+    static std::vector<StoreRecord> RetiredOf(uint32_t file, Bytes index, const std::set<uint32_t>& keepers);
 };
 static_assert(sizeof(StoreRecord) == 48);
 
@@ -117,6 +120,8 @@ class PieceStore {
     }
     /// Since the last time this was asked.
     bool WasRead() { return this->m_wasRead.exchange(false, std::memory_order_relaxed); }
+    /// Nothing is written any more: another client may clean the store, though this one still reads. Any thread.
+    void Leave() { this->m_guard.Leave(); }
     /// The free room the store may use.
     uint64_t GetRoom() const;
 
@@ -155,9 +160,11 @@ class PieceStore {
     std::filesystem::path PathOfFile(uint32_t number, const char* extension) const;
     /// Whether something is written in the index of this number.
     bool HasIndex(uint32_t number) const;
-    /// The numbers of the files that are retired, deleted or not. It deletes those nobody has open.
-    std::set<uint32_t> DeleteRetired();
-    bool DeletePair(uint32_t number, const StoreRecord& record);
+    /// Those nobody has open. One that stays is a file as any other.
+    void DeleteRetired();
+    /// Whether a data file is there as far as its index names pieces in it.
+    bool IsReached(uint32_t number, Bytes index) const;
+    void DeletePair(uint32_t number, const Key& index);
     /// @param data  the data file when it is open for that already
     bool Hold(StoreFile& file, DiskHandle data = {}) const;
     /// Adds what an index says and its data file can hold. False when the disk does not give it.

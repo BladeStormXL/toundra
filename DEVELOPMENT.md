@@ -154,9 +154,11 @@ on the loading screen. A player who closes the game does not wait for a file: th
 
 What no server names any more leaves the disk by itself (`engine/casc/download/StoreCleaner.h`): from ten minutes after the start, while nothing
 is downloaded or read, a data file of `Data` that is dead for a quarter or more is emptied, 1 MB at a time, and the next start deletes it. It
-takes 16 MB to win in all, and the room of one data file meanwhile. Nothing is done while another client uses the folder, when the server did
-not answer at the start, when the lists of one of the servers in `Data\servers` are not whole, or when `Data` is a link. Only the numbered
-files of the store ever go (`0000.data`, `0000.index`). The files of a server the player no longer uses stay: deleting its folder in
+takes 16 MB to win in all, and the room of one data file meanwhile, with 256 MB left beside it. Nothing is done when the server did not answer
+at the start, when the lists of one of the servers in `Data\servers` are not whole, or when `Data` is a link. While another client of this
+computer uses the folder nothing is emptied; an older client, or one on another computer, is not seen. What keeps their files safe is not
+that count: a file is only emptied, and only deleted, by a client that can open it for itself alone. Only the numbered files of the store
+ever go (`0000.data`, `0000.index`), and one stays when a file with its copies is missing or too short. The files of a server the player no longer uses stay: deleting its folder in
 `Data\servers` gives them up.
 
 At a first start without a `locale` line the language is the one of the system if the server has the game in it, else enUS if it

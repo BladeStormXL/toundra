@@ -1,13 +1,17 @@
 #pragma once
 
+#include <atomic>
 #include <filesystem>
 #include <string>
 
 namespace Casc {
 
 /**
- * Tells whether another program uses the same store. The system keeps the count, and forgets it with the last of them, however they end. One
- * that ended by itself while others go on is still counted: they are then taken for more than they are.
+ * Tells whether another program of this computer uses the same store. The system keeps the count, and forgets it with the last of them, however
+ * they end. One that was ended while others go on is still counted: they are then taken for more than they are.
+ *
+ * It spares useless work and a second download of what another client has just found. It does not see a client from before it, nor one on
+ * another computer: against those a file is safe because it is only written, and only deleted, by who can open it for itself alone.
  */
 class StoreGuard {
     public:
@@ -18,6 +22,8 @@ class StoreGuard {
 
     /// Once, for a folder that is there.
     void Enter(const std::filesystem::path& folder);
+    /// Not counted any more; nothing when it was not. Any thread.
+    void Leave();
     /// False when that cannot be known, too.
     bool IsAlone() const;
 
@@ -44,7 +50,7 @@ class StoreGuard {
     void* m_users = nullptr;
     /// A mutex.
     void* m_door = nullptr;
-    bool m_isCounted = false;
+    std::atomic<bool> m_isCounted = false;
 };
 
 /// Whether each folder of the way to this one, and itself, is a folder and no link to another place.

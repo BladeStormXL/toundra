@@ -5,9 +5,7 @@
 namespace Casc {
 
 StoreGuard::~StoreGuard() {
-    if (this->m_isCounted) {
-        WaitForSingleObject(this->m_users, 0);
-    }
+    this->Leave();
 
     if (this->m_users) {
         CloseHandle(this->m_users);
@@ -15,6 +13,12 @@ StoreGuard::~StoreGuard() {
 
     if (this->m_door) {
         CloseHandle(this->m_door);
+    }
+}
+
+void StoreGuard::Leave() {
+    if (this->m_isCounted.exchange(false)) {
+        WaitForSingleObject(this->m_users, 0);
     }
 }
 
