@@ -107,6 +107,7 @@ class View {
     std::vector<FarGroundPiece> m_horizon;
     /// FarGroundRenderer::Prepare.
     uint32_t m_prepared = 0;
+    C3Vector m_eye;
     /// It is drawn past World::farClip.
     bool m_goesOn = false;
     /// It was, in this frame.

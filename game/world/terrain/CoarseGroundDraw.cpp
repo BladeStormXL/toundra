@@ -315,9 +315,10 @@ CAaBox BoxOf(uint32_t tile, const CoarseGround& ground, uint32_t number) {
     return CAaBox(C3Vector(north - side, west - side, square.lowest - CoarseGround::SKIRT_DEPTH), C3Vector(north, west, square.highest));
 }
 
-FarGroundPiece PieceOf(uint32_t tile, const CoarseGround& ground, uint32_t number) {
+/// @param isClosed  without its holes
+FarGroundPiece PieceOf(uint32_t tile, const CoarseGround& ground, uint32_t number, bool isClosed) {
     const CoarseGround::Square& square = ground.squares[number];
-    return { tile, square.firstIndex, square.indexCount + square.skirtIndexCount };
+    return { tile, square.firstIndex, square.indexCount + square.skirtIndexCount + (isClosed ? square.holeIndexCount : 0) };
 }
 
 /// From the eye to the farthest place a square may have.
@@ -465,6 +466,7 @@ void CoarseGroundDraw::View::Choose(const C3Vector& eye, uint32_t coarser, bool 
     }
 
     this->m_goesOn = isMain && World::viewDistance > World::farClip;
+    this->m_eye = eye;
 
     for (const CoarseGroundKeep::TileChoice& choice : CoarseGroundKeep::Choose({ .eye = eye, .coarser = coarser }, isMain)) {
         if (choice.choice.count && renderer->IsReady(choice.tile)) {
@@ -517,7 +519,9 @@ void CoarseGroundDraw::View::Cull() {
             }
 
             if (tile.seen[number]) {
-                this->m_pieces.push_back(PieceOf(tile.number, *tile.ground, number));
+                // What stands in a hole is drawn as far as World::farClip, on all sides.
+                const bool isClosed = this->m_goesOn && tile.farthest >= World::farClip && FarthestOf(tile.number, *tile.ground, number, this->m_eye) >= World::farClip;
+                this->m_pieces.push_back(PieceOf(tile.number, *tile.ground, number, isClosed));
             }
         }
     }
@@ -542,7 +546,7 @@ void CoarseGroundDraw::View::CullHorizon() {
             }
 
             if (tile.seenInHorizon[number]) {
-                this->m_horizon.push_back(PieceOf(tile.number, *tile.ground, number));
+                this->m_horizon.push_back(PieceOf(tile.number, *tile.ground, number, true));
             }
         }
     }
