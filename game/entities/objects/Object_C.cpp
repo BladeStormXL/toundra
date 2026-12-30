@@ -75,6 +75,7 @@
 #include "game/data/records/SpellRec.h"
 #include "engine/graphics/shader-effects/Types.h"
 #include "game/data/Tables.h"
+#include "game/world/post-effects/Outlines.h"
 
 CGObject_C::InteractIcon CGObject_C::s_interactIconModelInfo[INTERACTICON_NUMITEMS] = {
     { nullptr, 1.0f, nullptr },
@@ -1080,7 +1081,14 @@ void CGObject_C::ShowHighlightType(HIGHLIGHTTYPE type) {
 
     DayNight::DNInfo* info = DayNight::GetInfo();
     STORM_ASSERT(info);
-    model->SetEmissiveTint(C3Vector(info->light1.ambient.r * (1.0f / 255.0f), info->light1.ambient.g * (1.0f / 255.0f), info->light1.ambient.b * (1.0f / 255.0f)));
+    C3Vector tint(0.0f, 0.0f, 0.0f);
+
+    // One mark is enough: white cloth with this light added is a blot.
+    if (!Outlines::AreShown()) {
+        tint = C3Vector(info->light1.ambient.r * (1.0f / 255.0f), info->light1.ambient.g * (1.0f / 255.0f), info->light1.ambient.b * (1.0f / 255.0f));
+    }
+
+    model->SetEmissiveTint(tint);
 
     if ((this->m_modelFlags & OBJECT_MODEL_FLAGS::OBJECT_MODEL_FLAG_HIGHLIGHT_MASK) != OBJECT_MODEL_FLAGS::OBJECT_MODEL_FLAG_UNKNOWN_26) {
         model->unk_01B8 = 1.0f;
