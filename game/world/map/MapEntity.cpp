@@ -102,7 +102,6 @@
 #include "game/world/map/Types.h"
 #include "game/world/WorldParam.h"
 #include "game/world/visibility/WorldView.h"
-#include "game/world/Zones.h"
 #include <malloc.h>
 #include <cstdio>
 #include "engine/console/IConsole.h"

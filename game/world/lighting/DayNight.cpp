@@ -31,6 +31,7 @@
 #include "game/world/lighting/LightFromData.h"
 #include "game/world/lighting/LightState.h"
 #include "game/world/lighting/SkyDraw.h"
+#include "game/world/lighting/ZoneLights.h"
 #include "game/world/time/GameTime.h"
 #include "game/world/buildings/CPortalView.h"
 #include "game/world/World.h"
@@ -113,7 +114,7 @@ static float s_baseLeft = 1.0f;
 
 /** A light the frame blended over the base light, and what is left of it once those blended after it are over it. */
 struct BlendedLight {
-    /// Null for a zone light. For a light a script set it is a copy the script may free: compared, never read.
+    /// Null for a zone light of the 3.3.5 client. For a light a script set it is a copy the script may free: compared, never read.
     const LightRow* light;
     float share;
     /// The light and the set its colours were those of, the set of the storm when the storm is the stronger.
@@ -123,6 +124,9 @@ struct BlendedLight {
 
 /** The lights of the last blend, in its order. */
 static std::vector<BlendedLight> s_blendedLights;
+/** The lights of outlines of the newer tables in the last blend, each once. */
+static std::array<DayNight::OutlineLight, std::extent_v<decltype(DayNight::DNInfo::nearLight)>> s_outlineLights;
+static uint32_t s_outlineLightCount;
 /** The liquid the colours of the frame were worked out for, and whether they are the light of that liquid. */
 static bool s_frameUnderWater;
 static bool s_frameLiquidLight;
@@ -389,7 +393,7 @@ void DayNight::LightLoad(TSGrowableArray<LightRef>& lights, int32_t mapId) {
     for (const LightRow& row : g_table<LightRow>.Rows()) {
         const LightRow* light = &row;
 
-        if (light->map == mapId && (light->position[0] != 0.0f || light->position[1] != 0.0f || light->position[2] != 0.0f)) {
+        if (light->map == mapId && (light->position[0] != 0.0f || light->position[1] != 0.0f || light->position[2] != 0.0f) && !ZoneLights::Names(light->id)) {
             count++;
         }
     }
@@ -410,17 +414,31 @@ void DayNight::LightLoad(TSGrowableArray<LightRef>& lights, int32_t mapId) {
             // one of the 3.3.5 file, whose rows come after it in the table.
             // A row of the newer file whose set has no colours does not take the place of one that has: the light of
             // the map would be none.
+            // One an outline of the map names lights the part of the map in it: it is that of the whole map only where
+            // there is no other.
             const LightRow* current = hasDefault ? lights.m_data[0].m_rec : nullptr;
             const bool newer = g_table<LightRow>.IsNewer(*light);
             const bool currentNewer = current && g_table<LightRow>.IsNewer(*current);
             const auto usable = [](const LightRow* row) { return DayNight::ParamsOfLight(*row, 0) != nullptr; };
 
-            if (!current || (newer ? usable(light) || !usable(current) : !currentNewer || !usable(current))) {
+            const bool ofOutline = ZoneLights::Names(light->id);
+            const bool currentOfOutline = current && ZoneLights::Names(current->id);
+            bool isBetter;
+
+            if (!current) {
+                isBetter = true;
+            } else if (ofOutline != currentOfOutline) {
+                isBetter = currentOfOutline ? usable(light) || !usable(current) : usable(light) && !usable(current);
+            } else {
+                isBetter = newer ? usable(light) || !usable(current) : !currentNewer || !usable(current);
+            }
+
+            if (isBetter) {
                 lights.m_data[0].m_rec = light;
             }
 
             hasDefault = 1;
-        } else {
+        } else if (!ZoneLights::Names(light->id)) {
             lights.m_data[index++].m_rec = light;
         }
     }
@@ -1109,8 +1127,25 @@ void DayNight::BlendZoneLight(CurrentLight* dst, const LightRow* light, int32_t 
 
     const float part = maxFade <= weight ? maxFade : weight;
     DayNight::BlendOutputs(dst, &blend, part);
-    // The row may be that of a sphere too: what the sphere has left is told apart.
-    NoteBlend(nullptr, part, blend);
+
+    if (!ZoneLights::AreFromTables()) {
+        // The row may be that of a sphere too: what the sphere has left is told apart.
+        NoteBlend(nullptr, part, blend);
+        return;
+    }
+
+    // Two outlines may name one light: together they cover what either does.
+    const auto end = s_outlineLights.begin() + s_outlineLightCount;
+    const auto same = std::find_if(s_outlineLights.begin(), end, [&](const OutlineLight& entry) { return entry.light == light; });
+
+    if (same != end) {
+        same->weight += (1.0f - same->weight) * part;
+    } else if (end != s_outlineLights.end()) {
+        *end = { light, part };
+        s_outlineLightCount++;
+    }
+
+    NoteBlend(light, part, blend);
 }
 
 void DayNight::SetLightColors() {
@@ -2048,6 +2083,7 @@ void DayNight::DoAreaLights(CurrentLight* light, int32_t underwater) {
     uint32_t params[2] = { 32, 32 };
     LightQueue queue(params);
     s_blendedLights.clear();
+    s_outlineLightCount = 0;
     // What the light is before anything is blended over it: the base light.
     const uint32_t baseLightId = light->lightId;
     const LightParamsRow* baseParams = light->params;
@@ -2543,6 +2579,7 @@ void DayNight::DNSky::GenSphere(float sphRadius) {
 
 void DayNight::LoadMap(int32_t mapId) {
     DayNight::s_mapId = mapId;
+    ZoneLights::Load(mapId);
     DayNight::LightLoad(DayNight::g_areaLights, mapId);
     STORM_ASSERT(s_areaLightOverrides.Count() == 0);
 
@@ -2749,26 +2786,27 @@ void DayNight::PublishLightState() {
     const C3Vector& way = info.light1.dir;
     const float length = std::sqrt(way.x * way.x + way.y * way.y + way.z * way.z);
     state.sunDirection = length > 0.0f ? C3Vector(way.x / length, way.y / length, way.z / length) : C3Vector(0.0f, 0.0f, -1.0f);
-    state.newerMap = DayNight::MapHasNewerLights(DayNight::s_mapId);
+    state.newerMap = DayNight::MapHasNewerLights(DayNight::s_mapId) || ZoneLights::AreFromTables();
     state.liquidLight = s_frameLiquidLight;
     state.overrideLight = s_frameOverride != nullptr;
     state.baseLight = DayNight::g_areaLights.m_count ? DayNight::g_areaLights.m_data[0].m_rec : nullptr;
     state.baseParams = state.baseLight ? DayNight::SetsOfLight(*state.baseLight, s_frameUnderWater).clear : nullptr;
     state.baseWeight = s_frameLiquidLight || !DayNight::g_areaLights.m_count ? 0.0f : s_baseLeft;
-    state.coverCount = DayNight::LightCoversAt(info.lightRefPos, CMath::fint_(info.dayProgression * 2880.0f - 0.5f), s_frameUnderWater, state.covers, LightState::COVERS);
+    state.coverCount = DayNight::LightCoversAt(info.lightRefPos, CMath::fint_(info.dayProgression * 2880.0f - 0.5f), s_frameUnderWater, state.covers, LightState::COVERS,
+        std::span(s_outlineLights).first(s_outlineLightCount));
 
     for (uint32_t i = 0; i < state.coverCount; i++) {
         DayNight::LightCover& cover = state.covers[i];
 
-        if (cover.light == state.baseLight) {
-            cover.share = state.baseWeight;
-            continue;
-        }
-
         // A light the blend did not take has nothing in the colours. A light of a script is a copy with an address of
         // its own, so it is never taken for the row it was made from.
-        const auto blended = std::find_if(s_blendedLights.begin(), s_blendedLights.end(), [&](const BlendedLight& entry) { return entry.light == cover.light; });
-        cover.share = blended != s_blendedLights.end() ? blended->share : 0.0f;
+        // One that two outlines of the place name was blended twice, and the light of the whole map may be that of an
+        // outline too.
+        cover.share = cover.light == state.baseLight ? state.baseWeight : 0.0f;
+
+        for (const BlendedLight& blended : s_blendedLights) {
+            cover.share += blended.light == cover.light ? blended.share : 0.0f;
+        }
     }
 }
 
@@ -2812,6 +2850,7 @@ void DayNight::SetColors(int32_t liquidStatus, float liquidDepth) {
     s_frameLiquidLight = liquidStatus && liquidLight;
     s_baseLeft = 1.0f;
     s_blendedLights.clear();
+    s_outlineLightCount = 0;
     s_frameOverride = nullptr;
     s_frameOverrideSkybox = nullptr;
 

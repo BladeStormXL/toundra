@@ -348,7 +348,6 @@ namespace DayNight {
     void RegisterSettings();
     void InitSunGlare();
     void InitMoonGlare();
-    void FindAndAddZoneLight(const C3Vector* position);
     void SyncSkyAnimWithTime(DNOverrideSky* sky, int32_t minutes);
     /// Whether DrawSky would draw all of it now. A model that is loading, or whose programs are, leaves the sky behind it to be seen.
     bool CanDrawSky(const DNOverrideSky* sky);

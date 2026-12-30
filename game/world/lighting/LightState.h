@@ -164,8 +164,8 @@ struct LightCover {
     const LightParamsRow* params = nullptr;
     /// The skybox of the set; null for none.
     const LightSkyboxRow* skybox = nullptr;
-    /// How much of the place the sphere of the light covers by itself: 1 inside it, down to 0 at its outer edge; 1 for
-    /// the light of the whole map. What the light weighs in the colours of the state is `share`.
+    /// How much of the place the sphere or the outline of the light covers by itself: 1 inside it, down to 0 at its
+    /// outer edge; 1 for the light of the whole map. What the light weighs in the colours of the state is `share`.
     float weight = 0.0f;
     /// What is left of the light in the colours of the state, from 0 to 1, once the lights blended after it are over
     /// it: for a sphere its weight times (1 - weight) of each light blended after it, for the light of the whole map
@@ -291,10 +291,10 @@ struct LightState {
     C3Vector sunDirection;
 
     /// Whether a light of the map, a sphere or the light of the whole map, has a set of clear weather with LightData
-    /// rows: only then are there covers. It says nothing of the place: on such a map a place may be lit by lights of
-    /// the 3.3.5 bands alone, by lights with LightData rows alone, or by both. The shares of the covers that have
-    /// data tell which: their sum is 0 where the fog is the older one alone, 1 where no older light is left, and
-    /// between the two the older fog has what the sum lacks to 1.
+    /// rows, or the map has outlines of the newer tables: only then are there covers. It says nothing of the place:
+    /// on such a map a place may be lit by lights of the 3.3.5 bands alone, by lights with LightData rows alone, or
+    /// by both. The shares of the covers that have data tell which: their sum is 0 where the fog is the older one
+    /// alone, 1 where no older light is left, and between the two the older fog has what the sum lacks to 1.
     bool newerMap = false;
     /// Whether the camera is in a liquid that has a light of its own: the colours above are then that light alone,
     /// while the base and the covers below still tell the lights of the place.
@@ -317,28 +317,29 @@ struct LightState {
     float baseWeight = 0.0f;
 
     static constexpr uint32_t COVERS = 12;
-    /// On a map with `newerMap`: the spheres that cover the place, the one that covers it most first, then the light
-    /// of the whole map when the map has one of its own (the base light above, with the weight 1). A cover may be a
-    /// light of the 3.3.5 bands: `hasData` is then false, and its share is its own all the same. None on a map
-    /// without `newerMap`, and none where no sphere reaches on a map that has no light of the whole map, whose base
-    /// light is then light 1 of the table.
+    /// On a map with `newerMap`: the spheres and the outlines of the newer tables (ZoneLights) that cover the place,
+    /// all called spheres below, the one that covers it most first, then the light of the whole map when the map has
+    /// one of its own (the base light above, with the weight 1). A cover may be a light of the 3.3.5 bands: `hasData`
+    /// is then false, and its share is its own all the same. None on a map without `newerMap`, and none where no
+    /// sphere reaches on a map that has no light of the whole map, whose base light is then light 1 of the table.
     ///
     /// The colours above are the blend of the day and night code: it starts from the base light and blends each
     /// sphere over the result so far, by the weight of the sphere. So the weights do not add up to 1, several can be
     /// 1, and what is left of the base light is `baseWeight`. The covers are what the blend was made of, for a reader
     /// that mixes them its own way.
     ///
-    /// The order here is not the order of the blend, which takes the sphere with the farthest middle first, and of two
-    /// whose middles nearly touch the one with the larger inner part: what a light weighs cannot be worked out from
-    /// the weights. `share` gives it, taken from the blend itself. The shares of all covers add up to 1 when the light
-    /// of the whole map is one of them, else to 1 - `baseWeight`, but for the rounding. They add up to less when a
-    /// light that is not a cover is in the blend, and what is missing is the part of such lights: the zone lights,
-    /// the lights a script puts over another, and the spheres past the eleventh, for which there is no room. Under a
-    /// liquid that has a light of its own they are all 0. A storm takes nothing from them: a light then has its share
-    /// for its set of clear weather and its set of the storm together, mixed by the strength of the storm.
+    /// The order here is not the order of the blend, which takes the outlines first, the largest before the others,
+    /// then the sphere with the farthest middle, and of two whose middles nearly touch the one with the larger inner
+    /// part: what a light weighs cannot be worked out from the weights. `share` gives it, taken from the blend
+    /// itself. The shares of all covers add up to 1 when the light of the whole map is one of them, else to 1 -
+    /// `baseWeight`, but for the rounding. They add up to less when a light that is not a cover is in the blend, and
+    /// what is missing is the part of such lights: those of the outlines the 3.3.5 client has in its code, the lights
+    /// a script puts over another, and the spheres past the eleventh, for which there is no room. Under a liquid that
+    /// has a light of its own they are all 0. A storm takes nothing from them: a light then has its share for its set
+    /// of clear weather and its set of the storm together, mixed by the strength of the storm.
     ///
     /// Not in the covers, though in the colours: the set of a storm (a cover is the set of clear weather, above or
-    /// under water), the zone lights a map gives with its ground, the lights a script puts over another for a time,
+    /// under water), the outlines the 3.3.5 client has in its code, the lights a script puts over another for a time,
     /// the light of a liquid that has its own, and the set that takes the place of the light (`overrideLight`). A light
     /// whose set of clear weather is not in the tables is in neither.
     LightCover covers[COVERS];

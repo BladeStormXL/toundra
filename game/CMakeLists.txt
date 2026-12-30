@@ -483,6 +483,8 @@ add_library(WorldClient STATIC
     world/lighting/SkyDraw.cpp
     world/lighting/SunRayDraw.cpp
     world/lighting/ViewFrame.cpp
+    world/lighting/ZoneLights.cpp
+    world/lighting/ZoneOutlines.cpp
     world/liquid/LiquidEnvironment.cpp
     world/liquid/LiquidGeomFactories.cpp
     world/liquid/LiquidWaveManager.cpp
