@@ -537,7 +537,7 @@ LightDataRow DayNight::ColumnsBetween(const LightDataRow& before, const LightDat
     return mixed.row;
 }
 
-uint32_t DayNight::LightCoversAt(const C3Vector& place, int32_t time, bool underWater, LightCover* out, uint32_t max) {
+uint32_t DayNight::LightCoversAt(const C3Vector& place, int32_t time, bool underWater, LightCover* out, uint32_t max, std::span<const OutlineLight> outlines) {
     const float now = std::fmod(std::max(static_cast<float>(time), 0.0f), HALF_MINUTES_OF_A_DAY);
     uint32_t count = 0;
     const auto fill = [&](LightCover& cover, const LightRow& light, const LightParamsRow& params, float weight) {
@@ -564,13 +564,56 @@ uint32_t DayNight::LightCoversAt(const C3Vector& place, int32_t time, bool under
         return 0;
     }
 
-    // The spheres, the one that covers the place most first; one place is kept for the light of the whole map.
+    // The spheres and the outlines, the one that covers the place most first; one place is kept for the light of the whole map.
     const uint32_t room = max - 1;
+    const auto add = [&](const LightRow& light, float weight) {
+        if (weight <= 0.0f) {
+            return;
+        }
+
+        // The same sets as the blend: a light the blend leaves out covers nothing.
+        const LightSets sets = SetsOfLight(light, underWater);
+
+        if (!sets.clear) {
+            return;
+        }
+
+        uint32_t at = count;
+
+        while (at > 0 && out[at - 1].weight < weight) {
+            at--;
+        }
+
+        if (at >= room) {
+            return;
+        }
+
+        for (uint32_t move = std::min(count, room - 1); move > at; move--) {
+            out[move] = out[move - 1];
+        }
+
+        fill(out[at], light, *sets.clear, weight);
+        count = std::min(count + 1, room);
+    };
+
+    const LightRow* whole = DayNight::g_areaLights.m_data[0].m_rec;
+
+    // The light of the whole map when it is one of the map itself: light 1 stands in on a map that has none.
+    if (whole && (whole->map != DayNight::s_mapId || !MapHasNewerLights(whole->map))) {
+        whole = nullptr;
+    }
+
+    for (const OutlineLight& outline : outlines) {
+        // One that is also the light of the whole map is one cover, the last.
+        if (outline.light != whole) {
+            add(*outline.light, outline.weight);
+        }
+    }
 
     for (uint32_t i = 1; i < DayNight::g_areaLights.m_count; i++) {
         const LightRow* light = DayNight::g_areaLights.m_data[i].m_rec;
 
-        // A sphere of less than three yards is a zone light: the blend takes it from the ground of the map, not from here.
+        // A sphere of less than three yards is a light of an outline the 3.3.5 client has in its code: it is no cover.
         if (!MapHasNewerLights(light->map) || light->falloffEnd < 3.0f) {
             continue;
         }
@@ -585,39 +628,10 @@ uint32_t DayNight::LightCoversAt(const C3Vector& place, int32_t time, bool under
             weight = 1.0f - (distance - light->falloffStart) / (light->falloffEnd - light->falloffStart);
         }
 
-        if (weight <= 0.0f) {
-            continue;
-        }
-
-        // The same sets as the blend: a light the blend leaves out covers nothing.
-        const LightSets sets = SetsOfLight(*light, underWater);
-
-        if (!sets.clear) {
-            continue;
-        }
-
-        uint32_t at = count;
-
-        while (at > 0 && out[at - 1].weight < weight) {
-            at--;
-        }
-
-        if (at >= room) {
-            continue;
-        }
-
-        for (uint32_t move = std::min(count, room - 1); move > at; move--) {
-            out[move] = out[move - 1];
-        }
-
-        fill(out[at], *light, *sets.clear, weight);
-        count = std::min(count + 1, room);
+        add(*light, weight);
     }
 
-    const LightRow* whole = DayNight::g_areaLights.m_data[0].m_rec;
-
-    // The light of the whole map when it is one of the map itself: light 1 stands in on a map that has none.
-    if (whole && whole->map == DayNight::s_mapId && MapHasNewerLights(whole->map)) {
+    if (whole) {
         const LightSets sets = SetsOfLight(*whole, underWater);
 
         if (sets.clear) {

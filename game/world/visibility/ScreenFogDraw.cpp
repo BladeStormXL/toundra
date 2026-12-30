@@ -71,19 +71,23 @@ Modern::FogSettings ReadSettings() {
     return settings;
 }
 
-/// The bodies that can be in the view, with their places from the eye.
+/// The bodies that can be in the view, with their places from the eye, each thinner toward the end of its own reach.
 void FindBodies(const Modern::Vector3& eye, float reach, uint32_t level, std::vector<Modern::FogBody>& to) {
     const bool hasBoxes = s_boxes->m_intValue != 0;
     to.clear();
 
-    for (const Modern::FogBody& body : MapFogs::Bodies()) {
+    for (const MapFogs::Body& known : MapFogs::Bodies()) {
+        const Modern::FogBody& body = known.fog;
         const Modern::Vector3 place = { body.place.x - eye.x, body.place.y - eye.y, body.place.z - eye.z };
         const float farthest = reach + 0.5f * std::hypot(body.size.x, body.size.y, body.size.z);
+        const float distance = std::hypot(place.x, place.y, place.z);
+        const float share = MapFogs::ShareAt(known, eye);
         const bool isBox = !(body.flags & Modern::FOG_BODY_CUT_BY_SHADOW);
 
-        if (body.level <= level && (hasBoxes || !isBox) && place.x * place.x + place.y * place.y + place.z * place.z < farthest * farthest) {
+        if (body.level <= level && (hasBoxes || !isBox) && distance < farthest && share > 0.0f) {
             to.push_back(body);
             to.back().place = place;
+            to.back().density *= share;
         }
     }
 }

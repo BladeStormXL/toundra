@@ -99,7 +99,6 @@
 #include "game/world/shadows/ShadowQuery.h"
 #include "game/world/visibility/SortTable.h"
 #include "game/world/WorldParam.h"
-#include "game/world/Zones.h"
 #include "game/ui/map/MinimapFrame.h"
 #include <malloc.h>
 #include <cstdio>

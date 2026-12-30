@@ -211,53 +211,6 @@ void CWorldMath::ClipVertexListToPlane(const C3Vector* verts, uint32_t count, C3
     }
 }
 
-float CWorldMath::DistanceSquaredFromEdge(const C2Vector& a, const C2Vector& b, const C2Vector& point) {
-    float px = point.x - a.x;
-    float py = point.y - a.y;
-    float ex = b.x - a.x;
-    float ey = b.y - a.y;
-    float t = (ey * py + ex * px) / (ey * ey + ex * ex);
-
-    if (t < 0.0f) {
-        return px * px + py * py;
-    }
-
-    float dx;
-    float dy;
-
-    if (t <= 1.0f) {
-        dy = point.y - (ey * t + a.y);
-        dx = point.x - (ex * t + a.x);
-    } else {
-        dy = point.y - b.y;
-        dx = point.x - b.x;
-    }
-
-    return dx * dx + dy * dy;
-}
-
-int32_t CWorldMath::PointInPolygon(int32_t count, const C2Vector* points, const C2Vector& point, float* distance) {
-    float nearest = FLT_MAX;
-    int32_t inside = 0;
-
-    for (int32_t i = 0; i < count; i++) {
-        const C2Vector& current = points[i];
-        const C2Vector& previous = points[i ? i - 1 : count - 1];
-        float edge = CWorldMath::DistanceSquaredFromEdge(current, previous, point);
-
-        if (nearest > edge) {
-            nearest = edge;
-        }
-
-        if (((point.y > current.y && point.y <= previous.y) || (point.y > previous.y && point.y <= current.y)) && (point.y - current.y) / (previous.y - current.y) * (previous.x - current.x) + current.x < point.x) {
-            inside = !inside;
-        }
-    }
-
-    *distance = sqrt(nearest);
-    return inside;
-}
-
 void CWorldMath::MakeAaBox(CAaBox& box, const C3Vector& center, const float* size) {
     float extent = (size[1] >= size[0] ? size[1] : size[0]) * 0.66f;
     box.b = center;

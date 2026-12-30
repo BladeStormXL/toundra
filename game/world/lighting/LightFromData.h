@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <span>
 #include "engine/core/files/FileKey.h"
 
 struct LightDataRow;
@@ -91,6 +92,14 @@ const LightSkyboxRow* SkyboxOfParams(const LightParamsRow& params);
 FileKey SkyboxModel(const LightSkyboxRow& skybox);
 
 /**
+ * A light that covers the place by an outline on the ground (ZoneLights), and how much of it, from 0 to 1.
+ */
+struct OutlineLight {
+    const LightRow* light = nullptr;
+    float weight = 0.0f;
+};
+
+/**
  * The lights of the loaded map that cover a place, when the map has a light with LightData rows (MapHasNewerLights):
  * see LightCover. Their `share` is left at 0: it is known once the lights are blended.
  *
@@ -98,9 +107,10 @@ FileKey SkyboxModel(const LightSkyboxRow& skybox);
  * @param time          in half minutes from midnight
  * @param underWater    whether the camera is in a liquid: the set is then the one under water
  * @param out           room for `max` lights
+ * @param outlines      the lights that cover it by an outline: they are covers as the spheres are
  * @return              how many were written
  */
-uint32_t LightCoversAt(const C3Vector& place, int32_t time, bool underWater, LightCover* out, uint32_t max);
+uint32_t LightCoversAt(const C3Vector& place, int32_t time, bool underWater, LightCover* out, uint32_t max, std::span<const OutlineLight> outlines = {});
 
 /** The bits of LightColumn of the columns that are not 0 in a row. */
 uint64_t GivenColumns(const LightDataRow& row);
