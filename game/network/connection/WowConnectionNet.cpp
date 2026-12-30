@@ -118,7 +118,7 @@ void WowConnectionNet::SignalWorker(WowConnection* conn, uint32_t flags) {
         return;
     }
 
-    conn->m_refCount.Increment();
+    conn->AddRef();
     conn->m_serviceFlags = flags;
     STORM_ASSERT(conn->m_serviceCount == 0);
     InterlockedExchangeAdd(reinterpret_cast<volatile LONG*>(&conn->m_serviceCount), 1);
@@ -143,12 +143,9 @@ void WowConnectionNet::SignalWorker(WowConnection* conn, uint32_t flags) {
 }
 
 void WowConnectionNet::Delete(WowConnection* conn) {
+    // Not while the thread of the network walks the list.
     this->m_connectionsLock.Enter();
-
-    if (!conn->m_refCount.m_value) {
-        delete conn;
-    }
-
+    delete conn;
     this->m_connectionsLock.Leave();
 }
 
