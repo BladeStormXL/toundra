@@ -287,6 +287,7 @@ using HeldRows = Formats::RowTypes<
     struct SpellVisualEffectNameRow,
     struct SpellVisualEventRow,
     class SpellVisualKitAreaModelRec,
+    struct SpellVisualKitAreaModelRow,
     struct SpellVisualKitEffectRow,
     class SpellVisualKitModelAttachRec,
     struct SpellVisualKitModelAttachRow,

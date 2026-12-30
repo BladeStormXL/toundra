@@ -24,40 +24,6 @@ struct CMapEntity;
 class SpellRec;
 class Unit;
 
-struct Shard : public TSLinkedNode<Shard> {
-    public:
-    C3Vector position;
-    CM2Model* model;
-    uint32_t startTime;
-    uint8_t started;
-
-    Shard();
-    ~Shard();
-};
-
-struct BlizzardObject : public TSLinkedNode<BlizzardObject> {
-    static int32_t WorldObjectRender(void* param, uint32_t flags, uint64_t param64, uintptr_t param32);
-
-    char modelName[260];
-    CMapEntity* entity;
-    C3Vector position;
-    float radius;
-    float shardAccum;
-    float shardRate;
-    float unused_0128[4];
-    TSList<Shard> shards;
-    C44Matrix frame;
-    BOOL hasFrame;
-
-    BlizzardObject();
-    ~BlizzardObject();
-    C3Vector GetWorldPosition() const;
-    void SetFrameOfReference(const C44Matrix* matrix);
-    void Render(BOOL visible);
-    void Init(const C3Vector* position, const char* modelName, float radius, float rate);
-    bool Update();
-};
-
 class EclipseState {
     public:
     CImVector m_color;
@@ -155,10 +121,6 @@ struct MountTransitionObject : public TSLinkedNode<MountTransitionObject> {
     bool Tick();
 };
 
-extern CVar* s_spellEffectLevelVar;
-
-void SpellVisualsBlizzardStop(BlizzardObject** object);
-BlizzardObject* SpellVisualsBlizzardCreate(const C3Vector* position, float radius, int32_t spellId, int32_t density, float rate);
 void SpellVisualsInitialize();
 void SpellVisualsInitializeModelAttachLookup();
 /// The bolts of all the chains, which SpellVisualsRender draws.
@@ -174,7 +136,6 @@ void SpellVisualsGetMountTransitionPosAndNormal(const MountTransitionObject* mou
 float SpellVisualsGetMountTransitionAlpha(const MountTransitionObject* transition);
 void SpellVisualsFlagMountTransitionFinished(MountTransitionObject* mountTransObj);
 void SpellVisualsPlayCameraShakeID(int32_t id, const C3Vector* position);
-void SpellVisualsBlizzardSetFrameOfReference(BlizzardObject* blizard, const C44Matrix* matrix);
 void SpellVisualsComputeMountTransitionJumpVec(const MountTransitionObject* mountTransObj, C3Vector* jump);
 uint32_t SpellVisualsGetModelAttachRecCount(uint32_t spellVisualKitRecID);
 const SpellVisualKitModelAttachRec* SpellVisualsGetModelAttachRec(uint32_t spellVisualKitRecID, uint32_t index);
