@@ -800,6 +800,8 @@ void CMap::PrepareMapObjDefs(bool addToScene) {
             if (!(mapObjDef->flags & MAPOBJ_FLAG_PREPARED) && mapObj->isGroupLoaded) {
                 CMap::PrepareMapObjDef(mapObjDef, mapObj);
             }
+        } else {
+            mapObjDef->isOutsideShown = false;
         }
 
         float dist = NTempest::DistanceSquared(defBox, World::s_currentWorldPos);

@@ -88,6 +88,9 @@ class CMapObjDef : public CMapBaseObj, public TSHashObject<CMapObjDef, HASHKEY_N
     int32_t unused_0108;
     /// That of its placement in the files of the map, 0 for one that is not from there. The one of the low detail has that of the full tile.
     uint32_t placementNumber = 0;
+    /// The far objects have left its outside to the full tiles (FarObjectsDraw.h). It stays theirs until the building leaves the area they read,
+    /// though another of its groups is still on its way.
+    bool isOutsideShown = false;
     private:
     friend class CWorldScene; // (inferred)
     friend class CSortTable; // (inferred)

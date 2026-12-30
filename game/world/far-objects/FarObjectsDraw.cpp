@@ -60,23 +60,24 @@ enum Side : uint32_t {
     SIDES,
 };
 
-/// As the full tiles have it: what fades to less is not drawn.
-constexpr float LEAST_SEEN = 0.01f;
 /// Of the last colours a screen can show.
 constexpr float LEAST_LEFT = 1.0f / 255.0f;
 /// How much of its way the reach gives up in a second when the fogs come nearer.
 constexpr float SHRINK = 0.1f;
-/// The last part of the reach, over which objects go away where no fog hides its end.
-constexpr float EDGE = 0.05f;
 /// The reach goes on in such steps, for who keeps the tiles.
 constexpr float REACH_STEP = 128.0f;
 /// How many files of models may be on their way at once.
 constexpr uint32_t MOST_MODELS_WAITING = 8;
-/// How long a file is kept that nothing is drawn of, in milliseconds, and while video memory is short.
+/// How many levels of models may be asked for in a frame that no object in view waits for.
+constexpr uint32_t MOST_LEVELS_ASKED = 8;
+/// How long a file is kept that nothing is drawn of, in milliseconds of s_clock, and while video memory is short.
 constexpr uint32_t KEEP = 10000;
 constexpr uint32_t KEEP_SHORT = 1000;
-/// How often all that is within the reach is gone through, in milliseconds: less than KEEP_SHORT.
+/// How often all that is within the reach is gone through, in milliseconds of s_clock: with MOST_TICK less than KEEP_SHORT.
 constexpr uint32_t SURVEY = 500;
+/// How much a frame adds to s_clock at most, in milliseconds.
+constexpr uint32_t MOST_TICK = 250;
+static_assert(SURVEY + MOST_TICK < KEEP_SHORT);
 /// Of the distance at which an object of the full tiles is given up: from there on the far one is made ready behind it.
 constexpr float AHEAD = 0.8f;
 /// The box of a model may be a little smaller than the ball the full tiles measure it by.
@@ -105,6 +106,9 @@ struct Wish {
     bool isBuilding = false;
     /// One of them is past AHEAD, or will be soon.
     bool isAhead = false;
+    /// Of those of them that are models: how far the nearest and the farthest are, for DetailLevels::ModelLevel.
+    float nearest = FLT_MAX;
+    float farthest = 0.0f;
 };
 
 /** What was found in a Block. */
@@ -131,6 +135,10 @@ struct ModelFile {
     /// By level: the frame it was looked at, and what was found.
     std::array<int32_t, MOST_LEVELS> lookedAt = {};
     std::array<bool, MOST_LEVELS> isReady = {};
+    /// Of the last survey that found it ahead, as in Wish.
+    uint32_t surveyedAt = 0;
+    float nearest = FLT_MAX;
+    float farthest = 0.0f;
 };
 
 bool IsLoading(const ModelFile& known) {
@@ -188,7 +196,16 @@ std::unordered_map<uint32_t, Missing> s_missing;
 /// Of the last survey: what is not there, the largest first, and the first of them that was not asked for.
 std::vector<Wish> s_wishes;
 size_t s_nextWish = 0;
+/// The files of models that are there, whose levels are made ready before the next survey, and the first that was not looked at.
+std::vector<uint32_t> s_levelFiles;
+size_t s_nextLevelFile = 0;
+/// In milliseconds, for what is kept and dropped. A long frame, in which nothing could be asked for, counts as a short one.
+uint32_t s_clock = SURVEY;
+uint32_t s_tick = 0;
+uint32_t s_updatedAt = 0;
 uint32_t s_surveyedAt = 0;
+/// Of the last view: Cull.
+Question s_question;
 FarBuildings s_buildingFiles;
 FarObjectsDraw::Counts s_counts;
 
@@ -221,6 +238,11 @@ float NearestTo(const C3Vector& eye, const CAaBox& box) {
     return std::hypot(std::max({ box.b.x - eye.x, eye.x - box.t.x, 0.0f }), std::max({ box.b.y - eye.y, eye.y - box.t.y, 0.0f }));
 }
 
+/// FarBuildingShare for a view.
+float BuildingShareOf(const Question& question, float size, float distance) {
+    return FarBuildingShare(ShareOf(question, size, distance), distance, World::farClip, question.reach);
+}
+
 /// Any thread: it reads what the frame has made before.
 void Look(const Question& question, const Block& block, Found& found) {
     const auto across = [&](const CAaBox& box) {
@@ -234,7 +256,11 @@ void Look(const Question& question, const Block& block, Found& found) {
         const float distance = std::sqrt(way.SquaredMag());
         const float size = object.Size();
 
-        if (distance - size * 0.5f > question.reach || !block.list->Has(i) || ShareOf(question, size * BALL_OVER_BOX, distance) <= LEAST_SEEN) {
+        if (distance - size * 0.5f > question.reach || !block.list->Has(i)) {
+            continue;
+        }
+
+        if ((block.isBuilding ? BuildingShareOf(question, size, distance) : ShareOf(question, size * BALL_OVER_BOX, distance)) <= LEAST_SEEN) {
             continue;
         }
 
@@ -242,7 +268,14 @@ void Look(const Question& question, const Block& block, Found& found) {
 
         if (question.isSurvey) {
             const bool isAhead = block.isBuilding ? NearestTo(question.eye, box) >= question.buildingsAhead : distance >= question.modelsAhead;
-            found.wishes.push_back({ object.file, size / std::max(distance, 1.0f), block.isBuilding, isAhead });
+            Wish wish = { object.file, size / std::max(distance, 1.0f), block.isBuilding, isAhead };
+
+            if (isAhead) {
+                wish.nearest = distance - size * BALL_OVER_BOX * 0.5f;
+                wish.farthest = distance - size * 0.5f;
+            }
+
+            found.wishes.push_back(wish);
         }
 
         const float middle = way.x * question.forward.x + way.y * question.forward.y + way.z * question.forward.z;
@@ -266,6 +299,8 @@ void Look(const Question& question, const Block& block, Found& found) {
         if (count && found.wishes[count - 1].file == wish.file) {
             found.wishes[count - 1].size = std::max(found.wishes[count - 1].size, wish.size);
             found.wishes[count - 1].isAhead |= wish.isAhead;
+            found.wishes[count - 1].nearest = std::min(found.wishes[count - 1].nearest, wish.nearest);
+            found.wishes[count - 1].farthest = std::max(found.wishes[count - 1].farthest, wish.farthest);
         } else {
             found.wishes[count++] = wish;
         }
@@ -296,7 +331,8 @@ size_t LookAtTiles(const Question& question) {
         }
 
         const auto cut = [&](const FarObjectTiles::List& list, bool isBuilding) {
-            const uint32_t count = LargeEnough(question, list.objects, nearest);
+            // Just past the full tiles a building goes away with the distance, however small it is.
+            const uint32_t count = isBuilding && nearest < World::farClip * (1.0f + FAR_EDGE) ? static_cast<uint32_t>(list.objects.size()) : LargeEnough(question, list.objects, nearest);
 
             for (uint32_t first = 0; first < count; first += GRAIN) {
                 s_blocks.push_back({ &list, first, std::min(GRAIN, count - first), isBuilding });
@@ -360,17 +396,26 @@ bool IsNearDrawn(const FarObject& object, const CMapObjDef*& def) {
         return false;
     }
 
+    // Else its whole outside would go to the far one and back each time another group of it comes near.
+    if (found->isOutsideShown) {
+        return true;
+    }
+
     CMapObj& building = *found->mapObj;
+    bool isAny = false;
 
     for (uint32_t i = 0; i < building.root->groups.size(); i++) {
         // One that is past what the full tiles read is never there, however near the rest is.
         const bool isAsked = building.root->groups[i].flags & BuildingGroup::F_EXTERIOR && i < found->defGroups.Count() && CWorld::s_objectAreaOfInterest.Intersects(found->defGroups[i]->aaBox);
+
+        isAny |= isAsked;
 
         if (isAsked && (!building.IsGroupLoaded(static_cast<int32_t>(i)) || !building.HasPartTextures(*building.groups[i]))) {
             return false;
         }
     }
 
+    found->isOutsideShown = isAny;
     return true;
 }
 
@@ -381,50 +426,41 @@ void Miss(const Seen& seen, float size) {
     s_counts.missing++;
 }
 
-/// The level of a file that is drawn at a distance. Null while there is none.
-CM2Shared* LevelOf(const Question& question, ModelFile& known, float size, float distance) {
-    CM2Shared& file = *known.file;
-
+/// The number of the level a file is drawn at. @param distance  to the near side of the object
+uint32_t LevelNumber(const Question& question, CM2Shared& file, float distance) {
     if (!file.m_draws) {
         file.MakeDraws();
     }
 
     const ModelExtras* const extras = file.Model().extras;
     const float density = extras && extras->level ? extras->level->density : 0.0f;
-    const uint32_t level = DetailLevels::ModelLevel(*question.details, { .eye = question.eye }, DetailLevels::Kind::Doodad, density, std::max(distance - size * 0.5f, 0.0f), file.LevelCount(), 0);
-    CM2Shared* const wanted = file.AskLevel(level);
-    const int32_t frame = g_theGxDevicePtr->m_frameCount;
+    return DetailLevels::ModelLevel(*question.details, { .eye = question.eye }, DetailLevels::Kind::Doodad, density, std::max(distance, 0.0f), file.LevelCount(), 0);
+}
+
+/// FarModels::IsReady, once a frame.
+bool IsLevelReady(ModelFile& known, CM2Shared& level) {
+    const uint32_t place = std::min(level.m_level, MOST_LEVELS - 1);
+
+    if (const int32_t frame = g_theGxDevicePtr->m_frameCount; known.lookedAt[place] != frame) {
+        known.lookedAt[place] = frame;
+        known.isReady[place] = FarModels::IsReady(level);
+    }
+
+    return known.isReady[place];
+}
+
+/// The level of a file that is drawn at a distance. Null while there is none.
+CM2Shared* LevelOf(const Question& question, ModelFile& known, float size, float distance) {
+    CM2Shared* const wanted = known.file->AskLevel(LevelNumber(question, *known.file, distance - size * 0.5f));
 
     for (CM2Shared* const candidate : { wanted, known.shown }) {
-        if (!candidate) {
-            continue;
-        }
-
-        const uint32_t place = std::min(candidate->m_level, MOST_LEVELS - 1);
-
-        if (known.lookedAt[place] != frame) {
-            known.lookedAt[place] = frame;
-            known.isReady[place] = FarModels::IsReady(*candidate);
-        }
-
-        if (known.isReady[place]) {
+        if (candidate && IsLevelReady(known, *candidate)) {
             known.shown = candidate;
             return candidate;
         }
     }
 
     return nullptr;
-}
-
-/// Where objects begin to go away before the end of the reach, past the full tiles.
-float EdgeOf(float reach) {
-    return std::max(reach * (1.0f - EDGE), World::farClip);
-}
-
-/// How much is left of an object there.
-float ShareAtEdge(const Question& question, float distance) {
-    const float start = EdgeOf(question.reach);
-    return distance <= start ? 1.0f : distance >= question.reach ? 0.0f : (question.reach - distance) / (question.reach - start);
 }
 
 void KeepModel(const Question& question, const Seen& seen) {
@@ -448,7 +484,7 @@ void KeepModel(const Question& question, const Seen& seen) {
     }
 
     ModelFile& known = found->second;
-    known.askedAt = FrameTime::s_curTimeMs;
+    known.askedAt = s_clock;
 
     // One that was refused is there, and has nothing to draw.
     if (!known.file || known.file->GetLoadState() != ModelLoadState::Ready) {
@@ -457,7 +493,7 @@ void KeepModel(const Question& question, const Seen& seen) {
     }
 
     const float size = 2.0f * known.file->Model().radius * object.Scale();
-    const float share = std::min(ShareOf(question, size, seen.distance), ShareAtEdge(question, seen.distance));
+    const float share = std::min(ShareOf(question, size, seen.distance), ShareAtFarEdge(seen.distance, World::farClip, question.reach));
 
     if (share <= LEAST_SEEN) {
         return;
@@ -491,7 +527,7 @@ void KeepBuilding(const Question& question, const Seen& seen) {
         return;
     }
 
-    FarBuildings::Ready* const file = s_buildingFiles.Find(object.file, FrameTime::s_curTimeMs);
+    FarBuildings::Ready* const file = s_buildingFiles.Find(object.file, s_clock);
 
     if (!file || file->parts.empty()) {
         if (!file && !s_buildingFiles.Knows(object.file)) {
@@ -503,9 +539,7 @@ void KeepBuilding(const Question& question, const Seen& seen) {
         return;
     }
 
-    // The full tiles show a building however small it is: here it goes away little by little from their end on.
-    const float gone = (seen.distance - World::farClip) / (World::farClip * EDGE);
-    const float share = std::min(std::max(ShareOf(question, object.Size(), seen.distance), std::clamp(1.0f - gone, 0.0f, 1.0f)), ShareAtEdge(question, seen.distance));
+    const float share = BuildingShareOf(question, object.Size(), seen.distance);
 
     if (share <= LEAST_SEEN) {
         return;
@@ -524,10 +558,12 @@ void KeepBuilding(const Question& question, const Seen& seen) {
 
 /// Keeps all files within the reach, and notes those that are not there.
 void TakeWishes(size_t blocks, bool isShort) {
-    const uint32_t now = FrameTime::s_curTimeMs;
+    const uint32_t now = s_clock;
     s_surveyedAt = now;
     s_wishes.clear();
     s_nextWish = 0;
+    s_levelFiles.clear();
+    s_nextLevelFile = 0;
 
     for (size_t i = 0; i < blocks; i++) {
         for (const Wish& wish : s_found[i].wishes) {
@@ -536,8 +572,21 @@ void TakeWishes(size_t blocks, bool isShort) {
             if (wish.isBuilding) {
                 isKnown = s_buildingFiles.Keep(wish.file, now);
             } else if (const auto found = s_modelFiles.find(wish.file); found != s_modelFiles.end()) {
-                found->second.askedAt = now;
+                ModelFile& known = found->second;
+                known.askedAt = now;
                 isKnown = true;
+
+                if (wish.isAhead && !isShort) {
+                    if (known.surveyedAt != now) {
+                        known.surveyedAt = now;
+                        known.nearest = FLT_MAX;
+                        known.farthest = 0.0f;
+                        s_levelFiles.push_back(wish.file);
+                    }
+
+                    known.nearest = std::min(known.nearest, wish.nearest);
+                    known.farthest = std::max(known.farthest, wish.farthest);
+                }
             }
 
             // While the memory is short only what is seen is read.
@@ -548,6 +597,33 @@ void TakeWishes(size_t blocks, bool isShort) {
     }
 
     std::ranges::sort(s_wishes, std::greater(), &Wish::size);
+}
+
+/// Makes the levels ready that the models of the last survey are drawn at, in view or not: some in each frame, all before the next survey.
+void MakeLevelsReady(const Question& question) {
+    const size_t share = (s_levelFiles.size() * s_tick + SURVEY - 1) / SURVEY;
+    uint32_t asked = 0;
+
+    for (const size_t end = std::min(s_nextLevelFile + share, s_levelFiles.size()); s_nextLevelFile < end && asked < MOST_LEVELS_ASKED; s_nextLevelFile++) {
+        const auto found = s_modelFiles.find(s_levelFiles[s_nextLevelFile]);
+
+        if (found == s_modelFiles.end() || !found->second.file || found->second.file->GetLoadState() != ModelLoadState::Ready) {
+            continue;
+        }
+
+        ModelFile& known = found->second;
+        const uint32_t last = LevelNumber(question, *known.file, known.farthest);
+
+        for (uint32_t number = LevelNumber(question, *known.file, known.nearest); number <= last; number++) {
+            CM2Shared* const level = known.file->AskLevel(number);
+
+            if (level) {
+                IsLevelReady(known, *level);
+            } else {
+                asked++;
+            }
+        }
+    }
 }
 
 /// @return false when enough files are on their way
@@ -577,7 +653,7 @@ void AskForMissing() {
     static std::vector<std::pair<uint32_t, Missing>> s_order;
     s_order.assign(s_missing.begin(), s_missing.end());
     std::ranges::sort(s_order, [](const auto& a, const auto& b) { return a.second.size > b.second.size; });
-    const uint32_t now = FrameTime::s_curTimeMs;
+    const uint32_t now = s_clock;
     uint32_t waiting = static_cast<uint32_t>(std::ranges::count_if(s_modelFiles, [](const auto& entry) { return IsLoading(entry.second); }));
 
     for (const auto& [number, missing] : s_order) {
@@ -776,7 +852,7 @@ void FollowMemory() {
     }
 
     s_memoryLooks = memory.looks;
-    s_memoryReach.Look(memory.isShort, memory.budget, FrameTime::s_curTimeMs, s_reach, World::farClip, World::viewDistance);
+    s_memoryReach.Look(memory.isShort, memory.budget, FrameTime::s_curTimeMs, s_reach, s_fogReach, World::farClip, World::viewDistance);
 }
 
 } // namespace
@@ -796,14 +872,17 @@ void FarObjectsDraw::Update(const C3Vector& eye) {
     }
 
     s_isDrawn = true;
+    s_tick = std::min(FrameTime::s_curTimeMs - s_updatedAt, MOST_TICK);
+    s_updatedAt = FrameTime::s_curTimeMs;
+    s_clock += s_tick;
     FollowMemory();
     s_reach = std::clamp(std::min(s_fogReach, s_memoryReach.Limit()), World::farClip, World::viewDistance);
     s_counts.reach = s_reach;
     // What is asked for ahead comes with the steps.
     FarObjectKeep::Update(eye, std::ceil(s_reach / REACH_STEP) * REACH_STEP);
     const uint32_t keep = g_theGxDevicePtr->m_videoMemory.isShort ? KEEP_SHORT : KEEP;
-    s_buildingFiles.Update(FrameTime::s_curTimeMs, keep);
-    DropFiles(FrameTime::s_curTimeMs, keep);
+    s_buildingFiles.Update(s_clock, keep);
+    DropFiles(s_clock, keep);
 }
 
 void FarObjectsDraw::Unload() {
@@ -820,6 +899,10 @@ void FarObjectsDraw::Unload() {
     s_isDrawn = false;
     s_wishes.clear();
     s_nextWish = 0;
+    s_levelFiles.clear();
+    s_nextLevelFile = 0;
+    s_surveyedAt = s_clock - SURVEY;
+    s_question = {};
     s_fogReach = 0.0f;
     s_memoryReach.Forget();
     s_counts = {};
@@ -838,12 +921,12 @@ bool FarObjectsDraw::StandsFor(const CMapObjDef& building) {
 }
 
 bool FarObjectsDraw::Replaces(const CMapObjDef& building) {
-    if (!s_isDrawn || !building.placementNumber || !(CWorld::enables & Enables::Enable_MapObjs)) {
+    if (!s_isDrawn || !s_question.details || !building.placementNumber || !(CWorld::enables & Enables::Enable_MapObjs)) {
         return false;
     }
 
     const FarObject* const object = FarObjectKeep::FindBuilding(building.placementNumber);
-    return object && LeavesOutLowDetail(true, s_buildingFiles.HasParts(object->file), std::sqrt((object->centre - CWorldScene::s_activeWorldView).SquaredMag()), EdgeOf(s_reach));
+    return object && LeavesOutLowDetail(true, s_buildingFiles.HasParts(object->file), BuildingShareOf(s_question, object->Size(), std::sqrt((object->centre - s_question.eye).SquaredMag())));
 }
 
 void FarObjectsDraw::StartView() {
@@ -870,9 +953,10 @@ void FarObjectsDraw::Cull(CFrustum& nearer, CFrustum& beyond, const DetailLevels
     question.reach = s_reach;
     question.linesPerYard = linesPerYard;
     question.details = &details;
-    question.isSurvey = FrameTime::s_curTimeMs - s_surveyedAt >= SURVEY;
+    question.isSurvey = s_clock - s_surveyedAt >= SURVEY;
     question.modelsAhead = AHEAD * std::min(CMath::sqrt_(CWorldView::s_fadeDistSqr[FIRST_CLASS]), World::farClip);
     question.buildingsAhead = AHEAD * World::farClip;
+    s_question = question;
     s_counts.missing = 0;
     s_counts.draws = 0;
     const size_t blocks = LookAtTiles(question);
@@ -888,6 +972,7 @@ void FarObjectsDraw::Cull(CFrustum& nearer, CFrustum& beyond, const DetailLevels
     }
 
     AskForMissing();
+    MakeLevelsReady(question);
 }
 
 void FarObjectsDraw::DrawNearer() {
