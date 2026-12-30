@@ -39,7 +39,8 @@ struct PositionerRow {
 struct PositionerStateRow {
     static constexpr Formats::TableFiles FILES = { .newer = "PositionerState", .layout = 0x9CDFBF30, .with = "SpellVisual" };
 
-    /// A flag: the place is taken once, in the world. In the data at hand it is on what is cast and stays on the ground.
+    /// A flag: the place is taken once, in the world. In the data at hand it is on what is cast and stays on the ground. 0x2
+    /// and 0x4 say the same of the turn and of the size, and are not read.
     static constexpr uint32_t PLACE_STAYS = 0x1;
 
     uint32_t id = 0;
@@ -83,6 +84,9 @@ struct PositionerEntryRow {
     /// How a place is found, in style: the source, or paramA of the way from the source to the destination.
     static constexpr int32_t PLACE_ON = 0;
     static constexpr int32_t PLACE_BETWEEN = 1;
+    /// The model that hangs on the attachment of the source: the one of its attachments the destination names or, without a
+    /// name, the first it has from 4 down to 0.
+    static constexpr int32_t PLACE_ON_CHILD = 5;
     /// The ground at the source.
     static constexpr int32_t PLACE_ON_GROUND = 11;
     /// How a turn is found, in style: as the place is, or as the source is turned.
@@ -90,7 +94,8 @@ struct PositionerEntryRow {
     static constexpr int32_t TURN_ON = 1;
     /// What a source or a destination is of: the unit the kit plays on. There are others, which nothing here reads.
     static constexpr int32_t FROM_UNIT = 0;
-    /// The way the client turns what is cast. In the data at hand it names no attachment where it is the source of a place.
+    /// Where the code of the client puts the model for the event, and how it turns it. In the data at hand it names no
+    /// attachment where it is the source of a place.
     static constexpr int32_t FROM_ORIENTATION = 2;
     /// What its value is: an attachment of a model, or a PositionerRow. Where a row of a model on a kit names both an
     /// attachment and a positioner, the two say the same attachment in nearly every row.

@@ -463,16 +463,19 @@ AskedAnim Plain(int32_t id) {
     if (Animation(id)) {
         anim.id = static_cast<uint32_t>(id);
         anim.whole = !IsUpperBodyAnim(anim.id);
+        anim.ranged = Animations::RangedWeaponsOf(anim.id);
     }
 
     return anim;
 }
 
-/// @param lasts  for what lasts: a cast, a channel, an aura. What is played once has the first segment of a kit alone.
+/// @param lasts  for what lasts: a cast, a channel, an aura. Of what is played once, `held` is the first segment of a kit, and
+///               kitId is there when others follow it.
 Asked AskedBy(const SpellVisualAnimRow& row, bool lasts) {
     Asked asked;
     asked.opening = Plain(row.initialAnimId);
     asked.held = Plain(row.loopAnimId);
+    asked.opening.ranged = asked.held.ranged = asked.opening.ranged | asked.held.ranged;
     const AnimKits::Segments segments = AnimKits::Of(row.animKitId);
 
     if (asked.opening.id || asked.held.id || segments.empty() || !Animation(segments[0]->animId)) {
@@ -484,20 +487,27 @@ Asked AskedBy(const SpellVisualAnimRow& row, bool lasts) {
     const AnimKitSegmentRow& last = lasts ? *path.last : first;
     asked.held = UnitAnimKits::AskedOf(last);
     asked.noBones = !UnitAnimKits::HasBones(last);
+    asked.cut = path.cut;
+    asked.beside = path.beside;
 
     if (!lasts) {
-        // It is played to its end, and a pose has none: it goes on from its place.
-        asked.noEnd = asked.held.speed == AskedAnim::POSE;
+        // The one before it is held to the end of the kit, and what is played once does not say when that is.
+        asked.cut = path.cut || path.closing;
 
-        if (asked.noEnd) {
+        // The last one is played to its end, and a pose has none: it goes on from its place.
+        asked.noEnd = UnitAnimKits::AskedOf(*path.last).speed == AskedAnim::POSE && (path.rests || path.count == 1);
+
+        if (asked.held.speed == AskedAnim::POSE) {
             asked.held.speed = 1.0f;
+        }
+
+        if (path.count > 1) {
+            asked.kitId = row.animKitId;
         }
 
         return asked;
     }
 
-    asked.cut = path.cut;
-    asked.beside = path.beside;
     asked.closing = path.closing ? UnitAnimKits::AskedOf(*path.closing) : AskedAnim();
 
     if (path.count > 1) {
@@ -591,11 +601,11 @@ Asked InChain(Unit unit, Asked asked, Chain::Of of, uint32_t spellId) {
 }
 
 /// Starts the chain of a kit that `asked` leads by; false when it has none.
-bool BeginChain(Unit unit, const Asked& asked, Chain::Of of, uint32_t spellId, bool opens) {
+bool BeginChain(Unit unit, const Asked& asked, Chain::Of of, uint32_t spellId, bool opens, bool keeps = false) {
     RunningNewerVisuals* const box = asked.kitId ? BoxOf(unit.Object(), true) : nullptr;
 
     if (box) {
-        UnitAnimKits::Begin(unit, box->chains, of, spellId, asked.kitId, opens);
+        UnitAnimKits::Begin(unit, box->chains, of, spellId, asked.kitId, opens, keeps);
     }
 
     return box != nullptr;
@@ -741,6 +751,21 @@ void ShowModel(const NewerVisuals::Moment& moment, const SpellVisualEventRow& ro
     // Only a model without an attachment of its own on a person is moved: at a place of the world it stays there.
     Positioners::Place place = Positioners::Of(attach.positionerId);
 
+    if (place.byEvent && row.startEvent == Event::EVENT_IMPACT && moment.visual && !where.inWorld && where.holder->m_obj->m_guid == moment.target) {
+        // Where the missile reached the one it struck, or where the visual says one would.
+        const int32_t reached = moment.missile ? moment.missile->destinationAttachment : moment.visual->missileDestinationAttachment;
+        place.from = reached == 255 ? -1 : reached;
+
+        if (const float scale = place.still ? 1.0f : where.holder->GetScale(); moment.missile && scale > 0.0f) {
+            // To the left there, to the right in the row of a model, which has the size of the unit.
+            const float* const offset = moment.missile->impactOffset;
+            place.offset = place.offset + C3Vector(offset[0], -offset[1], offset[2]) * (1.0f / scale);
+        }
+    } else if (place.byEvent) {
+        // The place of any other event is where it shows without a positioner: what lasts goes with the unit.
+        place = {};
+    }
+
     const bool onGround = place.onGround && none && unit && !where.inWorld;
 
     if (attach.positionerId && !where.inWorld && (none ? !place.IsRead() && !onGround : place.from != attach.attachmentId)) {
@@ -752,7 +777,7 @@ void ShowModel(const NewerVisuals::Moment& moment, const SpellVisualEventRow& ro
     }
 
     // At the feet it stands without a positioner too.
-    if (where.inWorld || !none || !unit || (place.from == MODEL_ATTACHMENT_ID::ATTACH_UNITEFFECT_BASE && place.to < 0)) {
+    if (where.inWorld || !none || !unit || (place.from == MODEL_ATTACHMENT_ID::ATTACH_UNITEFFECT_BASE && place.to < 0 && !place.onChild)) {
         place = {};
     } else if (const auto has = [&](int32_t id) { return id < 0 || unit->m_worldModel->HasAttachment(static_cast<uint32_t>(id)); };
                place.IsRead() && unit->m_worldModel && unit->m_worldModel->IsLoaded(0, 0) && (!has(place.from) || !has(place.to))) {
@@ -957,7 +982,11 @@ void PlayAnimation(const NewerVisuals::Moment& moment, const SpellVisualEventRow
             [[fallthrough]];
 
         default:
-            Units::PlayAnimationOfVisual(unit, asked.held.id ? asked.held : asked.opening, row.startEvent == Event::EVENT_CAST);
+            // Of a kit whose animations follow one another a unit goes through one at a time, whatever spell it is of.
+            if (const bool keeps = row.startEvent == Event::EVENT_CAST; !BeginChain(unit, asked, Chain::ONCE, 0, true, keeps)) {
+                Units::PlayAnimationOfVisual(unit, asked.held.id ? asked.held : asked.opening, keeps);
+            }
+
             break;
     }
 
@@ -1031,6 +1060,7 @@ bool PutOff(const NewerVisuals::Moment& moment, const SpellVisualEventRow& row, 
     later.caster = moment.caster;
     later.target = moment.target;
     later.struck = moment.struck;
+    later.missile = moment.missile;
     later.hasPlace = moment.hasPlace;
     later.place = moment.place;
     later.transport = moment.transport;
@@ -1898,6 +1928,7 @@ void Arrive(CGObject_C* caster, const RunningNewerVisuals::Flight& flight) {
     }
 
     moment.event = Event::EVENT_IMPACT;
+    moment.missile = flight.missile;
     moment.ofCast = flight.impactOfCast;
 
     if (!flight.target) {
@@ -2590,6 +2621,7 @@ void NewerVisuals::Tick() {
 
             Moment moment = MomentOf(later.visual, later.spellId, later.end ? later.event->endEvent : later.event->startEvent, later.caster, later.target);
             moment.struck = later.struck;
+            moment.missile = later.missile;
             moment.hasPlace = later.hasPlace;
             moment.place = later.place;
             moment.transport = later.transport;

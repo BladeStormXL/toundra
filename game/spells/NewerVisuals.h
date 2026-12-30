@@ -12,6 +12,7 @@ class Unit;
 class SpellRec;
 struct AskedAnim;
 struct SpellVisualRow;
+struct SpellVisualMissileRow;
 enum MISS_REASON : int32_t;
 
 /**
@@ -147,6 +148,7 @@ struct Moment {
     uint32_t event = 0;        ///< SpellVisualEventRow::Event
     WOWGUID caster{};
     WOWGUID target{};
+    const SpellVisualMissileRow* missile = nullptr; ///< for an impact: the missile that landed, null without one
     std::vector<WOWGUID> struck; ///< for a cast: all it reached, in their order
     bool hasPlace = false;
     C3Vector place;

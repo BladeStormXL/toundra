@@ -39,6 +39,7 @@
 #include "game/entities/units/UnitBehaviour.h"
 #include "game/entities/units/UnitEffects.h"
 #include "game/entities/units/UnitFight.h"
+#include "game/entities/units/UnitFrame.h"
 #include "game/entities/units/UnitKeyBones.h"
 #include "game/entities/units/UnitLook.h"
 #include "game/entities/units/UnitMissiles.h"
@@ -765,15 +766,16 @@ void UnitBase::PlaySpellVisualKit_PlayAnims(CGObject_C& object, const SpellRec* 
 }
 
 void Units::PlayAnimationOfVisual(Unit unit, const AskedAnim& asked, bool keep) {
-    if (Units::IsWoundAnim(asked.id)) {
+    // One that another follows in its kit is played as the others are: the kit goes on at its end.
+    if (Units::IsWoundAnim(asked.id) && !asked.ofKit) {
         Units::PlayWoundAnimKit(unit, asked.id == ANIM_COMBAT_CRITICAL);
         return;
     }
 
     Units::PlayBaseAnimation(unit, asked.id, ANIM_PLAY_FLAGS::PLAY_NONE, &asked);
 
-    if (keep) {
-        unit.State().m_animation.m_specialIdleAnim = static_cast<int32_t>(asked.id);
+    if (keep && !Units::IsDeadOrAttachmentDying(unit)) {
+        unit.State().m_animation.m_specialIdleAnim = static_cast<int32_t>(Units::WeaponForm(unit, asked.id));
     }
 }
 

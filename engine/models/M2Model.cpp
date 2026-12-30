@@ -1565,7 +1565,10 @@ void CM2Model::SetBoneSequenceSpeed(uint32_t boneId, float speed) {
     uint32_t duration = bone->sequence.m_repeatCount * this->m_shared->Model().skeleton->sequences[sequenceIndex].duration;
     float invSpeed = fabsf(speed) <= 0.0000099999997f ? 0.0f : 1.0f / speed;
     float absInvSpeed = fabsf(invSpeed);
-    uint32_t startTime = static_cast<uint32_t>(now - (bone->sequence.m_startOffset + (now - bone->sequence.m_startTime) * bone->sequence.m_speed) * absInvSpeed);
+    // One started in this frame starts a moment from now: what it has played is below zero.
+    const int32_t elapsed = static_cast<int32_t>(static_cast<float>(static_cast<int32_t>(now - bone->sequence.m_startTime)) * bone->sequence.m_speed);
+    const int32_t played = static_cast<int32_t>(static_cast<float>(elapsed + static_cast<int32_t>(bone->sequence.m_startOffset)) * absInvSpeed);
+    const uint32_t startTime = now - static_cast<uint32_t>(played);
     bone->sequence.m_startTime = startTime;
     bone->sequence.m_endTime = static_cast<uint32_t>(startTime + absInvSpeed * duration);
     bone->sequence.m_speed = speed;

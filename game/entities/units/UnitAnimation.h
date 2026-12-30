@@ -37,6 +37,10 @@ struct AskedAnim {
     uint32_t time = 0;   ///< where in the animation it starts, in milliseconds
     bool whole = false;  ///< it takes the legs of who runs too
     bool lasts = false;  ///< it goes with the cast, the channel or the aura that asks for it; else it is played once, to its end
+    /// Played once as any other, for a kit whose next animation takes its place when it is time (UnitAnimKits.h).
+    bool ofKit = false;
+    /// The ranged weapons (Animations::RangedWeapon) it is made with, or another of its kit: a unit that has one draws it.
+    uint32_t ranged = 0;
 
     bool operator==(const AskedAnim&) const = default;
 };
@@ -91,7 +95,15 @@ namespace Units {
      * in its place is to stand: who stands, goes, casts or channels then does what it would do without the visual.
      */
     bool ModelHasAnim(Unit unit, uint32_t anim);
-    /** The blow of a weapon as the hands of the unit give it: with one, with two, with none. Any other animation is itself. */
+    /**
+     * The animation that depends on the weapon, as the unit has it in its hands. Any other animation is itself.
+     *
+     *  - ANIM_SPECIAL_1H, ANIM_SPECIAL_2H: the blow with one hand, with two, with none.
+     *  - ANIM_ATTACK_WEAPON: the shot or the throw of the ranged weapon in hand, else the plain swing of the main hand.
+     *  - ANIM_HOLD_WEAPON: the ranged weapon held aimed, else the stance of a fight.
+     *
+     * The last two are of the newer files, which say no more than that they go by the weapon. A model that has them plays them.
+     */
     uint32_t WeaponForm(Unit unit, uint32_t anim);
     /** What a model of the unit plays for an animation a newer visual asks: its form for the weapon, then for the tier and the model. */
     uint32_t FormOf(Unit unit, uint32_t anim, CM2Model* model = nullptr);
@@ -106,12 +118,19 @@ namespace Units {
     /**
      * The aura, the cast or the channel that held the unit in this animation is gone: where it plays or waits for its file, the
      * unit chooses again. What was started since is left alone, even when it is the same animation.
+     *
+     * @param ofKit  here and below: it is one a kit plays once (AskedAnim::ofKit), not one that lasts
      */
-    void EndHeldAnimation(Unit unit, uint32_t anim);
+    void EndHeldAnimation(Unit unit, uint32_t anim, bool ofKit = false);
     /** Whether the unit is in this animation because a cast, a channel or an aura asked for it, or waits for its file. */
-    bool IsHeldIn(Unit unit, uint32_t anim);
+    bool IsHeldIn(Unit unit, uint32_t anim, bool ofKit = false);
     /** Starts again, where it plays, what a cast, a channel or an aura has it held in: `asked`, which the model plays by the same animation. */
-    void PlayAgain(Unit unit, uint32_t held, const AskedAnim& asked);
+    void PlayAgain(Unit unit, uint32_t held, const AskedAnim& asked, bool ofKit = false);
+    /**
+     * Whether the unit is in a swing of its own this animation, a swing too or a stance, is to wait for. The swing then goes twice as
+     * fast. One a newer visual had it play is not waited for.
+     */
+    bool MustLetSwingEnd(Unit unit, uint32_t anim);
     /** Whether an animation that was started with an AskedAnim, and that the model has under this id, still waits for its file. */
     bool IsAnimWaiting(Unit unit, uint32_t played);
     /** Where the model plays this animation, or it waits for its file, the unit chooses again what it does. Whatever started it. */

@@ -122,6 +122,18 @@ bool Animations::IsNewerOfKind(uint32_t id, Kind kind) {
     return false;
 }
 
+uint32_t Animations::RangedWeaponsOf(uint32_t id) {
+    const AnimationRow* row = Find(id);
+
+    if (!row || !IsNewer(*row)) {
+        return RANGED_NONE;
+    }
+
+    const uint32_t flags = row->flags[0];
+    return (flags & AnimationRow::BOW ? RANGED_BOW : RANGED_NONE) | (flags & AnimationRow::RIFLE ? RANGED_RIFLE : RANGED_NONE)
+        | (flags & (AnimationRow::THROWN | AnimationRow::THROWN_WEAPON) ? RANGED_THROWN : RANGED_NONE);
+}
+
 bool Animations::StopsMovement(uint32_t id) {
     const AnimationRow* row = g_table<AnimationRow>.FindStock(id);
     return row && (row->stockBodyFlags & AnimationRow::STOCK_STOPS_MOVEMENT);

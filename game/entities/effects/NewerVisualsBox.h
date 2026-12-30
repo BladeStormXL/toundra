@@ -29,6 +29,7 @@ struct RunningNewerVisuals {
         uint32_t due = 0; ///< on the clock of the frames, in milliseconds
         bool end = false;
         const SpellVisualRow* visual = nullptr; ///< null: the kit of an emote, on the unit itself
+        const SpellVisualMissileRow* missile = nullptr;
         const SpellVisualEventRow* event = nullptr;
         const SpellVisualKitModelAttachRow* attach = nullptr; ///< this model alone, null: the whole kit
         SpellDensity::Played kit;                             ///< what plays for the kit of the event, for a start
@@ -101,9 +102,9 @@ struct RunningNewerVisuals {
         bool Shows(uint32_t kitId) const { return kitId && (this->held == kitId || this->once == kitId); }
     };
 
-    /// A kit of animations that plays on the unit for a cast, a channel or an aura: UnitAnimKits.h.
+    /// A kit of animations that plays on the unit for a cast, a channel or an aura, or once: UnitAnimKits.h.
     struct Chain {
-        enum Of : uint8_t { CAST, CHANNEL, AURA };
+        enum Of : uint8_t { CAST, CHANNEL, AURA, ONCE };
 
         Of of = CAST;
         uint32_t spellId = 0;
@@ -120,6 +121,14 @@ struct RunningNewerVisuals {
         bool seen = false;                          ///< the unit has been in the animation of the segment
         bool moved = false;                         ///< something of the round was seen, or took time
         bool gone = false;                          ///< what asked for it ended, and the unit is still to leave it
+        // Of a chain that is played once (ONCE).
+        bool keeps = false;                         ///< the animation of a cast that went (Units::PlayAnimationOfVisual)
+        bool paused = false;                        ///< the segment waits for the end of a swing of the unit, and the times of the kit with it
+        uint32_t pausedAt = 0;                      ///< up to when the times were put off for it
+        int32_t castId = 0;                         ///< the cast the unit is in, 0: none; another one takes the place of the kit
+        uint8_t castCount = 0;
+        uint32_t met = 0;                           ///< what the unit did when the segment asked for nothing or was not let through
+        int32_t swing = 0;                          ///< the swing that waited then
         std::vector<std::pair<uint32_t, uint32_t>> starts; ///< the place of each segment that started, and when
     };
 

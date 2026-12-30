@@ -369,15 +369,51 @@ bool CEffect::FitNewerPlace(CM2Model& parent) {
     return true;
 }
 
+C3Vector CEffect::PointOnChild(CM2Model& parent) const {
+    // The attachments a weapon has for what is on it, the highest first.
+    static constexpr int32_t HIGHEST = 4;
+    const Positioners::Place& place = this->m_newerPlace;
+    const CGObject_C* const object = ClntObjMgrObjectPtr(this->m_targetGuid, TYPE_OBJECT, __FILE__, __LINE__);
+
+    // What other effects hang there is not what the unit holds.
+    const auto isOfEffect = [&](const CM2Model* model) {
+        for (const CEffect* effect = object ? object->m_effectList : nullptr; effect; effect = effect->m_next) {
+            if (effect->m_model == model) {
+                return true;
+            }
+        }
+
+        return model == this->m_model;
+    };
+
+    for (CM2Model* child = parent.m_attachList; child; child = child->m_attachNext) {
+        if (child->m_attachmentId != static_cast<uint32_t>(place.from) || !child->IsLoaded(0, 0) || isOfEffect(child)) {
+            continue;
+        }
+
+        for (int32_t id = place.ofChild >= 0 ? place.ofChild : HIGHEST; id >= 0; id--) {
+            if (child->HasAttachment(static_cast<uint32_t>(id))) {
+                return child->GetAttachmentPosition(static_cast<uint32_t>(id));
+            }
+
+            if (place.ofChild >= 0) {
+                break;
+            }
+        }
+    }
+
+    return parent.GetAttachmentPosition(place.from);
+}
+
 void CEffect::MoveToNewerPlace(CM2Model& parent) {
     const Positioners::Place& place = this->m_newerPlace;
-    C3Vector at = parent.GetAttachmentPosition(place.from);
+    C3Vector at = place.onChild ? this->PointOnChild(parent) : parent.GetAttachmentPosition(place.from);
 
     if (place.to >= 0) {
         at = at + (parent.GetAttachmentPosition(place.to) - at) * place.share;
     }
 
-    // The way from the base to the place, along each of the axes of the base, which has one size on all three.
+    // The way from the attachment it hangs on to the place, along each of the axes of that one, which has one size on all three.
     const C44Matrix base = parent.GetAttachmentWorldTransform(this->m_attachmentId);
     const C3Vector way = at - C3Vector(base.d0, base.d1, base.d2);
     const float size = base.a0 * base.a0 + base.a1 * base.a1 + base.a2 * base.a2;
@@ -1331,7 +1367,7 @@ int32_t CEffect::UpdateAttachment() {
         transform.Scale(scale);
         this->m_model->SetWorldTransform(transform);
 
-        if (this->m_newerPlace.upright) {
+        if (this->m_newerPlace.Moves()) {
             this->m_newerOnParent = transform;
             this->MoveToNewerPlace(*parent);
         }
@@ -1386,7 +1422,7 @@ void CEffect::EffectUpdate() {
 
     NewerAnimations::Update(*this);
 
-    if (this->m_newerPlace.upright && this->m_model && this->m_model->m_attachParent && (this->m_flags & EFFECT_FLAGS::EFFECT_POST_INITIALIZED) && !(this->m_flags & EFFECT_FLAGS::EFFECT_DESTROY_PENDING)) {
+    if (this->m_newerPlace.Moves() && this->m_model && this->m_model->m_attachParent && (this->m_flags & EFFECT_FLAGS::EFFECT_POST_INITIALIZED) && !(this->m_flags & EFFECT_FLAGS::EFFECT_DESTROY_PENDING)) {
         this->MoveToNewerPlace(*this->m_model->m_attachParent);
     }
 

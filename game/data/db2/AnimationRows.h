@@ -56,12 +56,14 @@ struct AnimationRow {
         UPPER_BODY = 1u << 16,            ///< 77, 0, 0
         BOW = 1u << 17,                   ///< 3, 0, 0 without the stance
         RIFLE = 1u << 18,                 ///< 3, 0, 0 without the stance
+        /// On every row that has THROWN and, with BOW and RIFLE, on those of any ranged weapon, which do not have THROWN.
+        THROWN_WEAPON = 1u << 19,
         DEAD_OR_DYING = 1u << 20,         ///< 4, 0, 0
         MELEE_ATTACK = 1u << 21,          ///< 18, 0, 0
         WEAPON_SPECIAL = 1u << 22,        ///< 3, 0, 0
         WOUND = 1u << 23,                 ///< 6, 0, 0
         UNARMED = 1u << 24,               ///< 6, 0, 0
-        THROWN = 1u << 26,                ///< 4, 0, 0 without the stance; the bit 19 is on the same rows
+        THROWN = 1u << 26,                ///< 4, 0, 0 without the stance
     };
 
     uint32_t id = 0;
