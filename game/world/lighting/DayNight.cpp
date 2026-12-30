@@ -2863,6 +2863,13 @@ void DayNight::SetColors(int32_t liquidStatus, float liquidDepth) {
             DayNight::CalcColors(CMath::fint_(progression - 0.5f), &info.bands, liquidParams);
             // The colours are those of the liquid: no light of the map is in them.
             info.bands.lightId = 0;
+
+            // Those of the place are told all the same.
+            if (s_useZoneLights && ZoneLights::AreFromTables()) {
+                for (uint32_t i = 0; i < info.nearLightCount; i++) {
+                    NoteOutlineLight(info.nearLight[i], WeightAtDepth(info.nearLightBlend[i]));
+                }
+            }
         } else {
             CurrentLight light;
             float progression = info.dayProgression * 2880.0f;
