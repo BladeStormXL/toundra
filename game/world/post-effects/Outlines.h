@@ -23,6 +23,12 @@ void Register();
 void AddUsable(const WOWGUID& guid);
 
 /**
+ * Whether what the pointer is over and the target are marked by a line: the setting asks for lines, and they can be drawn. Otherwise the model
+ * itself is lit up (CGObject_C::ShowHighlightType).
+ */
+bool AreShown();
+
+/**
  * Draws the lines of this frame over the world: once its picture is that of the window, before the names that are drawn after it and the
  * interface.
  *

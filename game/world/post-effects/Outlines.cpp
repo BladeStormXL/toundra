@@ -59,6 +59,10 @@ std::array<CVar*, REASONS> s_fades;
 std::vector<Outlined> s_outlined;
 std::vector<WOWGUID> s_usable;
 uint32_t s_lastTime = 0;
+/// A line was drawn since the start: the programs are there.
+bool s_hasDrawn = false;
+/// What AreShown said when the marked objects were last lit up or not.
+bool s_wereShown = false;
 
 CVar* Add(const char* name, const char* help, const char* value, const CVarLimits& limits) {
     return CVar::Register(name, help, CVAR_FLAGS::CVAR_ARCHIVE, value, nullptr, CATEGORY_GRAPHICS, false, nullptr, false, limits);
@@ -134,6 +138,24 @@ void WantMarked(const WOWGUID& guid, uint32_t mark, Reason reason) {
     }
 
     Want(guid, reason);
+}
+
+/// The interface marks an object once: one that is marked when the lines come or go is lit up or not again.
+void MarkAgain() {
+    if (Outlines::AreShown() == s_wereShown) {
+        return;
+    }
+
+    s_wereShown = !s_wereShown;
+    const auto mark = [](const WOWGUID& guid, uint32_t flag, HIGHLIGHTTYPE type) {
+        CGObject_C* const object = guid ? Find(guid) : nullptr;
+
+        if (object && (object->m_modelFlags & flag)) {
+            object->ShowHighlightType(type);
+        }
+    };
+    mark(CGGameUI::m_lockedTarget, OBJECT_MODEL_FLAGS::OBJECT_MODEL_FLAG_HIGHLIGHT_OBJSELECTION, HT_OBJSELECTION);
+    mark(CGGameUI::m_currentObjectTrack, OBJECT_MODEL_FLAGS::OBJECT_MODEL_FLAG_HIGHLIGHT_MOUSEOVER, HT_MOUSEOVER);
 }
 
 /// Whoever is no longer there, or no longer usable, is not looked at again.
@@ -217,6 +239,10 @@ void Outlines::AddUsable(const WOWGUID& guid) {
     }
 }
 
+bool Outlines::AreShown() {
+    return s_hasDrawn && s_mode && s_mode->m_intValue;
+}
+
 void Outlines::Draw(const CBoundingBox& viewport) {
     const uint32_t time = FrameTime::s_curTimeMs;
     const float seconds = std::min(static_cast<float>(time - s_lastTime) * 0.001f, LONGEST_STEP);
@@ -228,6 +254,8 @@ void Outlines::Draw(const CBoundingBox& viewport) {
         s_usable.clear();
         return;
     }
+
+    MarkAgain();
 
     // With the lines off too: what is usable then has its line once they are on.
     ForgetUsed();
@@ -279,6 +307,6 @@ void Outlines::Draw(const CBoundingBox& viewport) {
 
     const CBoundingBox before = g_theGxDevicePtr->m_viewport;
     g_theGxDevicePtr->XformSetViewport(viewport.x.l, viewport.x.h, viewport.y.l, viewport.y.h, viewport.z.l, viewport.z.h);
-    ModelOutlines::Draw(lines, s_mode->m_intValue != 1);
+    s_hasDrawn = ModelOutlines::Draw(lines, s_mode->m_intValue != 1) || s_hasDrawn;
     g_theGxDevicePtr->XformSetViewport(before.x.l, before.x.h, before.y.l, before.y.h, before.z.l, before.z.h);
 }
