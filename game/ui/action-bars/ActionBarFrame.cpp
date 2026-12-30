@@ -1590,6 +1590,15 @@ void CGActionBar::OnSpellsArrived(std::span<const int32_t> spells) {
     }
 }
 
+void CGActionBar::OnSpellsRefused(std::span<const int32_t> spells) {
+    for (int32_t slot = 0; slot < NUM_ACTION_SLOTS; slot++) {
+        // The action of a plain button is the number of its spell.
+        if (ArrivedSpells::Has(spells, static_cast<int32_t>(CGActionBar::m_slotActions[slot]))) {
+            CGActionBar::SetAction(slot, 0, 0, 0);
+        }
+    }
+}
+
 void CGActionBar::RemoveAction(uint32_t slot) {
     if (static_cast<int32_t>(slot) < 0 || slot >= CGActionBar::NUM_ACTION_SLOTS) {
         return;

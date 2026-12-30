@@ -3259,7 +3259,7 @@ int32_t CGTooltip::SetSpell(int32_t spellId, BOOL brief, uint32_t cooldown, BOOL
         this->m_isShown = 0;
         CSimpleFrame::HideThis();
         s_awaited = { this, spellId, [=, this] {
-            this->SetSpell(spellId, brief, cooldown, isPet, showRank, isInspect, useRank, nullptr, talentGroup, append, usePreview, spellRank, rank, maxRank, showLearn);
+            this->SetSpell(spellId, brief, cooldown, isPet, showRank, isInspect, useRank, nullptr, nullptr, append, usePreview, spellRank, rank, maxRank, showLearn);
         } };
         return 0;
     }

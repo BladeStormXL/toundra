@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <vector>
 #include <windows.h>
 #include "engine/math/C3Vector.h"
 #include "engine/models/M2Model.h"
@@ -116,6 +117,8 @@ namespace Players {
     /** Those of the active player that the client could not read before are learned now. */
     void OnSpellsArrived(Player player, std::span<const int32_t> spells);
     void ForgetAwaitedSpells();
+    /** Those of `spells` that the active player was to learn. */
+    std::vector<int32_t> ForgetAwaitedSpells(std::span<const int32_t> spells);
     extern uint32_t s_visibleAuraEffectDisplay;
     extern uint32_t s_visibleAuraEffectFlags;
     extern int32_t s_actionButtons[144];

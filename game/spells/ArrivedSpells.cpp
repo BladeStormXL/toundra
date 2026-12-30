@@ -32,3 +32,9 @@ void ArrivedSpells::Show(std::span<const int32_t> spells) {
     CGSpellBook::UpdateUsable();
     CGTooltip::OnSpellsArrived(spells);
 }
+
+void ArrivedSpells::Forget(std::span<const int32_t> spells) {
+    if (ClntObjMgrGetCurrent()) {
+        CGActionBar::OnSpellsRefused(Players::ForgetAwaitedSpells(spells));
+    }
+}

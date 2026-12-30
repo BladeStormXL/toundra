@@ -28,14 +28,19 @@ int (*s_exists)(int32_t id);
 int (*s_give)(int32_t id);
 bool s_hasBegun;
 Question* s_question;
-std::unordered_set<int32_t> s_none;
+std::vector<bool> s_none; ///< a bit for each number while there is an extension to ask: a server may name them all
 std::unordered_set<int32_t> s_later;  ///< answered "later" since the last frame began
 std::deque<int32_t> s_waiting;        ///< to ask for at the start of a frame, those of the longest wait first, each once
 std::unordered_set<int32_t> s_isWaiting;
+std::vector<int32_t> s_refused; ///< waited for in vain, and what shows them does not know it yet
 
 /// The numbers met where the extension cannot be asked. Behind the lock, taken for a number that no spell here has.
 std::mutex s_metLock;
 std::unordered_set<int32_t> s_met;
+
+/// How many numbers may wait for an answer, and how many other threads may meet in a frame. One more is asked for when it is
+/// next needed.
+constexpr size_t MOST_WAITING = 16384;
 
 /// How long the extension may be asked for spells at the start of one frame. The others wait for the next one.
 constexpr std::chrono::microseconds MOST_IN_A_FRAME(2000);
@@ -52,6 +57,12 @@ bool IsAsked(int32_t id) {
     }
 
     return false;
+}
+
+void Wait(int32_t id) {
+    if (s_isWaiting.size() < MOST_WAITING && s_isWaiting.insert(id).second) {
+        s_waiting.push_back(id);
+    }
 }
 
 void Ask(Question& question) {
@@ -71,26 +82,77 @@ const SpellRec* Give(int32_t id) {
 
     if (!ExtensionTables::OnMainThread()) {
         const std::lock_guard lock(s_metLock);
-        s_met.insert(id);
+
+        if (s_met.size() < MOST_WAITING) {
+            s_met.insert(id);
+        }
+
         return nullptr;
     }
 
-    if (!s_give || s_none.contains(id) || s_later.contains(id) || IsAsked(id)) {
+    if (!s_give || s_none[id] || s_later.contains(id) || IsAsked(id)) {
         return nullptr;
     }
 
     Question question = { .id = id, .ask = s_give, .isForSpell = true };
     Ask(question);
 
-    if (!question.row) {
-        (question.answer == EXT_SPELL_LATER ? s_later : s_none).insert(id);
+    // The answer of one that took itself away meanwhile, or gave its place to another, is not kept.
+    if (question.row || question.ask != s_give) {
+        return question.row;
     }
 
-    return question.row;
+    if (question.answer != EXT_SPELL_LATER) {
+        s_none[id] = true;
+    } else if (s_later.size() + s_isWaiting.size() < MOST_WAITING) {
+        s_later.insert(id);
+    }
+
+    return nullptr;
 }
 
 void UpdateAsk() {
     g_table<SpellRec>.AskFor(s_hasBegun && s_give ? Give : nullptr);
+}
+
+/// Asks for those that wait, as many as a frame has time for.
+void AskAgain() {
+    for (const int32_t id : std::exchange(s_later, {})) {
+        Wait(id);
+    }
+
+    std::unordered_set<int32_t> met;
+
+    {
+        const std::lock_guard lock(s_metLock);
+        met.swap(s_met);
+    }
+
+    for (const int32_t id : met) {
+        // What the main thread shows never missed one that is here.
+        if (!g_table<SpellRec>.FindHere(id)) {
+            Wait(id);
+        }
+    }
+
+    const auto end = std::chrono::steady_clock::now() + MOST_IN_A_FRAME;
+    std::vector<int32_t> arrived;
+
+    while (!s_waiting.empty() && std::chrono::steady_clock::now() < end) {
+        const int32_t id = s_waiting.front();
+        s_waiting.pop_front();
+        s_isWaiting.erase(id);
+
+        if (g_table<SpellRec>.Find(id)) {
+            arrived.push_back(id);
+        } else if (!s_later.contains(id)) {
+            s_refused.push_back(id);
+        }
+    }
+
+    if (!arrived.empty()) {
+        ArrivedSpells::Show(arrived);
+    }
 }
 
 } // namespace
@@ -98,10 +160,12 @@ void UpdateAsk() {
 void AskedSpells::SetGiver(int (*exists)(int32_t id), int (*give)(int32_t id)) {
     s_exists = give ? exists : nullptr;
     s_give = give;
-    s_none.clear();
+    s_none = std::vector<bool>(give ? EXT_SPELL_ID_MOST + 1 : 0);
     UpdateAsk();
 
     if (!give) {
+        s_refused.insert(s_refused.end(), s_later.begin(), s_later.end());
+        s_refused.insert(s_refused.end(), s_waiting.begin(), s_waiting.end());
         s_later.clear();
         s_waiting.clear();
         s_isWaiting.clear();
@@ -118,47 +182,16 @@ bool AskedSpells::HasBegun() {
 }
 
 void AskedSpells::BeginFrame() {
-    if (!s_give || !s_hasBegun) {
+    if (!s_hasBegun) {
         return;
     }
 
-    std::unordered_set<int32_t> met;
-
-    {
-        const std::lock_guard lock(s_metLock);
-        met.swap(s_met);
+    if (s_give) {
+        AskAgain();
     }
 
-    // What the main thread shows never missed these.
-    std::erase_if(met, [](int32_t id) { return g_table<SpellRec>.FindHere(id) != nullptr; });
-    met.merge(s_later);
-    s_later.clear();
-
-    for (const int32_t id : met) {
-        if (s_isWaiting.insert(id).second) {
-            s_waiting.push_back(id);
-        }
-    }
-
-    if (s_waiting.empty()) {
-        return;
-    }
-
-    const auto end = std::chrono::steady_clock::now() + MOST_IN_A_FRAME;
-    std::vector<int32_t> arrived;
-
-    do {
-        const int32_t id = s_waiting.front();
-        s_waiting.pop_front();
-        s_isWaiting.erase(id);
-
-        if (g_table<SpellRec>.Find(id)) {
-            arrived.push_back(id);
-        }
-    } while (!s_waiting.empty() && std::chrono::steady_clock::now() < end);
-
-    if (!arrived.empty()) {
-        ArrivedSpells::Show(arrived);
+    if (!s_refused.empty()) {
+        ArrivedSpells::Forget(std::exchange(s_refused, {}));
     }
 }
 
@@ -194,7 +227,7 @@ AskedSpells::Answer AskedSpells::Exists(int32_t id) {
         return Answer::Yes;
     }
 
-    if (!s_give || !IsNumber(id) || s_none.contains(id) || IsAsked(id)) {
+    if (!s_give || !IsNumber(id) || s_none[id] || IsAsked(id)) {
         return Answer::No;
     }
 
@@ -206,8 +239,8 @@ AskedSpells::Answer AskedSpells::Exists(int32_t id) {
             return Answer::Later;
         }
 
-        if (!question.answer) {
-            s_none.insert(id);
+        if (!question.answer && question.ask == s_exists) {
+            s_none[id] = true;
         }
 
         return question.answer ? Answer::Yes : Answer::No;

@@ -1861,11 +1861,14 @@ typedef struct ext_rows_api {
      * remember it as a "no": it asks `give` again at the start of a later frame, once in a frame at most for one number, until the
      * answer is another one. When the spell is there at last, what was shown without it is made again: the auras of the units, the
      * spells of the player, the buttons and the tooltip, whose scripts get the events of a change. Nothing has to be asked for this.
+     * When the answer is a "no" at last, or the DLL goes, the button of such a spell is empty. 16384 numbers may wait: the client
+     * does not wait for one more, and asks again when it next needs it.
      *
      * The client asks `give` once for a number and remembers the answer, "no" too, until it closes or until set_spell_giver is
-     * called again: then it forgets each "no". An answer of 1 without a spell that was taken counts as 0. A spell that was given
-     * stays as it is and where it is until the client closes, also once the DLL is gone. A number out of 1 to EXT_SPELL_ID_MOST is
-     * not asked for.
+     * called again: then it forgets each "no". What give_spell took counts, whatever `give` does next: the spell is there when
+     * `give` answers 0 or EXT_SPELL_LATER, and when a script error leaves it, and the number is not asked for again. Without a
+     * spell that was taken, an answer of 1 and a script error count as 0. A spell that was given stays as it is and where it is
+     * until the client closes, also once the DLL is gone. A number out of 1 to EXT_SPELL_ID_MOST is not asked for.
      *
      * Both are called on the main thread only, at any time from the function of set_giver on, once that one has returned: from
      * inside a script, a packet or the drawing of a frame. They must not wait, nor run a script. `give` may ask `spell` and

@@ -87,6 +87,19 @@ void Players::ForgetAwaitedSpells() {
     s_awaitedSpells.clear();
 }
 
+std::vector<int32_t> Players::ForgetAwaitedSpells(std::span<const int32_t> spells) {
+    std::vector<int32_t> forgotten;
+    std::erase_if(s_awaitedSpells, [&](const AwaitedSpell& awaited) {
+        if (!ArrivedSpells::Has(spells, awaited.id)) {
+            return false;
+        }
+
+        forgotten.push_back(awaited.id);
+        return true;
+    });
+    return forgotten;
+}
+
 void Players::OnSpellsArrived(Player player, std::span<const int32_t> spells) {
     const auto first = std::ranges::stable_partition(s_awaitedSpells, [&](const AwaitedSpell& awaited) { return !ArrivedSpells::Has(spells, awaited.id); });
     const std::vector<AwaitedSpell> arrived(first.begin(), first.end());
@@ -522,6 +535,7 @@ void Players::DelKnownSpell(Player player, int32_t spellId, BOOL silent) {
     const SpellRec* spell = g_table<SpellRec>.Find(spellId);
 
     if (!spell && std::erase_if(s_awaitedSpells, [&](const AwaitedSpell& awaited) { return awaited.id == spellId; })) {
+        CGActionBar::RemoveMacro(spellId);
         return;
     }
 
