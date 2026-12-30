@@ -1,11 +1,13 @@
 #pragma once
 
+#include "engine/formats/tables/AddedRows.h"
 #include "engine/formats/tables/IdIndex.h"
 #include "engine/formats/tables/NewerRows.h"
 #include "engine/formats/tables/StockRows.h"
 #include "engine/formats/tables/TableFiles.h"
 
 #include <algorithm>
+#include <atomic>
 #include <functional>
 #include <ranges>
 #include <span>
@@ -26,6 +28,8 @@ constexpr uint32_t GIVEN_IDS = 1u << 24;
  * The rows of a table of the game: those of its 3.3.5 file and those of its newer files, two whole sets. A row is as its
  * file has it, never made of both. Read once, then from any thread; a row stays where it is until the program ends,
  * unless the table is emptied once a list is made of it: see Clear.
+ *
+ * A table that takes given rows may also get one when it is first looked for: see AskFor.
  */
 template <class Row>
 class Table {
@@ -40,16 +44,26 @@ class Table {
     Table& operator=(const Table&) = delete;
 
     /// The row of a number: the one that was given, or that of the newer file, when there is one, else that of the 3.3.5 file.
-    /// Null: none has it.
+    /// Null: none has it, also after who gives rows was asked.
     const Row* Find(int32_t id) const {
+        const Row* const here = this->FindHere(id);
         if constexpr (GivenRow<Row>) {
-            if (!this->m_given.places.empty()) {
-                const uint32_t place = this->m_given.index.Find(static_cast<uint32_t>(id));
-                return place == IdIndex::NONE ? nullptr : this->m_given.places[place];
+            if (!here) {
+                const Ask ask = this->m_given.ask.load(std::memory_order_relaxed);
+                return ask ? ask(id) : nullptr;
             }
         }
-        const Row* const newer = this->FindNewer(id);
-        return newer ? newer : this->FindStock(id);
+        return here;
+    }
+    /// The same, but nobody is asked for a row that is not here yet.
+    const Row* FindHere(int32_t id) const {
+        if constexpr (GivenRow<Row>) {
+            const Row* const row = this->FindListed(id);
+            return row ? row : this->m_given.added.Find(id);
+        } else {
+            const Row* const newer = this->FindNewer(id);
+            return newer ? newer : this->FindStock(id);
+        }
     }
 
     /// The row one kind of file has, whatever the other says. A table without that kind of file always answers null. Of two
@@ -64,12 +78,11 @@ class Table {
     }
 
     /// The rows Find can give, by place: the newer ones, then those the 3.3.5 file alone has, in the order of the files. A given
-    /// row has the place of the 3.3.5 one it stands for; those of new numbers come last.
+    /// row has the place of the 3.3.5 one it stands for; those of new numbers come last, then those that were added, as many as there
+    /// are by now. A table that takes given rows is walked on the thread that adds them.
     int32_t Size() const {
         if constexpr (GivenRow<Row>) {
-            if (!this->m_given.places.empty()) {
-                return static_cast<int32_t>(this->m_given.places.size());
-            }
+            return static_cast<int32_t>(this->Listed()) + this->m_given.added.Size();
         }
         return static_cast<int32_t>(this->m_newer.rows.size() + (this->m_newer.rows.empty() ? this->m_stock.rows.size() : this->m_stockAlone.size()));
     }
@@ -97,7 +110,7 @@ class Table {
     int32_t MaxId() const {
         const int32_t read = std::max(this->m_stock.maxId, this->m_newer.maxId);
         if constexpr (GivenRow<Row>) {
-            return std::max(read, this->m_given.maxId);
+            return std::max({ read, this->m_given.maxId, this->m_given.added.MaxId() });
         } else {
             return read;
         }
@@ -140,6 +153,19 @@ class Table {
         this->m_given.rows = std::move(rows);
         this->Join();
     }
+    /// Who Find asks for a row that is not here, from the thread of Find; null: nobody. It answers with what Add gave, or null.
+    using Ask = const Row* (*)(int32_t id);
+    void AskFor(Ask ask)
+        requires GivenRow<Row>
+    {
+        this->m_given.ask.store(ask, std::memory_order_relaxed);
+    }
+    /// One more row, of a number that has none, while other threads read the table. Always from the same thread.
+    const Row& Add(const Row& row)
+        requires GivenRow<Row>
+    {
+        return this->m_given.added.Add(row);
+    }
     /// Leaves out the newer rows `isKept` says no for.
     template <class IsKept>
         requires NewerRow<Row>
@@ -161,7 +187,13 @@ class Table {
         this->m_stock = {};
         this->m_newer = {};
         this->m_stockAlone = {};
-        this->m_given = {};
+        if constexpr (GivenRow<Row>) {
+            this->m_given.rows = {};
+            this->m_given.places = {};
+            this->m_given.index = {};
+            this->m_given.maxId = -1;
+            this->m_given.added.Clear();
+        }
     }
 
     private:
@@ -192,11 +224,32 @@ class Table {
         std::vector<const Row*> places; ///< of the 3.3.5 rows, or of what stands for them, then the new ones; empty without given rows
         IdIndex index;                  ///< to these places
         int32_t maxId = -1;
+        AddedRows<Row> added;
+        std::atomic<const Row* (*)(int32_t)> ask = nullptr;
     };
     struct NoGiven {};
 
+    /// Of the rows there are before any is added.
+    const Row* FindListed(int32_t id) const
+        requires GivenRow<Row>
+    {
+        if (this->m_given.places.empty()) {
+            return this->FindStock(id);
+        }
+        const uint32_t place = this->m_given.index.Find(static_cast<uint32_t>(id));
+        return place == IdIndex::NONE ? nullptr : this->m_given.places[place];
+    }
+    size_t Listed() const
+        requires GivenRow<Row>
+    {
+        return this->m_given.places.empty() ? this->m_stock.rows.size() : this->m_given.places.size();
+    }
+
     const Row& Held(size_t place) const {
         if constexpr (GivenRow<Row>) {
+            if (place >= this->Listed()) {
+                return this->m_given.added.At(place - this->Listed());
+            }
             if (!this->m_given.places.empty()) {
                 return *this->m_given.places[place];
             }
