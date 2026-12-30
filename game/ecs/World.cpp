@@ -567,8 +567,8 @@ namespace Ecs {
         }
     }
 
-    // The copy of every announced unit and player, written once for all the systems that read it: at the end of each
-    // network poll while a system reads it, and when its first reader starts.
+    // The copy of every announced unit and player, written once for all the systems that read it: in each frame at the
+    // start of its phase (PhaseOf) while a system reads it, and when its first reader starts.
     void PublishCopy(uint32_t copy) {
         if (!IsFilled(copy)) {
             return;

@@ -15,9 +15,8 @@
 #include "game/entities/appearance/CharacterOutfit.h"
 #include "game/entities/objects/Object_C.h"
 #include "game/entities/units/Types.h"
+#include "game/entities/units/UnitFrame.h"
 #include "game/entities/units/UnitLook.h"
-#include "game/entities/units/UnitState.h"
-#include "game/entities/vehicles/VehiclePassenger_C.h"
 #include "game/world/World.h"
 #include "game/world/map/CMap.h"
 #include "game/world/map/MapEntity.h"
@@ -87,14 +86,7 @@ bool IsDrawnInView(const Unit& unit, const CM2Model& model) {
 }
 
 float OpacityOf(const Unit& unit) {
-    const CVehiclePassenger_C* const passenger = unit.State().m_vehiclePassenger;
-
-    if (passenger && passenger->m_state && (passenger->m_flags & VEHICLE_PASSENGER_FLAGS::VEHICLE_PASSENGER_FLAG_HIDDEN_BY_SEAT)) {
-        return 0.0f;
-    }
-
-    // Its armour and its horns may still be drawn: not the body.
-    if (unit->m_worldModel->m_runtimeFlags & M2_FLAGS::M2_UNKNOWN_4000) {
+    if (!IsLoaded(unit->m_worldModel) || Units::IsBodyKeptHidden(unit)) {
         return 0.0f;
     }
 
@@ -174,6 +166,8 @@ class Shown {
     /// Where it was put: none before the first Put.
     std::optional<Place> m_place;
     float m_opacity = 1.0f;
+    /// That of its look.
+    float m_lookOpacity = 1.0f;
     PlayedAnimation m_animation{ ModelAnimation() };
     PlayedAnimation::Course m_course = PlayedAnimation::Course::Quiet;
     /// It was given an animation: until then it stands.
@@ -226,12 +220,16 @@ void Shown::Make() {
     m_step = m_model ? Step::Coming : Step::Never;
 
     if (m_model) {
+        m_lookOpacity = static_cast<float>(row->modelAlpha) / 255.0f;
         this->Dress(*row, *body);
     }
 }
 
 /// Between two pictures: takes the model as far as its files are there.
 void Shown::Update() {
+    // Told again by the map, for one that is too far not at all.
+    m_isInSight = false;
+
     if (m_step == Step::New) {
         this->Make();
     }
@@ -293,7 +291,10 @@ void Shown::MoveOnMap() {
         box.Expand(margin / scale);
     }
 
-    CMap::ObjectUpdate(m_entity, matrix, box, sphere, sphere.c, false, 0xFFFFFFFF);
+    // The light is that of the floor under this point: a yard over its place, not in the middle of its bounds, which may be beside it.
+    C3Vector light(0.0f, 0.0f, 1.0f / scale);
+    CMap::ObjectUpdate(m_entity, matrix, box, sphere, light, false, 0xFFFFFFFF);
+    World::TickObject(m_entity);
 }
 
 /// The time of the scene has moved.
@@ -329,7 +330,7 @@ void Shown::Settle() {
 
     std::optional<Place> place = m_place;
     float scale = m_scale;
-    float opacity = m_opacity;
+    float opacity = m_opacity * m_lookOpacity;
 
     if (m_unit) {
         const Unit unit = Unit::Find(m_unit);
@@ -340,16 +341,17 @@ void Shown::Settle() {
             return;
         }
 
-        const UnitLook look = LookOf(unit);
-        scale *= look.scale;
-        opacity *= look.opacity;
+        // Neither asks for the pose of the unit.
+        const float unitScale = Units::GetOwnBodyScale(unit);
+        scale *= unitScale;
+        opacity *= OpacityOf(unit);
 
-        if (m_isSeated) {
+        if (m_isSeated && opacity > 0.0f) {
             Place point;
             place.reset();
 
             if (FindPoint(unit, m_point, point) == PointAnswer::Found) {
-                point.position = m_away * point.Matrix(look.scale);
+                point.position = m_away * point.Matrix(unitScale);
                 place = point;
             }
         }
@@ -366,7 +368,8 @@ void Shown::Settle() {
     m_isDrawn = m_isInSight;
     m_isSeen = m_isSeen || m_isDrawn;
     m_model->m_runtimeFlags = m_isDrawn ? m_model->m_runtimeFlags | DRAWN : m_model->m_runtimeFlags & ~DRAWN;
-    m_entity->isShown = m_isDrawn;
+    // Out of the view of the screen a reflection may still show it.
+    m_entity->isShown = true;
 }
 
 void BeforePoses(CM2Scene&) {

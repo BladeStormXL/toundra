@@ -300,8 +300,8 @@ namespace Ecs {
             }
         }
 
-        // No network poll wrote a copy that had no reader: its rows are empty, or hold what a `get` left. The first
-        // system to read it may run before the next poll, so they are written here.
+        // No phase wrote a copy that had no reader: its rows are empty, or hold what a `get` left. The first system to
+        // read it may run before the phase that writes it, so they are written here.
         for (uint32_t copy = 0; copy < NUM_COPIES; copy++) {
             if ((firstRead & (1u << copy)) && host->worldPresent) {
                 PublishCopy(copy);

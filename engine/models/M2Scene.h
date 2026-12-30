@@ -177,9 +177,8 @@ class CM2Scene {
     /// It is a scene of a window, as a portrait or the sheet of a character: its models are drawn as those of a place of their own, which has
     /// nothing of the world. Who makes the scene says so.
     bool m_isWindow = false;
-    /// Called by Animate, once the models that will be posed are known and before any of them is: a model that is attached to no other can still
-    /// be placed, faded and hidden, and one is posed at once by who asks for one of its points. No model may be made, released, attached or
-    /// detached there, nor SetAnimating called. Null for none.
+    /// Called by Animate, once the models have their level of detail and before any of them is posed: a model that is attached to no other can
+    /// still be placed, faded and hidden, and one is posed at once by who asks for one of its points. Null for none.
     void (*m_beforePoses)(CM2Scene& scene) = nullptr;
     /// How long its models take from one level of detail to the next, in seconds; 0 for a change at once. The owner of the scene sets it.
     float m_levelFadeSeconds = 0.0f;

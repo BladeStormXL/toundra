@@ -3569,8 +3569,8 @@ typedef struct ext_speaker_api {
  * A model is shown by its creature display. It belongs to a unit, creature or player, any the client has, by its GUID, or to none.
  * It is SEATED on an attachment of its unit and follows it by itself, or it is FREE and stands where `place` says.
  *
- * It is only something to see: it is never a target, has no name, no tooltip, no collision and no shadow under it to select, makes no
- * sound, and the server knows nothing of it.
+ * It is only something to see: it is never a target, has no selection circle, no name, no tooltip and no collision, makes no sound, and
+ * the server knows nothing of it. It casts a shadow where the client draws those of models, and is seen in the water that reflects units.
  *
  * What belongs to a unit is seen as the unit is: with its opacity, as when it fades or is stealthed, times that of `set_opacity`; not at
  * all while the body of the unit is not shown to this player. It is also drawn larger or smaller with the unit. One of no unit is
@@ -3654,8 +3654,8 @@ typedef struct ext_models_api {
 
     /*
      * A model for this unit, or for none with 0. It is not drawn before the first `seat` or `place`. `flags` is 0. `model` gets its
-     * number, never 0, and 0 with a refusal. The display gives it the colours and the clothes it has in the world, not the size: that is
-     * `scale`, times that of the unit.
+     * number, never 0, and 0 with a refusal. The display gives it the colours, the clothes and the opacity it has in the world, not the
+     * size: that is `scale`, times that of the unit.
      *
      * UNKNOWN: no such display, or one without a model. NO_UNIT. FULL.
      */

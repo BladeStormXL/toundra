@@ -30,6 +30,7 @@
 #include "game/entities/objects/WGUID.h"
 #include "game/entities/players/Player.h"
 #include "game/entities/players/PlayerState.h"
+#include "game/entities/players/Players.h"
 #include "game/entities/units/Types.h"
 #include "game/entities/units/Unit.h"
 #include "game/entities/units/UnitAnimation.h"
@@ -61,6 +62,8 @@
 #include "game/world/World.h"
 #include "game/world/camera/VehicleCamera_C.h"
 #include "game/world/map/CMap.h"
+#include "game/world/map/MapEntity.h"
+#include "game/world/map/MapLoad.h"
 #include "game/world/time/FrameTime.h"
 
 static const int32_t DEFAULT_MODEL_FADE_TIME = 1000;
@@ -313,6 +316,18 @@ void UnitBase::ShouldRender(CGObject_C& object, uint32_t flags, int32_t& culled,
 
         hidden = 0;
     }
+}
+
+bool Units::IsBodyKeptHidden(Unit unit) {
+    const CVehiclePassenger_C* const passenger = unit.State().m_vehiclePassenger;
+    const bool isHiddenBySeat = passenger && passenger->m_state && (passenger->m_flags & VEHICLE_PASSENGER_FLAGS::VEHICLE_PASSENGER_FLAG_HIDDEN_BY_SEAT);
+    const CMapEntity* const entity = unit->m_worldObject;
+    const bool isStalker = entity && entity->model == unit->m_worldModel && (entity->staticFlags & MAP_STATIC_FLAGS::MAP_STATIC_FLAG_INVISIBLE_STALKER);
+
+    return isHiddenBySeat || isStalker || (unit->m_worldModel->m_runtimeFlags & M2_FLAGS::M2_UNKNOWN_4000)
+        || (unit->m_modelFlags & OBJECT_MODEL_FLAGS::OBJECT_MODEL_FLAG_DISABLED)
+        || (unit.State().m_clientFlags & UNIT_CLIENT_FLAGS::UNIT_CLIENT_FLAG_COMPONENT_INITIALIZATION_PENDING)
+        || ((unit->m_obj->m_type & TYPE_PLAYER) && Players::IsKeptHidden(Player::From(unit)));
 }
 
 void UnitBase::PreAnimate(CGObject_C& object, CGWorldFrame* worldFrame) {

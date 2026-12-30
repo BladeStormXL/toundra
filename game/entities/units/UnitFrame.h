@@ -12,6 +12,8 @@ namespace Units {
     bool HasNoShadowBlob(Unit unit);
     void InitWheels(Unit unit);
     void SetMaxAlpha(Unit unit, float alpha);
+    /// Its own body is not drawn wherever the camera looks, though what it sits on or what it wears may be. Of a unit with a body.
+    bool IsBodyKeptHidden(Unit unit);
     void StartProceduralFade(Unit unit, uint8_t alpha, uint32_t type, uint32_t time, uint32_t hold, uint32_t endAlpha);
     void UpdateDisplay(Unit unit, uint32_t now);
     void ApplyModelFade(Unit unit);
