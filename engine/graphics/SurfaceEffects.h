@@ -19,6 +19,8 @@ struct SurfaceEffects {
     static constexpr uint32_t LAID_BY_SECOND_SET = 8;
 
     ModernPrograms::ModelEffects values;
+    /// That of the light over the body, a ball. Without it the light is not drawn.
+    std::shared_ptr<HTEXTURE__> lightPicture;
     /// Those of the cover: the mask, then the two others. Null for one its rows do not name.
     std::array<std::shared_ptr<HTEXTURE__>, ModernPrograms::MODEL_COVER_PICTURES> pictures;
     /// The attachment of the model the cover is laid from, below 0 for none: then ModelEffectDraw::toAttachment is null.
