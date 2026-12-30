@@ -33,6 +33,7 @@
 #include "game/world/terrain/MapRenderChunk.h"
 #include "game/world/terrain/TerrainChunkNotices.h"
 #include "game/world/terrain/ViewFogs.h"
+#include "game/world/visibility/HorizonPart.h"
 #include "game/world/visibility/ScreenFogDraw.h"
 #include "game/world/visibility/ScreenPassDraw.h"
 
@@ -657,6 +658,25 @@ void GroundDraw::DrawWaiting(bool afterPrepass) {
     }
 #endif
     s_farWaits = false;
+}
+
+void GroundDraw::DrawHorizon() {
+    CoarseGroundDraw::View& farView = CoarseGroundDraw::Main();
+    WorldRenderer* const world = g_theGxDevicePtr->World();
+
+    if (!g_on || !world || !farView.HasHorizon()) {
+        return;
+    }
+
+    C44Matrix toView;
+    GxXformView(toView);
+    GxVk::LightGpu lightRecord = {};
+    GroundView view;
+    // The light and the fogs of the whole view, found with its own projection.
+    FillView(*world, toView, C3Vector(0.0f, 0.0f, 0.0f), view, lightRecord);
+    const HorizonPart part;
+    view.camera = view.lastCamera = MakeCamera(toView, C3Vector(0.0f, 0.0f, 0.0f));
+    farView.DrawHorizon(view);
 }
 
 const GroundDraw::Counts& GroundDraw::LastView() {

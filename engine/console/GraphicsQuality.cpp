@@ -55,9 +55,9 @@ constexpr float MOST_GRASS_DIST = 320.0f;
 constexpr float MOST_GRASS_DENSITY = 256.0f;
 
 constexpr Setting SETTINGS[] = {
-    // Ours: the newer client goes from 1500 to 10000. All the ground within it is drawn whole here, which a weak card has no time for, and 1583 is
-    // the most this client does (World::ValidateFarClip), so that a slider has no part that does nothing.
-    { "farclip", Of(VIEW_DISTANCE), { 550.0f / 3.0f, 600, 1000, 1583, 1583, 1583, 1583, 1583, 1583, 1583 } },
+    // Ours at the three lowest levels, where the newer client has 1500, 2000 and 3000: up to 1583 all the ground is there whole
+    // (World::ValidateFarClip), which a weak card has no time for. Past it only the coarse ground of the newer maps goes on.
+    { "farclip", Of(VIEW_DISTANCE), { 550.0f / 3.0f, 600, 1000, 5000, 6000, 6000, 7000, 8000, 8000, 10000 } },
     { "horizonStart", Of(VIEW_DISTANCE), { 400, 600, 800, 1000, 1400, 1700, 1900, 2400, 3000, 4000 } },
     { "horizonClip", Of(VIEW_DISTANCE), { 1500, 2000, 3000, 5000, 6000, 6000, 7000, 8000, 8000, 10000 } },
     { "entityLodDist", Of(VIEW_DISTANCE), { 5, 5, 5, 7, 8, 8, 10, 10, 10, 10 } },
@@ -139,7 +139,7 @@ struct Further {
 /// Where who reads a setting takes more than its levels give.
 constexpr Further FURTHER[] = {
     { "environmentDetail", { 0.5f, 2.0f } },
-    // Half of the most farclip is.
+    // Half of the most the full ground is there for.
     { "groundEffectDist", { 0.0f, 791.5f } },
     { "shadowSoft", { 0.0f, 2.0f } },
     { "shadowTextureSize", { 256.0f, 4096.0f } },

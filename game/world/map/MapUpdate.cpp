@@ -624,6 +624,7 @@ void CMap::PreUpdateAreas(bool addToScene) {
 
     CMap::s_lowDetail.Update();
     TerrainSquares::Free();
+    World::UpdateViewDistance();
     CoarseGroundKeep::Update(World::s_currentWorldPos);
     CoarseGroundDraw::Update(World::s_currentWorldPos);
 

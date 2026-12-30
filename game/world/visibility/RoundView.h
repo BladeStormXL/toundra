@@ -19,7 +19,8 @@ class View;
  *
  * The low detail of the map begins at the far end of the projection. Between the circle and that plane it is drawn too, a cell for each
  * chunk, where no square of the coarse ground (CoarseGroundDraw.h) stands: one that is past the circle as a whole is not drawn, and one
- * that is partly past it is drawn whole.
+ * that is partly past it is drawn whole. The coarse ground itself does not end on the circle where it goes on to World::viewDistance: all of it
+ * is there on every side.
  *
  * The fog need not be full on the circle: that is for the light of the place to say. On the other maps it goes by the depth, and there the
  * plane stays the end of the view.

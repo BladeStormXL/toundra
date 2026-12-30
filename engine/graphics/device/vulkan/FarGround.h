@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstdint>
+#include <deque>
 #include <memory>
 #include <optional>
 #include <span>
@@ -11,7 +12,9 @@
 #include "engine/graphics/device/modern-programs/FarGround.h"
 #include "engine/graphics/device/vulkan/FoldedPipelines.h"
 #include "engine/graphics/device/vulkan/Ground.h"
+#include "engine/graphics/device/vulkan/GroundMemory.h"
 #include "engine/graphics/device/vulkan/GroundPipelines.h"
+#include "engine/graphics/device/vulkan/SlotRuns.h"
 #include "engine/graphics/device/vulkan/TranslatedPrograms.h"
 
 namespace GxVk {
@@ -26,7 +29,8 @@ struct FarGroundTables {
 
 /**
  * The far ground on the card (FarGroundRenderer). A tile has one buffer, with its vertices and its indices, which goes when the tile does and
- * the submissions that read it have run. A view has a place of its own in the memory of the blocks and the records, for one frame.
+ * the submissions that read it have run. A view has a place of its own in the memory of the blocks, and one for each of its tiles in that of the
+ * records, which grows with them: both for one frame.
  */
 class FarGround {
     public:
@@ -69,6 +73,7 @@ class FarGround {
     private:
     /// The views of the frames under way.
     static constexpr uint32_t PLACES = 12;
+    static constexpr VkBufferUsageFlags RECORDS_USAGE = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
 
     struct Picture {
         HTEXTURE texture = nullptr;
@@ -87,8 +92,8 @@ class FarGround {
 
     struct Call {
         uint32_t tile = 0;
-        /// In the arrays of records: that of the colours. The one of the prepass follows it.
-        uint32_t record = 0;
+        /// In the arrays of records. That of a pass is at this number * PASSES + the pass.
+        uint32_t slot = 0;
         VkBuffer buffer = VK_NULL_HANDLE;
         VkDeviceSize indexOffset = 0;
         uint32_t firstIndex = 0;
@@ -97,6 +102,9 @@ class FarGround {
 
     struct View {
         uint32_t place = 0;
+        /// The first of a run as long as `prepared`: one a tile.
+        uint32_t slots = 0;
+        uint32_t prepared = 0;
         TargetFormats targets;
         VkPipeline colours = VK_NULL_HANDLE;
         VkPipeline prepass = VK_NULL_HANDLE;
@@ -109,8 +117,15 @@ class FarGround {
 
     /// After a refusal of the card the next try is about a second later: one that fails is not free.
     static constexpr uint32_t LACK_FRAMES = 60;
+    /// The passes a tile has records for.
+    static constexpr uint32_t COLOURS = 0;
+    static constexpr uint32_t PREPASS = 1;
+    static constexpr uint32_t PASSES = 2;
+    static constexpr uint32_t TILE_PLACE_BYTES = 128;
 
-    bool MakeMemory();
+    /// The blocks of the views, and room for the tiles of a number of slots.
+    bool MakeMemory(uint32_t slots);
+    bool RenewSet();
     std::span<Call> CallsOf(const View& view) { return std::span(this->m_calls).subspan(view.firstCall, view.callCount); }
     bool LookAt(Picture& picture, bool shown);
     void Leave(Tile& tile);
@@ -118,7 +133,7 @@ class FarGround {
     /// @param[out] folds  of the pipeline
     VkPipeline FindPipeline(const FoundPrograms& programs, const TargetFormats& targets, FoldedPipelines::Folds** folds = nullptr);
     /// @param[out] fields  the values in the blocks that a pipeline may be given
-    bool Write(const ModernPrograms::Frame& frame, uint32_t place, std::span<const Tile* const> tiles, DrawFields& fields);
+    bool Write(const ModernPrograms::Frame& frame, const View& view, std::span<const Tile* const> tiles, DrawFields& fields);
     uint32_t Record(VkCommandBuffer commands, const View& view, VkPipeline pipeline, uint32_t pass);
     View* Find(uint32_t view);
 
@@ -138,13 +153,24 @@ class FarGround {
     std::optional<TargetFormats> m_prepassTargets;
 
     ankerl::unordered_dense::map<uint32_t, Tile> m_tiles;
-    /// The blocks of every place, then the records of every place.
+    /// The blocks a view has one of, for every place.
     Buffer m_blocks;
-    Buffer m_pixelRecords;
-    Buffer m_vertexRecords;
     SlotRuns m_places;
+    /// By slot: where a tile is, and its records.
+    CardArray m_tilePlaces = { TILE_PLACE_BYTES, RECORDS_USAGE, "Far ground places" };
+    CardArray m_pixelRecords = { PASSES * ModernPrograms::RECORD_BYTES, RECORDS_USAGE, "Far ground pixel records" };
+    CardArray m_vertexRecords = { PASSES * ModernPrograms::RECORD_BYTES, RECORDS_USAGE, "Far ground vertex records" };
+    SlotRuns m_slots;
     VkDescriptorPool m_pool = VK_NULL_HANDLE;
+    /// Of the records as they are now.
     VkDescriptorSet m_set = VK_NULL_HANDLE;
+
+    struct OldSet {
+        uint64_t submission = 0;
+        VkDescriptorSet set = VK_NULL_HANDLE;
+    };
+
+    std::deque<OldSet> m_oldSets;
     /// Of this frame, by their number less one.
     std::vector<View> m_views;
     /// Of all of them, one view after the other.

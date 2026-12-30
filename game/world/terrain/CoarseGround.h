@@ -38,13 +38,15 @@ struct CoarseGround {
      * 4 n + 1 to 4 n + 4: north west, north east, south west, south east.
      *
      * Its triangles cover it but for the holes of the ground, and turn against the clock seen from above. Skirts follow them in the same
-     * list: the sides of the ground along all four edges, seen from outside, for where it meets another level.
+     * list: the sides of the ground along all four edges, seen from outside, for where it meets another level. Then come those that close its
+     * holes, for who sees the ground from where nothing stands in them: a building or a cave is not drawn as far as the ground is.
      */
     struct Square {
         uint32_t firstIndex = 0;
         /// Without those of the skirts, a multiple of three. 0 for one that is all holes.
         uint32_t indexCount = 0;
         uint32_t skirtIndexCount = 0;
+        uint32_t holeIndexCount = 0;
         /// Of this square and of its quarters, without the skirts.
         float lowest = 0.0f;
         float highest = 0.0f;

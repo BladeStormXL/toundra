@@ -26,6 +26,21 @@ constexpr std::string_view FOR_RAIDS = "RAID";
 /// Read once, as the game starts: a value for raids alone would never act.
 constexpr std::string_view ONLY_AT_START[] = { "shadowLevel", "componentTextureLevel" };
 
+/// The line that says which table wrote the file. A file without it is older than the values of GROWN.
+constexpr const char* TABLE_VERSION = "graphicsTableVersion";
+constexpr const char* TABLE_VERSION_NOW = "1";
+
+/// A setting that goes farther than it did. Its former end in an older file is what a level gave that gives more now, and no choice of the player:
+/// it takes the value of that level, once.
+struct Grown {
+    std::string_view name;
+    float formerEnd;
+};
+
+constexpr Grown GROWN[] = { { "farclip", 1583.0f } };
+
+bool s_isOlderFile = false;
+
 /// One of the two sets of settings.
 struct SettingSet {
     bool isForRaids;
@@ -64,6 +79,12 @@ std::optional<std::string> LineOf(const std::string& name) {
 /// Whether the setting has taken what its line says, now that it is made: it may refuse it, or be worth the nearest of its limits.
 bool IsKept(const CVar* setting, const std::optional<std::string>& line) {
     return setting && line && (setting->m_limits ? setting->m_limits->Corrected(line->c_str()) : line) == setting->m_stringValue.m_str;
+}
+
+/// Whether a line of an older file is the former end of a setting whose level gives more now.
+bool IsFormerEnd(const Setting& setting, const std::optional<std::string>& line, float ofLevel) {
+    const auto grown = std::ranges::find(GROWN, setting.name, &Grown::name);
+    return s_isOlderFile && line && grown != std::end(GROWN) && strtof(line->c_str(), nullptr) == grown->formerEnd && ofLevel > grown->formerEnd;
 }
 
 void Set(const std::string& name, float value) {
@@ -161,9 +182,11 @@ void FillSettings(const SettingSet& set) {
         const Setting& setting = Settings()[i];
         const std::string name = set.NameOf(setting.name);
 
-        if (set.Has(setting) && (set.isFirstStart || !IsKept(CVar::Lookup(name.c_str()), set.lines[i]))) {
-            const CVar& level = setting.choice ? *CVar::Lookup(set.NameOf(setting.choice->name).c_str()) : quality;
-            Set(name, ValueAt(setting, static_cast<uint32_t>(level.m_intValue)));
+        const CVar& level = setting.choice ? *CVar::Lookup(set.NameOf(setting.choice->name).c_str()) : quality;
+        const float ofLevel = ValueAt(setting, static_cast<uint32_t>(level.m_intValue));
+
+        if (set.Has(setting) && (set.isFirstStart || !IsKept(CVar::Lookup(name.c_str()), set.lines[i]) || IsFormerEnd(setting, set.lines[i], ofLevel))) {
+            Set(name, ofLevel);
         }
     }
 }
@@ -223,6 +246,7 @@ void Register(uint32_t cardLevel, bool isFirstStart) {
     s_isSetting = true;
     s_isOnMapForRaids = false;
     s_usesRaids = false;
+    s_isOlderFile = !LineOf(TABLE_VERSION);
     s_usual.level = std::min(cardLevel, HIGHEST_LEVEL);
     s_raids.level = std::min(RAID_LEVEL, s_usual.level);
     MakeChoices(s_usual, isFirstStart && isUntouched ? s_usual.level : HIGHEST_LEVEL);
@@ -242,6 +266,7 @@ void Fill() {
 
     MakeSettingsForRaids();
     FillSettings(s_raids);
+    CVar::Register(TABLE_VERSION, "Which table of the graphics settings wrote this file. Nothing to change", CVAR_FLAGS::CVAR_ARCHIVE | CVAR_FLAGS::CVAR_ALWAYS_WRITTEN, TABLE_VERSION_NOW, nullptr, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Whole(0, 1000));
     CVar::Register("RAIDsettingsEnabled", "Raids and battlegrounds have graphics settings of their own, those with RAID or raidGraphics in their names (0-1). At once", CVAR_FLAGS::CVAR_ARCHIVE, "0", SwitchRaids, CATEGORY_GRAPHICS, false, nullptr, false, CVarLimits::Switch());
 }
 

@@ -4,6 +4,7 @@
 #include <cmath>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include "engine/base/Handle.h"
 #include "engine/base/Status.h"
@@ -15,6 +16,7 @@
 #include "engine/graphics/textures/Texture.h"
 #include "engine/math/C44Matrix.h"
 #include "engine/math/geometry/CAaBox.h"
+#include "engine/math/geometry/CAaSphere.h"
 #include "engine/math/geometry/CWFrustum.h"
 #include "engine/services/JobThreads.h"
 #include "engine/services/SysMessage.h"
@@ -24,6 +26,7 @@
 #include "game/world/terrain/CoarseGroundKeep.h"
 #include "game/world/terrain/GroundDraw.h"
 #include "game/world/terrain/MapLowDetail.h"
+#include "game/world/visibility/CWorldOcclusion.h"
 #include "game/world/visibility/RoundView.h"
 
 namespace {
@@ -40,7 +43,7 @@ constexpr uint32_t CHUNKS_PER_TILE_SIDE = 16;
 constexpr uint32_t CHUNKS_PER_SQUARE_SIDE = CHUNKS_PER_TILE_SIDE / CoarseGround::FINEST_PER_SIDE;
 constexpr uint32_t CELLS_PER_SQUARE_SIDE = CoarseGround::CELLS_PER_SIDE / CoarseGround::FINEST_PER_SIDE;
 
-static_assert(FAR_GROUND_MOST_TILES < UINT8_MAX);
+static_assert(FAR_GROUND_MOST_TILES >= TERRAIN_TILES_PER_MAP && TERRAIN_TILES_PER_MAP < UINT16_MAX);
 
 /// The mesh of a tile, made by a job. Both have a hold of it.
 struct Mesh {
@@ -90,6 +93,8 @@ uint32_t s_generation;
 /// How much farther than the middle of the far end of the projection its corners are.
 float s_spread = FIRST_SPREAD;
 bool s_listens;
+/// The map that is loaded names coarse files; nothing until it is asked.
+std::optional<bool> s_mapHasFiles;
 /// The updates left until a tile the card had no memory for is given again.
 uint32_t s_lacks;
 
@@ -121,7 +126,10 @@ void Forget(Mesh& mesh) {
 }
 
 float Listener::Reach() const {
-    return World::farClip * s_spread + REACH_MARGIN;
+    // The far end of World::farClip is a plane, whose corners are farther than its middle. That of the long view is a circle, on all sides the
+    // same: in the corners past it the low detail goes on.
+    const float nearer = World::farClip * s_spread + REACH_MARGIN;
+    return World::viewDistance > World::farClip ? std::max(nearer, World::viewDistance) : nearer;
 }
 
 void Listener::TileMade(uint32_t tile, const CoarseGround& ground) {
@@ -296,10 +304,56 @@ size_t Give(FarGroundRenderer& renderer, Tile& tile) {
     return bytes;
 }
 
+/// With its skirts.
+CAaBox BoxOf(uint32_t tile, const CoarseGround& ground, uint32_t number) {
+    const C3Vector corner = CoarseGroundChoice::CornerOf(tile);
+    const CoarseGround::Square& square = ground.squares[number];
+    const CoarseSquarePlace& place = COARSE_SQUARE_PLACES[number];
+    const float north = corner.x - static_cast<float>(place.row) * CoarseGround::CELL;
+    const float west = corner.y - static_cast<float>(place.column) * CoarseGround::CELL;
+    const float side = static_cast<float>(place.side) * CoarseGround::CELL;
+    return CAaBox(C3Vector(north - side, west - side, square.lowest - CoarseGround::SKIRT_DEPTH), C3Vector(north, west, square.highest));
+}
+
+/// @param isClosed  without its holes
+FarGroundPiece PieceOf(uint32_t tile, const CoarseGround& ground, uint32_t number, bool isClosed) {
+    const CoarseGround::Square& square = ground.squares[number];
+    return { tile, square.firstIndex, square.indexCount + square.skirtIndexCount + (isClosed ? square.holeIndexCount : 0) };
+}
+
+/// From the eye to the farthest place a square may have.
+float FarthestOf(uint32_t tile, const CoarseGround& ground, uint32_t number, const C3Vector& eye) {
+    const CAaBox box = BoxOf(tile, ground, number);
+    const auto farther = [](float place, float low, float high) { return std::max(std::fabs(place - low), std::fabs(high - place)); };
+    const C3Vector most(farther(eye.x, box.b.x, box.t.x), farther(eye.y, box.b.y, box.t.y), farther(eye.z, box.b.z + CoarseGround::SKIRT_DEPTH, box.t.z));
+    return std::sqrt(most.SquaredMag());
+}
+
+/// By what hides the low detail of the map.
+bool IsHidden(const CAaBox& box) {
+    CAaSphere sphere;
+    sphere.c = (box.b + box.t) * 0.5f;
+    sphere.r = std::sqrt((box.t - sphere.c).SquaredMag());
+    CAaBox asked = box;
+    return CWorldOcclusion::QueryVolumes(&sphere) || CWorldOcclusion::QueryBuffer(&asked, CWorldOcclusion::QUERY_FLAG_UNKNOWN_20 | CWorldOcclusion::QUERY_FLAG_TEST_NEAR);
+}
+
 } // namespace
 
 CoarseGroundDraw::View& CoarseGroundDraw::Main() {
     return s_main;
+}
+
+bool CoarseGroundDraw::IsDrawn() {
+    if (!s_listens || !IsWanted()) {
+        return false;
+    }
+
+    if (!s_mapHasFiles) {
+        s_mapHasFiles = std::ranges::any_of(CMap::s_map.tileFiles, [](const TerrainMap::TileFiles& files) { return files.coarseGround != 0; });
+    }
+
+    return *s_mapHasFiles;
 }
 
 void CoarseGroundDraw::Update(const C3Vector& eye) {
@@ -367,6 +421,7 @@ void CoarseGroundDraw::Unload() {
     s_main.Clear();
     TakeNotes();
     s_spread = FIRST_SPREAD;
+    s_mapHasFiles.reset();
 }
 
 CoarseGroundDraw::Counts CoarseGroundDraw::Count() {
@@ -388,7 +443,10 @@ void CoarseGroundDraw::View::Clear() {
 
     this->m_tiles.clear();
     this->m_pieces.clear();
+    this->m_horizon.clear();
     this->m_prepared = 0;
+    this->m_goesOn = false;
+    this->m_hasHorizon = false;
 }
 
 void CoarseGroundDraw::View::Choose(const C3Vector& eye, uint32_t coarser, bool isMain) {
@@ -407,27 +465,33 @@ void CoarseGroundDraw::View::Choose(const C3Vector& eye, uint32_t coarser, bool 
         return;
     }
 
+    this->m_goesOn = isMain && World::viewDistance > World::farClip;
+    this->m_eye = eye;
+
     for (const CoarseGroundKeep::TileChoice& choice : CoarseGroundKeep::Choose({ .eye = eye, .coarser = coarser }, isMain)) {
         if (choice.choice.count && renderer->IsReady(choice.tile)) {
-            this->m_tiles.push_back({ choice.tile, choice.ground, choice.choice, {}, 0.0f });
+            Tile& tile = this->m_tiles.emplace_back();
+            tile.number = choice.tile;
+            tile.ground = choice.ground;
+            tile.choice = choice.choice;
         }
-    }
-
-    // Past the most a view may have, the farthest stay what they were.
-    if (this->m_tiles.size() > FAR_GROUND_MOST_TILES) {
-        std::ranges::sort(this->m_tiles, {}, [&eye](const Tile& tile) { return CoarseGroundChoice::DistanceToTile(tile.number, eye); });
-        this->m_tiles.resize(FAR_GROUND_MOST_TILES);
     }
 
     for (size_t i = 0; i < this->m_tiles.size(); i++) {
         Tile& tile = this->m_tiles[i];
-        this->m_numbers[tile.number] = static_cast<uint8_t>(i + 1);
-        const C3Vector corner = CoarseGroundChoice::CornerOf(tile.number);
-        const CoarseGround::Square& whole = tile.ground->squares[0];
-        const auto farther = [](float place, float low, float high) { return std::max(std::fabs(place - low), std::fabs(high - place)); };
-        const C3Vector most(farther(eye.x, corner.x - CoarseGround::TILE, corner.x), farther(eye.y, corner.y - CoarseGround::TILE, corner.y), farther(eye.z, whole.lowest, whole.highest));
-        tile.farthest = std::sqrt(most.SquaredMag());
+        this->m_numbers[tile.number] = static_cast<uint16_t>(i + 1);
+        tile.farthest = FarthestOf(tile.number, *tile.ground, 0, eye);
         tile.over.fill(NO_SQUARE);
+
+        // The full ground ends at World::farClip: a square of it that goes on past it is a coarse one, or it would end in a hole.
+        for (uint32_t number = CoarseGround::FIRST_OF_FINEST; this->m_goesOn && tile.farthest >= World::farClip && tile.choice.full && number < CoarseGround::SQUARES; number++) {
+            const CoarseGroundChoice::FullSquares square = CoarseGroundChoice::FullSquareOf(COARSE_SQUARE_PLACES[number]);
+
+            if (tile.choice.full & square && tile.ground->squares[number].indexCount && FarthestOf(tile.number, *tile.ground, number, eye) >= World::farClip) {
+                tile.choice.full &= ~square;
+                tile.choice.squares[tile.choice.count++] = static_cast<uint8_t>(number);
+            }
+        }
 
         for (const uint8_t number : tile.choice.Squares()) {
             const CoarseSquarePlace& place = COARSE_SQUARE_PLACES[number];
@@ -448,29 +512,48 @@ void CoarseGroundDraw::View::Cull() {
     this->m_pieces.clear();
 
     for (Tile& tile : this->m_tiles) {
-        const C3Vector corner = CoarseGroundChoice::CornerOf(tile.number);
-
         for (const uint8_t number : tile.choice.Squares()) {
-            const CoarseGround::Square& square = tile.ground->squares[number];
-            const CoarseSquarePlace& place = COARSE_SQUARE_PLACES[number];
-
             if (!tile.seen[number]) {
-                const float north = corner.x - static_cast<float>(place.row) * CoarseGround::CELL;
-                const float west = corner.y - static_cast<float>(place.column) * CoarseGround::CELL;
-                const float side = static_cast<float>(place.side) * CoarseGround::CELL;
-                const CAaBox box(C3Vector(north - side, west - side, square.lowest - CoarseGround::SKIRT_DEPTH), C3Vector(north, west, square.highest));
-                tile.seen[number] = frustum.Cull(box) != WorldCull_outside && !RoundView::IsPast(box);
+                const CAaBox box = BoxOf(tile.number, *tile.ground, number);
+                tile.seen[number] = frustum.Cull(box) != WorldCull_outside && (this->m_goesOn || !RoundView::IsPast(box));
             }
 
             if (tile.seen[number]) {
-                this->m_pieces.push_back({ tile.number, square.firstIndex, square.indexCount + square.skirtIndexCount });
+                // What stands in a hole is drawn as far as World::farClip, on all sides.
+                const bool isClosed = this->m_goesOn && tile.farthest >= World::farClip && FarthestOf(tile.number, *tile.ground, number, this->m_eye) >= World::farClip;
+                this->m_pieces.push_back(PieceOf(tile.number, *tile.ground, number, isClosed));
+            }
+        }
+    }
+}
+
+void CoarseGroundDraw::View::CullHorizon() {
+    if (!this->m_goesOn) {
+        return;
+    }
+
+    CWFrustum& frustum = CWorldScene::frustumStack[CWorldScene::frustumIndex];
+    this->m_horizon.clear();
+
+    for (Tile& tile : this->m_tiles) {
+        // A tile hidden by what is near is hidden whole, as its low detail is.
+        const CAaBox whole = BoxOf(tile.number, *tile.ground, 0);
+        const bool isInView = frustum.Cull(whole) != WorldCull_outside && !IsHidden(whole);
+
+        for (const uint8_t number : tile.choice.Squares()) {
+            if (isInView && !tile.seenInHorizon[number]) {
+                tile.seenInHorizon[number] = frustum.Cull(BoxOf(tile.number, *tile.ground, number)) != WorldCull_outside;
+            }
+
+            if (tile.seenInHorizon[number]) {
+                this->m_horizon.push_back(PieceOf(tile.number, *tile.ground, number, true));
             }
         }
     }
 }
 
 bool CoarseGroundDraw::View::Replaces(const CMapChunk& chunk) {
-    const uint8_t found = this->m_tiles.empty() ? uint8_t(0) : this->m_numbers[TileOf(chunk)];
+    const uint16_t found = this->m_tiles.empty() ? uint16_t(0) : this->m_numbers[TileOf(chunk)];
 
     if (!found) {
         return false;
@@ -515,9 +598,10 @@ uint32_t CoarseGroundDraw::View::TimesCovered(const CMapChunk& chunk) const {
 }
 #endif
 
-bool CoarseGroundDraw::View::MayCover(const CMapAreaLow& area) const {
+bool CoarseGroundDraw::View::IsCovered(const CMapAreaLow& area, bool hasNear, bool hasHorizon) const {
     const Tile* const tile = this->Find(static_cast<uint32_t>(area.index.y) * TERRAIN_TILES_PER_SIDE + static_cast<uint32_t>(area.index.x));
-    return tile && tile->farthest < World::farClip;
+    // The low detail is past World::farClip alone: only a tile that ends before it needs nothing there.
+    return tile && (hasHorizon || (hasNear && tile->farthest < World::farClip));
 }
 
 bool CoarseGroundDraw::View::Shows(uint32_t row, uint32_t column) const {
@@ -547,4 +631,10 @@ bool CoarseGroundDraw::View::Prepare(const GroundView& view) {
 bool CoarseGroundDraw::View::Draw(bool afterPrepass) const {
     FarGroundRenderer* const renderer = Renderer();
     return renderer && this->m_prepared && renderer->Draw(this->m_prepared, afterPrepass);
+}
+
+void CoarseGroundDraw::View::DrawHorizon(const GroundView& view) {
+    FarGroundRenderer* const renderer = Renderer();
+    const uint32_t prepared = renderer && this->HasHorizon() ? renderer->Prepare(view, this->m_horizon) : 0;
+    this->m_hasHorizon = prepared && renderer->Draw(prepared, false);
 }

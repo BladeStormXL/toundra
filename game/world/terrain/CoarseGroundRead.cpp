@@ -5,6 +5,8 @@
 #include <cstring>
 #include <span>
 #include <type_traits>
+#include <utility>
+#include <vector>
 #include "game/world/buildings/BuildingChunks.h"
 
 namespace {
@@ -298,8 +300,223 @@ int32_t Turn(const GridPlace& a, const GridPlace& b, const GridPlace& c) {
     return less(a.row, b.row) * less(a.column, c.column) - less(a.column, b.column) * less(a.row, c.row);
 }
 
+/**
+ * Closes the holes of a square with triangles of their own.
+ *
+ * They hang between the places around a hole, so that they meet the ground everywhere, whatever the heights in the middle are. At the side of the
+ * square a hole is open: it is closed along that side, by the places there that the ground of another square has, and by the corners. Ground that
+ * stands alone in the middle of a hole is covered with it.
+ */
+class HoleFiller {
+    public:
+    HoleFiller(CoarseGround& ground, Bytes fileIndices) : m_ground(ground) {
+        for (size_t at = 0; at + sizeof(uint16_t) <= fileIndices.size(); at += sizeof(uint16_t)) {
+            if (const uint16_t index = Load<uint16_t>(fileIndices, at); index < CoarseGround::PLACES) {
+                this->m_used[index] = true;
+            }
+        }
+    }
+
+    /// @param first, count  of the triangles of the square in the indices of the ground. One without any stays as it is: it is never drawn.
+    void Fill(const CoarseSquarePlace& square, uint32_t first, uint32_t count) {
+        int64_t lack = static_cast<int64_t>(square.side) * square.side * TURN_OF_CELL;
+
+        for (uint32_t i = first; i < first + count; i += 3) {
+            const std::vector<uint16_t>& indices = this->m_ground.indices;
+            lack -= Turn(PlaceOf(indices[i]), PlaceOf(indices[i + 1]), PlaceOf(indices[i + 2]));
+        }
+
+        if (!count || lack <= 0) {
+            return;
+        }
+
+        this->m_square = square;
+        this->FindEdges(first, count);
+
+        // No hole of a file has nearly as many. A damaged file is not to take long.
+        if (this->m_edges.size() > MOST_EDGES) {
+            return;
+        }
+
+        for (Edge& edge : this->m_edges) {
+            if (!edge.isTaken) {
+                this->FollowFrom(edge);
+                this->CutEars();
+            }
+        }
+    }
+
+    private:
+    static constexpr int64_t TURN_OF_CELL = 8;
+    static constexpr size_t MOST_EDGES = 512;
+    static constexpr uint32_t INSIDE = UINT32_MAX;
+
+    /// With the hole on its left.
+    struct Edge {
+        uint16_t from = 0;
+        uint16_t to = 0;
+        bool isTaken = false;
+    };
+
+    /// How far along the sides of the square a place is, in half cells against the clock from the north west; INSIDE when it is on none.
+    uint32_t Along(uint16_t place) const {
+        const GridPlace at = PlaceOf(place);
+        const uint32_t side = this->m_square.side * 2u;
+        const uint32_t row = at.row - this->m_square.row * 2u;
+        const uint32_t column = at.column - this->m_square.column * 2u;
+        return column == 0 ? row : row == side ? side + column : column == side ? side * 3 - row : row == 0 ? side * 4 - column : INSIDE;
+    }
+
+    /// The corner of a cell that is so far along the sides.
+    uint16_t CornerAt(uint32_t along) const {
+        const uint32_t side = this->m_square.side;
+        const uint32_t cells = along / 2 % (side * 4);
+        const uint32_t on = cells % side;
+        const std::array<std::array<uint32_t, 2>, 4> places = { { { on, 0 }, { side, on }, { side - on, side }, { 0, side - on } } };
+        const auto [row, column] = places[cells / side];
+        return static_cast<uint16_t>((this->m_square.row + row) * CoarseGround::CORNERS_PER_SIDE + this->m_square.column + column);
+    }
+
+    bool IsOnOneSide(uint16_t from, uint16_t to) const {
+        const GridPlace a = PlaceOf(from);
+        const GridPlace b = PlaceOf(to);
+        return this->Along(from) != INSIDE && this->Along(to) != INSIDE
+            && ((a.row == b.row && (a.row == this->m_square.row * 2u || a.row == (this->m_square.row + this->m_square.side) * 2u))
+                || (a.column == b.column && (a.column == this->m_square.column * 2u || a.column == (this->m_square.column + this->m_square.side) * 2u)));
+    }
+
+    /// The sides of triangles that no other triangle has, but for those along the sides of the square.
+    void FindEdges(uint32_t first, uint32_t count) {
+        std::vector<Edge>& all = this->m_sides;
+        all.clear();
+        this->m_edges.clear();
+
+        for (uint32_t i = 0; i < count; i++) {
+            const uint32_t next = i % 3 == 2 ? i - 2 : i + 1;
+            all.push_back({ this->m_ground.indices[first + next], this->m_ground.indices[first + i] });
+        }
+
+        const auto both = [](const Edge& edge) { return std::minmax(edge.from, edge.to); };
+        std::ranges::sort(all, [&](const Edge& a, const Edge& b) { return std::pair<uint16_t, uint16_t>(both(a)) < std::pair<uint16_t, uint16_t>(both(b)); });
+
+        for (size_t i = 0; i < all.size();) {
+            size_t end = i + 1;
+
+            while (end < all.size() && std::pair<uint16_t, uint16_t>(both(all[end])) == std::pair<uint16_t, uint16_t>(both(all[i]))) {
+                end++;
+            }
+
+            if (end == i + 1 && !this->IsOnOneSide(all[i].from, all[i].to)) {
+                this->m_edges.push_back(all[i]);
+            }
+
+            i = end;
+        }
+    }
+
+    /// Goes around one hole, into m_loop.
+    void FollowFrom(Edge& start) {
+        this->m_loop.clear();
+        Edge* edge = &start;
+
+        while (edge) {
+            edge->isTaken = true;
+            this->m_loop.push_back(edge->from);
+            const uint16_t place = edge->to;
+
+            if (place == start.from) {
+                return;
+            }
+
+            const auto next = std::ranges::find_if(this->m_edges, [place](const Edge& other) { return !other.isTaken && other.from == place; });
+            edge = next != this->m_edges.end() ? &*next : nullptr;
+
+            if (!edge) {
+                this->m_loop.push_back(place);
+                edge = this->FollowSide(place, start);
+            }
+        }
+    }
+
+    /// From where a hole comes to the side of the square to where it leaves it. @return null when that is where the loop started
+    Edge* FollowSide(uint16_t place, const Edge& start) {
+        const uint32_t around = this->m_square.side * 8u;
+        const uint32_t from = this->Along(place);
+        const auto wayTo = [&](uint16_t other) {
+            const uint32_t along = this->Along(other);
+            return from == INSIDE || along == INSIDE ? INSIDE : (along + around - from) % around;
+        };
+        uint32_t way = wayTo(start.from);
+        Edge* found = nullptr;
+
+        for (Edge& edge : this->m_edges) {
+            if (const uint32_t other = wayTo(edge.from); !edge.isTaken && other < way) {
+                way = other;
+                found = &edge;
+            }
+        }
+
+        for (uint32_t step = 2; way != INSIDE && step < way; step += 2) {
+            const uint16_t corner = this->CornerAt(from + step);
+
+            // A hole around a corner of the square: it has to be closed up to there, and the height of the file is not one of the ground.
+            if (!this->m_used[corner] && (from + step) % (this->m_square.side * 2u) == 0) {
+                std::vector<float>& heights = this->m_ground.heights;
+                heights[corner] = (heights[place] + heights[found ? found->from : start.from]) * 0.5f;
+                this->m_used[corner] = true;
+            }
+
+            if (this->m_used[corner]) {
+                this->m_loop.push_back(corner);
+            }
+        }
+
+        return found;
+    }
+
+    /// Makes triangles of m_loop, one corner after the other. A place on the side of a triangle keeps it from being cut: there would be a slit.
+    void CutEars() {
+        std::vector<uint16_t>& loop = this->m_loop;
+
+        while (loop.size() >= 3) {
+            size_t ear = loop.size();
+
+            for (size_t i = 0; i < loop.size() && ear == loop.size(); i++) {
+                const std::array<uint16_t, 3> corners = { loop[(i + loop.size() - 1) % loop.size()], loop[i], loop[(i + 1) % loop.size()] };
+                const GridPlace a = PlaceOf(corners[0]);
+                const GridPlace b = PlaceOf(corners[1]);
+                const GridPlace c = PlaceOf(corners[2]);
+                const auto isIn = [&](uint16_t place) {
+                    const GridPlace at = PlaceOf(place);
+                    return std::ranges::find(corners, place) == corners.end() && Turn(a, b, at) >= 0 && Turn(b, c, at) >= 0 && Turn(c, a, at) >= 0;
+                };
+
+                if (Turn(a, b, c) > 0 && std::ranges::none_of(loop, isIn)) {
+                    this->m_ground.indices.insert(this->m_ground.indices.end(), corners.begin(), corners.end());
+                    ear = i;
+                }
+            }
+
+            if (ear == loop.size()) {
+                return;
+            }
+
+            loop.erase(loop.begin() + static_cast<ptrdiff_t>(ear));
+        }
+    }
+
+    CoarseGround& m_ground;
+    /// The places a triangle has, at any level: their heights are those of the ground.
+    std::bitset<CoarseGround::PLACES> m_used;
+    CoarseSquarePlace m_square;
+    std::vector<Edge> m_sides;
+    std::vector<Edge> m_edges;
+    std::vector<uint16_t> m_loop;
+};
+
 Fault FillSquares(const Parts& parts, const std::array<FileList, CoarseGround::SQUARES>& lists, CoarseGround& ground) {
     SkirtMaker skirts(ground);
+    HoleFiller holes(ground, parts.indices);
     // The skirts take less than a third of what the ground does.
     ground.indices.reserve(parts.indices.size() / sizeof(uint16_t) * 4 / 3);
 
@@ -344,6 +561,8 @@ Fault FillSquares(const Parts& parts, const std::array<FileList, CoarseGround::S
         }
 
         square.skirtIndexCount = static_cast<uint32_t>(ground.indices.size()) - square.firstIndex - square.indexCount;
+        holes.Fill(place, square.firstIndex, square.indexCount);
+        square.holeIndexCount = static_cast<uint32_t>(ground.indices.size()) - square.firstIndex - square.indexCount - square.skirtIndexCount;
     }
 
     // From the finest up: each square has the room of its quarters. What is all holes at every level has that of the whole tile.

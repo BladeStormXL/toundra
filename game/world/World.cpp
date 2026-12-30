@@ -89,6 +89,7 @@
 #include "game/world/liquid/LiquidGeomFactories.h"
 #include "game/world/map/CMap.h"
 #include "game/world/terrain/CMapChunk.h"
+#include "game/world/terrain/CoarseGroundDraw.h"
 #include "game/world/doodads/MapDoodadDef.h"
 #include "game/world/map/MapEntity.h"
 #include "game/world/lighting/MapLight.h"
@@ -301,6 +302,8 @@ int32_t World::s_detailDoodadDensity;
 float World::s_prevFarClip;
 
 float World::farClip;
+
+float World::viewDistance;
 
 int32_t World::s_texCacheDirty = 1;
 
@@ -1272,6 +1275,14 @@ void World::SetFarClip(float farClip) {
     }
 }
 
+void World::UpdateViewDistance() {
+    World::viewDistance = CoarseGroundDraw::IsDrawn() ? std::max(World::farClip, CWorldParam::cvar_farClip->m_floatValue) : World::farClip;
+}
+
+float World::HorizonEnd() {
+    return std::max(World::viewDistance, World::s_horizonFarClipScale * World::farClip);
+}
+
 void CWorld::LoadMap(const char* mapName, C3Vector* position, int32_t zoneID, int32_t unused4
 ) {
     STORM_ASSERT(mapName);
@@ -1594,7 +1605,7 @@ void CWorld::Initialize() {
     CWorld::m_M2PassMask |= 0x7;
     CWorld::terrainAlphaBitDepth = CWorldParam::cvar_terrainAlphaBitDepth->m_intValue;
     CWorld::shadowMipLevel = CWorldParam::cvar_shadowLevel->m_intValue;
-    CWorld::farFog = CWorldParam::cvar_farClip->m_floatValue;
+    CWorld::farFog = World::farClip;
     CWorld::enableLayerCnt = 4;
     CWorld::status.m_chunksChanged = 0;
     CWorld::status.m_prepareAll = 0;
