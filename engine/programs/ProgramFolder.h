@@ -16,7 +16,7 @@ namespace Programs {
 
 /**
  * The folder of the client, as far as a server puts programs into it: WarcraftXL64.dll and the folders of Extensions. What it needs for that is in
- * the folder "Extensions.server" beside them, which the extension host does not look into:
+ * the folder "Extensions.server" of Data, which may be on another disk:
  *
  *   lock      held while the programs are loaded, and by who changes them
  *   record    what a server put there, with its SHA-256
@@ -51,6 +51,9 @@ class ProgramFolder {
         Stopped,
     };
 
+    /// Where the server's own folder is, for the folder of the program.
+    static std::filesystem::path OwnPlace(const std::filesystem::path& client);
+
     /// @param client  the folder of the program
     ProgramFolder(const std::filesystem::path& client, WaitFunc wait);
     ~ProgramFolder();
@@ -72,6 +75,7 @@ class ProgramFolder {
     std::vector<std::string> TakeNotes();
 
     private:
+    static constexpr const char* OWN_FOLDER = "Extensions.server";
     class Hold;
 
     /** What the servers put here. */

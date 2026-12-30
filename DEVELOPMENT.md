@@ -123,10 +123,10 @@ They are brought, checked and loaded in one start, after the storage is open and
 - A set is replaced in one step: all files wait beside, checked, before the first one moves, and a change that was cut is ended or taken
   back before anything is loaded. When it cannot be, the start does not go on. What a former set had and this one does not goes in that step.
 - A `.ini` is put there when there is none and belongs to the player from then on.
-- `Extensions` and `Extensions.server` have to be real folders. A link in the place of a folder of the set is moved away, and nothing is
+- `Extensions` and `Data\Extensions.server` have to be real folders. A link in the place of a folder of the set is moved away, and nothing is
   written or deleted where it leads.
-- What the player had put in the place of a file of the set lies in `Extensions.server\kept` afterwards, with a line in
-  `Extensions.server\log.txt`. Other folders of `Extensions` are not touched. Who works on an extension of the set uses `storageExtensions` 0.
+- What the player had put in the place of a file of the set lies in `Data\Extensions.server\kept` afterwards, with a line in
+  `Data\Extensions.server\log.txt`. Other folders of `Extensions` are not touched. Who works on an extension of the set uses `storageExtensions` 0.
 
 The game is played while files are still to come. `SFile::WhereIs` says of each file whether there is none, it is not here yet, or it
 is here, and once the login screen shows the main thread waits for none but those of a whole interface:
