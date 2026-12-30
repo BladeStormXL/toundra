@@ -33,13 +33,15 @@ class BuildingRendererVulkan final : public BuildingRenderer {
     bool HasPrograms() override;
     uint32_t Prepare(const BuildingView& view) override;
     bool IsCurrent() const override;
+    void SetAside() override;
+    bool TakeBack() override;
     bool CanDraw(uint32_t part) const override { return this->m_buildings.CanDraw(part); }
     void Begin() override { this->m_begins = true; }
     void Draw(uint32_t part) override;
     bool IsInPrepass(uint32_t part) const override { return this->m_buildings.IsInPrepass(part); }
     void DrawPrepass(uint32_t part) override;
     FadeState AskFade(const ModernPrograms::BuildingMaterial& material) override;
-    BuildingCounts Counts() const override { return this->m_counts; }
+    BuildingCounts Counts() const override { return this->m_now.counts; }
 
     private:
     /// @return false while one of its pictures is on its way
@@ -49,20 +51,27 @@ class BuildingRendererVulkan final : public BuildingRenderer {
     CGxDeviceVulkan& m_device;
     GxVk::Buildings m_buildings;
     bool m_begins = true;
-    /// Of the last Prepare: the colours of what was in the prepass test for an equal depth.
-    bool m_depthEqual = false;
-    /// By part, whether its draw into the prepass was recorded for the picture being drawn.
-    std::vector<uint8_t> m_inPrepass;
+
+    /** What the draws of a picture are recorded from. */
+    struct Current {
+        /// The colours of what was in the prepass test for an equal depth.
+        bool depthEqual = false;
+        /// By part, whether its draw into the prepass was recorded for the picture being drawn.
+        std::vector<uint8_t> inPrepass;
+        BuildingCounts counts;
+        GxVk::TargetFormats targets;
+        uint64_t submission = 0;
+        std::vector<GxVk::BuildingItem> items;
+        /// Of each part: its culling, and its depth.
+        std::vector<WorldPipeline> states;
+    };
+
+    /// That of the last Prepare, and the one that waits for TakeBack.
+    Current m_now;
+    Current m_aside;
     void Record(uint32_t part, bool prepass);
     /// Has the log say what has kept batches of the last Prepare from the programs of the player's files for long.
     void SayLasting();
-    BuildingCounts m_counts;
-    /// Those of the last Prepare.
-    GxVk::TargetFormats m_targets;
-    uint64_t m_submission = 0;
-    std::vector<GxVk::BuildingItem> m_items;
-    /// Of each part: its culling, and its depth.
-    std::vector<WorldPipeline> m_states;
     /// Whether all pictures of a surface are there.
     std::vector<uint8_t> m_hasPictures;
     GxVk::LastingStandIn m_lateProgram;

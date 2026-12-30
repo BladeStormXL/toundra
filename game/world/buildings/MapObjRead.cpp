@@ -74,6 +74,9 @@ struct BuildingGroupLoad {
     /// The level of detail of the file, and, of a lower one, the lamps the whole group names: most files of a lower level name none.
     uint8_t level = 0;
     std::vector<uint16_t> wholeLights;
+    /// See CMapObjGroup::isAlone and holdsOthers.
+    bool isAlone = false;
+    bool holdsOthers = false;
     std::unique_ptr<BuildingGroup> group;
     /// See CMapObjGroup::lampColors.
     std::vector<CImVector> lampColors;
@@ -86,8 +89,10 @@ struct BuildingGroupLoad {
             this->group = ReadBuildingGroup(Bytes(this->file.get(), this->size), this->facts, this->report, this->level);
             this->file.reset();
 
+            this->holdsOthers = this->group && this->level && DetailLevels::HoldsOtherGroups(this->group->bounds.b, this->group->bounds.t, this->group->positions);
+
             // The groups choose their levels each for itself: the finer level before it is kept instead.
-            if (this->group && this->level && DetailLevels::HoldsOtherGroups(this->group->bounds.b, this->group->bounds.t, this->group->positions)) {
+            if (this->holdsOthers && !this->isAlone) {
                 this->group.reset();
                 this->report.reason = "a level of detail that holds other groups too";
             }
@@ -574,7 +579,6 @@ void CMapObjGroup::Attach(std::unique_ptr<BuildingGroup> read) {
 
 void CMapObjGroup::AttachLevel(std::unique_ptr<BuildingGroup> read) {
     CMapObj* const mapObj = this->parent;
-    const CMapObjGroup& group = *this->whole;
     mapObj->m_mapObjGroupList.LinkToTail(this);
     this->runtimeFlags = (this->runtimeFlags & ~CMapObjGroup::RUNTIME_FLAGS::TRANS_VERTEX_ATTENUATION_HANDLED) | CMapObjGroup::RUNTIME_FLAGS::LOADED;
 
@@ -583,22 +587,33 @@ void CMapObjGroup::AttachLevel(std::unique_ptr<BuildingGroup> read) {
     }
 
     this->data = std::move(read);
+    this->flags = this->data->flags & ~BuildingGroup::F_HAS_LIQUID;
 
-    // The room is the same: its light too, where the file of the level says nothing of it.
-    if (!this->data->hasAmbientColor) {
-        this->data->hasAmbientColor = group.data->hasAmbientColor;
-        this->data->ambientColor = group.data->ambientColor;
+    if (this->whole) {
+        const CMapObjGroup& group = *this->whole;
+
+        // The room is the same: its light too, where the file of the level says nothing of it.
+        if (!this->data->hasAmbientColor) {
+            this->data->hasAmbientColor = group.data->hasAmbientColor;
+            this->data->ambientColor = group.data->ambientColor;
+        }
+
+        this->groupName = group.groupName;
+        this->bbox = group.bbox;
+        this->portalStart = group.portalStart;
+        this->portalCount = group.portalCount;
+        memcpy(this->fogs, group.fogs, sizeof(this->fogs));
+    } else {
+        this->groupName = mapObj->root->Name(this->data->name);
+        this->bbox = this->data->bounds;
+        this->portalStart = this->data->portalStart;
+        this->portalCount = this->data->portalCount;
+        memcpy(this->fogs, this->data->fogs, sizeof(this->fogs));
     }
 
-    this->groupName = group.groupName;
-    this->flags = this->data->flags & ~BuildingGroup::F_HAS_LIQUID;
-    this->bbox = group.bbox;
-    this->portalStart = group.portalStart;
-    this->portalCount = group.portalCount;
     this->transBatchCount = this->data->transBatchCount;
     this->intBatchCount = this->data->intBatchCount;
     this->extBatchCount = this->data->extBatchCount;
-    memcpy(this->fogs, group.fogs, sizeof(this->fogs));
 
     for (const BuildingBatch& batch : this->data->batches) {
         mapObj->CreateMaterial(batch.material);
@@ -703,7 +718,9 @@ void CMapObjGroup::AsyncPostloadCallback(void* arg) {
     mapObjGroup->lampColors = std::move(load->lampColors);
     mapObjGroup->doorColors = std::move(load->doorColors);
 
-    if (mapObjGroup->whole) {
+    if (mapObjGroup->whole || mapObjGroup->isAlone) {
+        mapObjGroup->holdsOthers = load->holdsOthers;
+
         // They were lent for the colours of its vertices.
         if (load->group && !load->wholeLights.empty() && load->group->newLights.data() == load->wholeLights.data()) {
             load->group->newLights = {};
@@ -750,6 +767,7 @@ void CMapObj::StartRead(CMapObjGroup& group, SFileImpl* file, uint8_t level) {
     group.load->facts = BuildingRootFacts(*this->root);
     group.load->rootLights.assign(this->root->newLights.begin(), this->root->newLights.end());
     group.load->level = level;
+    group.load->isAlone = group.isAlone;
 
     if (group.whole) {
         group.load->wholeLights.assign(group.whole->data->newLights.begin(), group.whole->data->newLights.end());
@@ -824,6 +842,32 @@ uint32_t CMapObj::AskGroupLevel(uint32_t index, uint32_t wanted, uint32_t shown)
     }
 
     return 0;
+}
+
+std::unique_ptr<CMapObjGroup> CMapObj::ReadPart(uint32_t index, uint32_t level) {
+    const FileKey file(this->root->GroupFile(index, level).id);
+    SFileImpl* opened = nullptr;
+
+    if (file.IsEmpty()) {
+        return nullptr;
+    }
+
+    auto part = std::make_unique<CMapObjGroup>();
+    part->isAlone = true;
+    part->parent = this;
+
+    if (SFileOpenFile(file, &opened)) {
+        this->StartRead(*part, opened, static_cast<uint8_t>(level));
+    } else {
+        part->AttachLevel(nullptr);
+    }
+
+    return part;
+}
+
+bool CMapObj::HasPartTextures(CMapObjGroup& part) const {
+    part.hasTextures = part.hasTextures || (part.IsLoaded() && HasTextures(*this->root, part));
+    return part.hasTextures;
 }
 
 CMapObjGroup* CMapObj::GetGroupLevel(CMapObjGroup* group, uint32_t level) const {

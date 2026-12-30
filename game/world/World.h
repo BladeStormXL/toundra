@@ -229,8 +229,12 @@ class CWorldScene {
      * @param nearer  yards the eye may be nearer than \p view
      */
     static bool IsLeftOutForSize(const CMapDoodadDef& doodad, const C3Vector& view, float nearer);
-    /// How much of a doodad the picture shows as it fades away with the distance, 0 for one that is gone.
-    static float ShareInPicture(const CMapDoodadDef& doodad);
+    /**
+     * How much of a doodad the picture shows as it fades away with the distance, 0 for one that is gone.
+     *
+     * @param isMainView  it is the view of the screen, where some go on as far objects (FarObjectsDraw.h): those do not fade before
+     */
+    static float ShareInPicture(const CMapDoodadDef& doodad, bool isMainView = false);
     /// Whether the picture leaves out a doodad, for its distance or for its size: it casts no shadow either.
     static bool IsLeftOut(const CMapDoodadDef& doodad);
     static Liquid::CRenderer* s_liquidRenderer;

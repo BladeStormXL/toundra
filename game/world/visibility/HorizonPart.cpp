@@ -6,7 +6,8 @@
 
 namespace {
 
-constexpr float MIN_Z = 0.998046875f;
+/// Behind RoundView. Buildings stand here too: with this share of the depth a step is less than a tenth of a yard at 10,000 yards.
+constexpr float MIN_Z = 0.953125f;
 /// The sky starts there.
 constexpr float MAX_Z = 0.9990234375f;
 

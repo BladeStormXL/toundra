@@ -17,6 +17,7 @@
 #include "game/world/buildings/MapObjDef.h"
 #include "game/world/buildings/MapObjGroup.h"
 #include "game/world/camera/Camera.h"
+#include "game/world/far-objects/FarObjectsDraw.h"
 #include "game/world/map/CMap.h"
 #include "game/world/queries/CWorldMath.h"
 #include "game/world/terrain/CoarseGroundDraw.h"
@@ -33,8 +34,8 @@ constexpr float UNDER_THE_GROUND = 50.0f;
 /// Yards both parts of the low detail have at the plane between them.
 constexpr float SEAM = 1.0f;
 /// Behind all of the world, and in front of the low detail past the far end of the projection.
-constexpr float MIN_Z = 0.99609375f;
-constexpr float MAX_Z = 0.998f;
+constexpr float MIN_Z = 0.9453125f;
+constexpr float MAX_Z = 0.953f;
 
 /** What a view may have past the circle and before the plane the low detail begins at. */
 struct Corners {
@@ -106,6 +107,11 @@ void Find(const CRect& part, bool isMainView, Corners& found) {
     CWorldScene::FrustumSet(corners, part);
     CMap::s_lowDetail.FindFarThings(CWorldScene::s_activeWorldView, isMainView, found.things);
     CWorldScene::FrustumPop();
+
+    // The far objects may have the same ones.
+    if (isMainView) {
+        std::erase_if(found.things.buildings, [](const CMapObjDef* building) { return FarObjectsDraw::Replaces(*building); });
+    }
 }
 
 /// Whether the coarse ground stands on a cell and on those beside it: the low detail goes on for a cell under its last one, as the edges of

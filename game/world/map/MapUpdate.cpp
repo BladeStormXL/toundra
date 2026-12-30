@@ -61,6 +61,7 @@
 #include "game/world/map/FVBBList.h"
 #include "game/world/time/FrameTime.h"
 #include "game/world/terrain/CMapArea.h"
+#include "game/world/far-objects/FarObjectsDraw.h"
 #include "game/world/terrain/CoarseGroundDraw.h"
 #include "game/world/terrain/CoarseGroundKeep.h"
 #include "game/world/map/MapBaseObj.h"
@@ -627,6 +628,7 @@ void CMap::PreUpdateAreas(bool addToScene) {
     World::UpdateViewDistance();
     CoarseGroundKeep::Update(World::s_currentWorldPos);
     CoarseGroundDraw::Update(World::s_currentWorldPos);
+    FarObjectsDraw::Update(World::s_currentWorldPos);
 
     if (CMap::s_isStreamingMode) {
         AsyncFile::EnterQueueLock();
@@ -798,6 +800,8 @@ void CMap::PrepareMapObjDefs(bool addToScene) {
             if (!(mapObjDef->flags & MAPOBJ_FLAG_PREPARED) && mapObj->isGroupLoaded) {
                 CMap::PrepareMapObjDef(mapObjDef, mapObj);
             }
+        } else {
+            mapObjDef->isOutsideShown = false;
         }
 
         float dist = NTempest::DistanceSquared(defBox, World::s_currentWorldPos);

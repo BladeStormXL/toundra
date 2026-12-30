@@ -357,7 +357,7 @@ std::unique_ptr<TerrainTile> ReadModernTerrainTile(const TerrainTileFiles& files
         }
     }
 
-    // What is seen from far: nothing draws it yet, so nothing of it is held. The file is walked all the same, so
+    // What is seen from far is read by itself (ReadFarObjects), long before the full tile. The file is walked all the same, so
     // that a damaged one refuses its tile, and a chunk nobody knows is said.
     if (!files.farObjects.empty()) {
         const bool farWhole = WalkChunks(files.farObjects, [&](uint32_t tag, Bytes bytes) {

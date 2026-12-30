@@ -290,6 +290,10 @@ class CMapObjGroup {
     const CMapObjGroup* whole = nullptr;
     /// Of a lower level: all its textures were there once, and it can be drawn. It holds them from then on.
     bool hasTextures = false;
+    /// It was read for itself (CMapObj::ReadPart): there is no whole group beside it.
+    bool isAlone = false;
+    /// Of such a one: its file is the whole building at this level, and not the group alone.
+    bool holdsOthers = false;
 
     CMapObjGroup();
     ~CMapObjGroup();

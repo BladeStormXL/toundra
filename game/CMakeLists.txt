@@ -466,6 +466,7 @@ file(GLOB WORLDCLIENT_SOURCES CONFIGURE_DEPENDS
     "world/*.cpp"
     "world/buildings/*.cpp"
     "world/doodads/*.cpp"
+    "world/far-objects/*.cpp"
     "world/map/*.cpp"
     "world/terrain/*.cpp"
     "world/visibility/*.cpp"

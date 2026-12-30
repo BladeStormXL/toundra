@@ -24,6 +24,7 @@ struct ModelFileBytes;
 class ModelGeometryStore;
 class ModelMaterials;
 struct ModelFileSurfaces;
+struct FarModelParts;
 class SFileImpl;
 struct ModelData;
 struct ModelDraws;
@@ -137,6 +138,8 @@ class CM2Shared {
     std::unique_ptr<const ModelDraws> m_draws;
     /// What its batches ask of the programs of the player's files, null until ModelFilePrograms asks.
     std::shared_ptr<ModelFileSurfaces> m_fileSurfaces;
+    /// What is drawn of its models that are far, null until FarModels asks.
+    std::shared_ptr<const FarModelParts> m_farParts;
     /// Its bones move although nothing in the file says so: FollowOtherBones.
     bool m_followsOtherBones = false;
 

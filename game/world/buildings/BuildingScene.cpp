@@ -67,6 +67,8 @@ constexpr ModernPrograms::Vector3 UNLIT = { 1.0f, 1.0f, 1.0f };
 
 } // namespace
 
+const BuildingScene* BuildingScene::s_last = nullptr;
+
 bool BuildingScene::ReadsLayers(const BuildingMaterial& material) {
     return ModernPrograms::BuildingVertexNeeds(material.fileShader) & LAYERS;
 }
@@ -74,6 +76,8 @@ bool BuildingScene::ReadsLayers(const BuildingMaterial& material) {
 void BuildingScene::Open(const C44Matrix& toView, bool isMirrored) {
     this->m_isPrepared = false;
     this->m_isMirrored = isMirrored;
+    this->m_isFar = false;
+    this->m_toClip.reset();
     this->m_passes = {};
     this->m_places.clear();
     this->m_surfaces.clear();
@@ -81,13 +85,23 @@ void BuildingScene::Open(const C44Matrix& toView, bool isMirrored) {
     this->m_view = &ViewFrame::OfView(toView);
 }
 
+void BuildingScene::ShowFar(const C44Matrix* toClip) {
+    this->m_isFar = true;
+    this->m_toClip = toClip ? std::optional(Values(*toClip)) : std::nullopt;
+}
+
 uint32_t BuildingScene::AddPlace(const C44Matrix& toWorld) {
-    ModernPrograms::BuildingPlacement& place = this->m_places.emplace_back();
+    this->m_places.emplace_back();
+    this->SetPlace(static_cast<uint32_t>(this->m_places.size() - 1), toWorld);
+    return static_cast<uint32_t>(this->m_places.size() - 1);
+}
+
+void BuildingScene::SetPlace(uint32_t number, const C44Matrix& toWorld) {
+    ModernPrograms::BuildingPlacement& place = this->m_places[number];
     place.toGround = Values(toWorld);
     place.previousToGround = place.toGround;
     // The glow of a lantern on the outside of a building is in the colours of its vertices, and is added to the light of the day.
     place.bakedOutside = 1.0f;
-    return static_cast<uint32_t>(this->m_places.size() - 1);
 }
 
 ModernPrograms::BuildingMaterial BuildingScene::KindOf(uint32_t shader, EGxBlend blend, const SurfaceUse& use) {
@@ -160,6 +174,11 @@ uint32_t BuildingScene::AddLight(const GroupLight& group) {
 void BuildingScene::Prepare(BuildingRenderer& renderer, std::span<const BuildingPart> parts) {
     BuildingView view;
     view.frame = this->m_view->Frame();
+
+    if (this->m_toClip) {
+        view.frame.frame.viewToClip = view.frame.frame.previousViewToClip = *this->m_toClip;
+    }
+
     ViewFrame::FindQuality(this->m_view->Sun().count != 0, view.quality, view.ways);
     view.quality.occlusion = this->m_passes.drawn && this->m_passes.occlusion;
 
@@ -177,4 +196,5 @@ void BuildingScene::Prepare(BuildingRenderer& renderer, std::span<const Building
     view.parts = parts;
     renderer.Prepare(view);
     this->m_isPrepared = true;
+    s_last = this;
 }

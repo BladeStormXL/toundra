@@ -223,6 +223,16 @@ class CMapObj : public CMapObjIndex, public TSHashObject<CMapObj, HASHKEY_NONE> 
     uint32_t AskGroupLevel(uint32_t index, uint32_t wanted, uint32_t shown);
     /// What is drawn of a group that is loaded: its level, or the group itself when that one is not there with all its textures.
     CMapObjGroup* GetGroupLevel(CMapObjGroup* group, uint32_t level) const;
+    /**
+     * Has one level of detail of a group read by itself, for who draws the building from far: nothing of it is in `groups`, and the whole group
+     * need not be there. The caller frees it before it lets go of the building. On the main thread, once the root is attached.
+     *
+     * @return null when the group has no file for the level; else one that is loaded (CMapObjGroup::IsLoaded) when its file is read, without a
+     *         vertex when it was refused
+     */
+    std::unique_ptr<CMapObjGroup> ReadPart(uint32_t index, uint32_t level);
+    /// Whether all the textures such a part is drawn with are there. Asking has them read sooner.
+    bool HasPartTextures(CMapObjGroup& part) const;
     /// Those of a group that was read, for a newer building.
     void AddLamps(const BuildingGroup& group);
     void AttachRoot(std::unique_ptr<BuildingRoot> read);

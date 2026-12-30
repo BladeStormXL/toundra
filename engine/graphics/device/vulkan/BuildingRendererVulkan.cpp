@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <iterator>
+#include <utility>
 #include "engine/base/Jobs.h"
 #include "engine/graphics/device/BuildingFormulas.h"
 #include "engine/graphics/device/GxPerf.h"
@@ -76,16 +77,16 @@ void BuildingRendererVulkan::GiveSamplers(ModernPrograms::SceneFrame& frame) {
 uint32_t BuildingRendererVulkan::Prepare(const BuildingView& view) {
     JOBS_ASSERT_SERIAL();
     WorldRendererVulkan& world = *this->m_device.m_world;
-    this->m_items.clear();
-    this->m_states.clear();
-    this->m_inPrepass.assign(view.parts.size(), 0);
+    this->m_now.items.clear();
+    this->m_now.states.clear();
+    this->m_now.inPrepass.assign(view.parts.size(), 0);
     this->m_hasPictures.clear();
-    this->m_counts = {};
-    this->m_targets = {};
+    this->m_now.counts = {};
+    this->m_now.targets = {};
     this->m_begins = true;
 
     if (!world.CanRecord()) {
-        this->m_counts.notReady = static_cast<uint32_t>(view.parts.size());
+        this->m_now.counts.notReady = static_cast<uint32_t>(view.parts.size());
         return 0;
     }
 
@@ -94,10 +95,11 @@ uint32_t BuildingRendererVulkan::Prepare(const BuildingView& view) {
     }
 
     for (const BuildingPart& part : view.parts) {
-        BuildingItem& item = this->m_items.emplace_back();
+        BuildingItem& item = this->m_now.items.emplace_back();
         item.building = part.building;
         item.batch = part.batch;
         item.place = part.place;
+        item.placeCount = part.placeCount;
         item.material = &view.surfaces[part.surface].material;
         item.light = &view.lights[part.light];
         item.isOutside = part.isOutside;
@@ -118,7 +120,7 @@ uint32_t BuildingRendererVulkan::Prepare(const BuildingView& view) {
         const bool lacksColors = part.hasFirstColors && !item.firstColours.buffer;
         const bool lacksLayers = !item.layers.buffer && ModernPrograms::BuildingVertexNeeds(item.material->shader) & (ModernPrograms::BUILDING_COORDINATES_3 | ModernPrograms::BUILDING_COORDINATES_4 | ModernPrograms::BUILDING_WEIGHTS);
         item.hasPictures = this->m_hasPictures[part.surface] && !lacksColors && !lacksLayers;
-        WorldPipeline& states = this->m_states.emplace_back();
+        WorldPipeline& states = this->m_now.states.emplace_back();
         states.culling = part.culling;
         states.depthWrite = item.material->blend <= ModernPrograms::BuildingBlend::CutOut;
     }
@@ -134,11 +136,11 @@ uint32_t BuildingRendererVulkan::Prepare(const BuildingView& view) {
     picture.sun = this->FindSunMaps(view.sun);
     picture.isMirrored = view.isMirrored;
     GxVk::ScreenPasses& passes = this->m_device.m_screenPasses->Passes();
-    this->m_depthEqual = false;
+    this->m_now.depthEqual = false;
 
     if (view.prepass && passes.IsReady()) {
         picture.prepass = this->m_device.IPrepassFormats(passes);
-        this->m_depthEqual = view.depthEqual && !passes.HasOwnDepth();
+        this->m_now.depthEqual = view.depthEqual && !passes.HasOwnDepth();
     }
 
     if (view.passes && picture.prepass) {
@@ -150,9 +152,9 @@ uint32_t BuildingRendererVulkan::Prepare(const BuildingView& view) {
         this->m_device.m_screenFog->Give(picture.frame, picture.quality);
     }
 
-    this->m_targets = world.CurrentFormats();
-    this->m_submission = this->m_device.m_frames.Current();
-    this->m_counts.drawn = this->m_buildings.Prepare(picture, this->m_targets, this->m_items);
+    this->m_now.targets = world.CurrentFormats();
+    this->m_now.submission = this->m_device.m_frames.Current();
+    this->m_now.counts.drawn = this->m_buildings.Prepare(picture, this->m_now.targets, this->m_now.items);
 
     if (this->m_buildings.NeedsSunMaps()) {
         // A clear that waits for its pass goes on waiting.
@@ -165,47 +167,65 @@ uint32_t BuildingRendererVulkan::Prepare(const BuildingView& view) {
     }
 
     const BuildingsLeftOut& left = this->m_buildings.LeftOut();
-    this->m_counts.loading = left.loading;
-    this->m_counts.refused = left.refused + left.otherShader;
-    this->m_counts.notReady = left.noPictures + left.noRoom;
+    this->m_now.counts.loading = left.loading;
+    this->m_now.counts.refused = left.refused + left.otherShader;
+    this->m_now.counts.notReady = left.noPictures + left.noRoom;
 
     if (!view.isMirrored && !view.parts.empty()) {
         this->SayLasting();
     }
 
-    return this->m_counts.drawn;
+    return this->m_now.counts.drawn;
 }
 
 void BuildingRendererVulkan::SayLasting() {
     const BuildingsLeftOut& left = this->m_buildings.LeftOut();
     const int32_t seconds = static_cast<int32_t>(LastingStandIn::ENOUGH.count());
 
-    if (this->m_lateProgram.Lasts(this->m_counts.loading)) {
-        CGxDevice::Log("Buildings: for %d s batches in view have not been drawn by the programs of the player's files, now %u of %zu: those of shader %u are still being made", seconds, this->m_counts.loading, this->m_items.size(), left.loadingShader);
+    if (this->m_lateProgram.Lasts(this->m_now.counts.loading)) {
+        CGxDevice::Log("Buildings: for %d s batches in view have not been drawn by the programs of the player's files, now %u of %zu: those of shader %u are still being made", seconds, this->m_now.counts.loading, this->m_now.items.size(), left.loadingShader);
     }
 
     // Those of another shader are not told: the programs are not made for it, and nothing is missing.
     if (this->m_noProgram.Lasts(left.refused)) {
-        CGxDevice::Log("Buildings: for %d s batches in view have not been drawn by the programs of the player's files, now %u of %zu: those of shader %u are missing, or the card refuses them", seconds, left.refused, this->m_items.size(), left.refusedShader);
+        CGxDevice::Log("Buildings: for %d s batches in view have not been drawn by the programs of the player's files, now %u of %zu: those of shader %u are missing, or the card refuses them", seconds, left.refused, this->m_now.items.size(), left.refusedShader);
     }
 
-    if (this->m_notReady.Lasts(this->m_counts.notReady)) {
-        CGxDevice::Log("Buildings: for %d s batches in view have not been drawn by the programs of the player's files, now %u of %zu: %u wait for a picture, there is no room for %u", seconds, this->m_counts.notReady, this->m_items.size(), left.noPictures, left.noRoom);
+    if (this->m_notReady.Lasts(this->m_now.counts.notReady)) {
+        CGxDevice::Log("Buildings: for %d s batches in view have not been drawn by the programs of the player's files, now %u of %zu: %u wait for a picture, there is no room for %u", seconds, this->m_now.counts.notReady, this->m_now.items.size(), left.noPictures, left.noRoom);
     }
 }
 
 bool BuildingRendererVulkan::IsCurrent() const {
-    if (!this->m_device.m_context || this->m_submission != this->m_device.m_frames.Current()) {
+    if (!this->m_device.m_context || this->m_now.submission != this->m_device.m_frames.Current()) {
         return false;
     }
 
     // The prepass of the picture it was made ready for is a part of that picture.
     if (this->m_device.m_prepass.passes) {
         const CGxDeviceVulkan::Targets& colours = this->m_device.m_targets;
-        return this->m_targets == GxVk::TargetFormats{ colours.color.image ? colours.color.image->format : VK_FORMAT_UNDEFINED, colours.depth.image ? colours.depth.image->format : VK_FORMAT_UNDEFINED, colours.samples };
+        return this->m_now.targets == GxVk::TargetFormats{ colours.color.image ? colours.color.image->format : VK_FORMAT_UNDEFINED, colours.depth.image ? colours.depth.image->format : VK_FORMAT_UNDEFINED, colours.samples };
     }
 
-    return this->m_targets == this->m_device.m_world->CurrentFormats();
+    return this->m_now.targets == this->m_device.m_world->CurrentFormats();
+}
+
+void BuildingRendererVulkan::SetAside() {
+    std::swap(this->m_now, this->m_aside);
+    this->m_now.submission = 0;
+    this->m_buildings.SetAside();
+}
+
+bool BuildingRendererVulkan::TakeBack() {
+    std::swap(this->m_now, this->m_aside);
+    this->m_begins = true;
+
+    if (this->m_buildings.TakeBack()) {
+        return true;
+    }
+
+    this->m_now.submission = 0;
+    return false;
 }
 
 void BuildingRendererVulkan::Draw(uint32_t part) {
@@ -233,10 +253,10 @@ void BuildingRendererVulkan::Record(uint32_t part, bool prepass) {
 
     const VkCommandBuffer commands = this->m_device.m_frames.Commands();
 
-    WorldPipeline states = this->m_states[part];
+    WorldPipeline states = this->m_now.states[part];
 
     // The prepass has written its depth, to the bit: only where its draw was really recorded.
-    if (!prepass && this->m_depthEqual && this->m_inPrepass[part]) {
+    if (!prepass && this->m_now.depthEqual && this->m_now.inPrepass[part]) {
         states.depthWrite = false;
         states.depthFunc = GxCmp_Equal;
     }
@@ -262,13 +282,13 @@ void BuildingRendererVulkan::Record(uint32_t part, bool prepass) {
 
     if (prepass) {
         this->m_buildings.DrawPrepass(commands, part);
-        this->m_inPrepass[part] = 1;
+        this->m_now.inPrepass[part] = 1;
     } else {
         this->m_buildings.Draw(commands, part);
     }
 
 #ifdef TOUNDRA_DEBUG_FEATURES
     GxPerfAdd(GxPerf_Batches, 1);
-    GxPerfAdd(GxPerf_Primitives, this->m_items[part].indexCount / 3);
+    GxPerfAdd(GxPerf_Primitives, this->m_now.items[part].indexCount / 3 * this->m_now.items[part].placeCount);
 #endif
 }

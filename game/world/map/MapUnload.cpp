@@ -60,6 +60,7 @@
 #include "game/world/terrain/CMapArea.h"
 #include "game/world/map/MapBaseObj.h"
 #include "game/world/terrain/CMapChunk.h"
+#include "game/world/far-objects/FarObjectsDraw.h"
 #include "game/world/terrain/CoarseGroundDraw.h"
 #include "game/world/terrain/CoarseGroundKeep.h"
 #include "game/world/terrain/GrassDraw.h"
@@ -91,6 +92,7 @@ void CMap::Unload() {
     GroundDraw::Unload();
     CoarseGroundKeep::Unload();
     CoarseGroundDraw::Unload();
+    FarObjectsDraw::Unload();
     MapFogs::Unload();
     GrassDraw::Unload();
     CMap::s_lowDetail.Unload();
