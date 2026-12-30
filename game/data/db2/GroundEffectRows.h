@@ -16,7 +16,7 @@
 
 /** What grows on a ground texture: up to four models, how often each, and how many in all. */
 struct GroundEffectTextureRow {
-    static constexpr Formats::TableFiles FILES = { .stock = "GroundEffectTexture", .newer = "GroundEffectTexture", .layout = 0xD93D5678 };
+    static constexpr Formats::TableFiles FILES = { .stock = "GroundEffectTexture", .newer = "GroundEffectTexture" };
     static constexpr uint32_t DOODADS = 4;
 
     uint32_t id = 0;
@@ -26,18 +26,15 @@ struct GroundEffectTextureRow {
     /// GroundEffectDoodad rows. A place that is not used holds all its bits set, in the width of its file.
     uint32_t doodadId[DOODADS] = {};
     int32_t doodadWeight[DOODADS] = {};
-    /// The last field of the newer file, as the file stores it: nothing reads it yet.
-    uint32_t later[DOODADS] = {};
 
     static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
-            { offsetof(GroundEffectTextureRow, id), Formats::COLUMN_ID, 1, U32 },
-            { offsetof(GroundEffectTextureRow, density), 0, 1, U32 },
-            { offsetof(GroundEffectTextureRow, sound), 1, 1, U32, 8 },
-            { offsetof(GroundEffectTextureRow, doodadId), 2, DOODADS, U32, 16 },
-            { offsetof(GroundEffectTextureRow, doodadWeight), 3, DOODADS, I32, 8 },
-            { offsetof(GroundEffectTextureRow, later), 4, DOODADS, U32 },
+            { "ID", offsetof(GroundEffectTextureRow, id), 1, U32 },
+            { "Density", offsetof(GroundEffectTextureRow, density), 1, U32 },
+            { "Sound", offsetof(GroundEffectTextureRow, sound), 1, U32 },
+            { "DoodadID", offsetof(GroundEffectTextureRow, doodadId), DOODADS, U32 },
+            { "DoodadWeight", offsetof(GroundEffectTextureRow, doodadWeight), DOODADS, I32 },
         };
         return COLUMNS;
     }
@@ -54,7 +51,7 @@ struct GroundEffectTextureRow {
 
 /** One small model of the ground. */
 struct GroundEffectDoodadRow {
-    static constexpr Formats::TableFiles FILES = { .stock = "GroundEffectDoodad", .newer = "GroundEffectDoodad", .layout = 0xCFD94A21 };
+    static constexpr Formats::TableFiles FILES = { .stock = "GroundEffectDoodad", .newer = "GroundEffectDoodad", .with = "GroundEffectTexture", .neededBy = "GroundEffectTexture" };
 
     uint32_t id = 0;
     /// FileDataID of the model, in a newer file; 0 in a 3.3.5 one, which names it by `path`.
@@ -64,22 +61,15 @@ struct GroundEffectDoodadRow {
     uint32_t flags = 0;
     float animScale = 0.0f;
     float pushScale = 0.0f;
-    /// The fields after these, as the file stores them: nothing reads them yet.
-    uint32_t later[5] = {};
 
     static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
-            { offsetof(GroundEffectDoodadRow, id), Formats::COLUMN_ID, 1, U32 },
-            { offsetof(GroundEffectDoodadRow, model), 0, 1, U32 },
-            { offsetof(GroundEffectDoodadRow, flags), 1, 1, U32 },
-            { offsetof(GroundEffectDoodadRow, animScale), 2, 1, F32 },
-            { offsetof(GroundEffectDoodadRow, pushScale), 3, 1, F32 },
-            { offsetof(GroundEffectDoodadRow, later) + 0 * sizeof(uint32_t), 4, 1, U32 },
-            { offsetof(GroundEffectDoodadRow, later) + 1 * sizeof(uint32_t), 5, 1, U32 },
-            { offsetof(GroundEffectDoodadRow, later) + 2 * sizeof(uint32_t), 6, 1, U32 },
-            { offsetof(GroundEffectDoodadRow, later) + 3 * sizeof(uint32_t), 7, 1, U32 },
-            { offsetof(GroundEffectDoodadRow, later) + 4 * sizeof(uint32_t), 8, 1, U32 },
+            { "ID", offsetof(GroundEffectDoodadRow, id), 1, U32 },
+            { "ModelFileID", offsetof(GroundEffectDoodadRow, model), 1, U32 },
+            { "Flags", offsetof(GroundEffectDoodadRow, flags), 1, U32 },
+            { "Animscale", offsetof(GroundEffectDoodadRow, animScale), 1, F32 },
+            { "Pushscale", offsetof(GroundEffectDoodadRow, pushScale), 1, F32 },
         };
         return COLUMNS;
     }

@@ -1,4 +1,4 @@
-# The readers of the modern file formats: tables (WDC1, WDC5), names by FileDataID, and the chunk walk with the list of
+# The readers of the modern file formats: tables of rows, names by FileDataID, and the chunk walk with the list of
 # every known chunk of buildings, terrain and models.
 file(GLOB_RECURSE PRIVATE_SOURCES CONFIGURE_DEPENDS "*.cpp")
 

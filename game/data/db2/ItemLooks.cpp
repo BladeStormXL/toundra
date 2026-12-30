@@ -151,7 +151,7 @@ const ModelFileRow* ModelFor(uint32_t model, uint32_t place, const Wearer& weare
 
     for (const auto& [key, at] : files) {
         const ModelFileRow& file = g_table<ModelFileRow>.Rows()[at];
-        const ItemModelWearerRow* row = g_table<ItemModelWearerRow>.Find(file.file);
+        const ItemModelWearerRow* row = g_table<ItemModelWearerRow>.Find(file.id);
         // A file nothing says anything of is for everyone.
         int32_t suits = OF_RACE;
 
@@ -255,7 +255,7 @@ std::unique_ptr<ItemLook> Join(const ItemDisplayRow& row, const Wearer& wearer, 
 
         ItemModel model;
         model.place = place;
-        model.file = UsableFile(file->file);
+        model.file = UsableFile(file->id);
         model.isPiece = isPiece;
         model.isOfRace = isOfRace;
         // The helmet of another race is worn when the 3.3.5 file has none either.

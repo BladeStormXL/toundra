@@ -3733,8 +3733,14 @@ typedef struct ext_models_api {
  *
  * When: the client asks once, when it reads all its tables, after EXT_HOST_STAGE_ENGINE and before the function of set_giver of
  * "rows". It asks on several threads at once, the main one among them, each table on one thread, its `fill` on the thread of its
- * `open`: neither may count on another table that is being given. The table "files" answers on all of them, and its `read` waits
- * for a file that a server has still to send. Read each file once, and keep nothing nobody asked for: the player waits.
+ * `open`: neither may count on another table that is being given, but the one that ext_wanted_table::needs names, which is always
+ * filled before. The table "files" answers on all of them, and its `read` waits for a file that a server has still to send. Read each
+ * file once, and keep nothing nobody asked for: the player waits.
+ *
+ * Tables whose rows lead to each other count together, for a newer row beside a 3.3.5 one of another table says the wrong thing. So a
+ * table that is not given, for any reason, use_newer of "rows" among them, takes with it those that need it, and those that are wrong
+ * without it: the client lets go what it was given of them, and says in one line what was missing. After a fault that keeps you from
+ * going on, answer EXT_TABLE_NONE for all that is still to come: what was given stays, by whole groups.
  *
  * What the rows are is for the giver to say, with these rules:
  * - each number of a row once. When it is there twice the first one counts, and of two files that of the language of the client
@@ -3752,8 +3758,9 @@ typedef struct ext_models_api {
 /*
  * One field of a table, and where the client keeps it.
  *
- * `name` is the one of the public definitions of these tables (WoWDBDefs), letter for letter: "StartEvent". "ID" is the number of
- * the row, in the row of the file or beside it, and a field that ties a row to its parent has its name there as any other.
+ * `name` is the one of the public definitions of these tables (WoWDBDefs), letter for letter: "StartEvent". The number of the row, in
+ * the row of the file or beside it, has its name there, "ID" in most tables and "FileDataID" in a few, and so has the field that ties a
+ * row to its parent. The number of the row is the first field of every table.
  *
  * `count` is how many elements the field has, 1 when it is no array. A field of 64 bits is asked for as two numbers of 4 bytes for
  * each element, the low one first.
@@ -3778,7 +3785,8 @@ typedef struct ext_wanted_table {
     uint32_t row_size;      /* from one row to the next */
     const char* name;       /* of its file, without folder and ending: "SpellVisualEvent". Each once in the list */
     const char* stands_for; /* the 3.3.5 table (.dbc) whose rows these stand in the place of; null when that client has none */
-    const char* needs;      /* another table of the list: this one is not asked for when that one gave no row. Null for none */
+    const char* needs;      /* another table of the list, asked for and filled before this one, which is not asked for when it has no row.
+                             * Null for none */
     const ext_table_field* fields;
     uint32_t field_count;
     uint32_t place; /* in the list */
@@ -3795,7 +3803,7 @@ typedef struct ext_wanted_table {
 typedef struct ext_table_answer {
     uint32_t struct_size;
     uint32_t rows;
-    uint64_t text_size; /* the bytes of all the texts, their ending zeros counted; 0 without any */
+    uint64_t text_size; /* the bytes of all the texts at most, their ending zeros counted; 0 without any */
     void* held;         /* yours: what `fill` needs to find the table again */
     /*
      * One line of UTF-8 for the console of the client and for Logs\Extensions.log, where the name of the table comes before it. Of a
@@ -3813,10 +3821,10 @@ typedef int (*ext_table_open)(void* user, const ext_wanted_table* wanted, ext_ta
  *
  * `rows` is answer->rows times row_size bytes, aligned as a pointer is. Every row holds its defaults already: write the fields that
  * are wanted and nothing else. `texts` is answer->text_size bytes of 0, and stays where it is until the client closes: a field of
- * text is the address of its first letter in there, and each text ends with a zero. An empty one may be left as it is. Texts may
- * share their bytes.
+ * text is the address of its first letter in there, and each text ends with a zero in there. An empty one may be left as it is. Texts
+ * may share their bytes: whole blocks of a file may be copied, and what is left over stays 0.
  *
- * Null `rows`: the client does not want them any more, for want of memory. Only let go of what is held.
+ * Null `rows`: there are none to write, or the client does not want them any more, for want of memory. Only let go of what is held.
  *
  * EXT_TABLE_GIVEN, or EXT_TABLE_REFUSED: then nothing of what was written counts. So it is for a text outside `texts`.
  */
@@ -3842,7 +3850,8 @@ typedef struct ext_tables_api {
     /*
      * The rows the client holds of a table that was given, one after another, row_size bytes each, as the list describes them: no need
      * for a second copy. Read only, and there until the client closes. It may hold fewer than it was given, only those it uses: of the
-     * points of curves those of the curves it plays, of the additions to the sounds those with a delay.
+     * points of curves those of the curves it plays, of the additions to the sounds those with a delay, and none of a table it has made
+     * its own lists of, as the choices of the creatures.
      *
      * Null, and 0 in `count`, for a table without newer rows, for what is no table of the list, before the client has read all its
      * tables, and once it closes. `count` may be null. Any thread, without a lock.

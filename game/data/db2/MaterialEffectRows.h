@@ -15,7 +15,7 @@
 
 /** A glow at the edge of a model. */
 struct EdgeGlowEffectRow {
-    static constexpr Formats::TableFiles FILES = { .newer = "EdgeGlowEffect", .layout = 0xED9B01C2, .with = "SpellVisual" };
+    static constexpr Formats::TableFiles FILES = { .newer = "EdgeGlowEffect", .with = "SpellVisual" };
 
     uint32_t id = 0;
     float duration = 0.0f;
@@ -38,20 +38,20 @@ struct EdgeGlowEffectRow {
     static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
-            { offsetof(EdgeGlowEffectRow, id), Formats::COLUMN_ID, 1, U32 },
-            { offsetof(EdgeGlowEffectRow, duration), 0, 1, F32 },
-            { offsetof(EdgeGlowEffectRow, fadeIn), 1, 1, F32 },
-            { offsetof(EdgeGlowEffectRow, fadeOut), 2, 1, F32 },
-            { offsetof(EdgeGlowEffectRow, fresnelCoefficient), 3, 1, F32 },
-            { offsetof(EdgeGlowEffectRow, glowRed), 4, 1, F32 },
-            { offsetof(EdgeGlowEffectRow, glowGreen), 5, 1, F32 },
-            { offsetof(EdgeGlowEffectRow, glowBlue), 6, 1, F32 },
-            { offsetof(EdgeGlowEffectRow, glowAlpha), 7, 1, F32 },
-            { offsetof(EdgeGlowEffectRow, glowMultiplier), 8, 1, F32 },
-            { offsetof(EdgeGlowEffectRow, flags), 9, 1, U32 },
-            { offsetof(EdgeGlowEffectRow, initialDelay), 10, 1, F32 },
-            { offsetof(EdgeGlowEffectRow, curveId), 11, 1, U32 },
-            { offsetof(EdgeGlowEffectRow, priority), 12, 1, U32 },
+            { "ID", offsetof(EdgeGlowEffectRow, id), 1, U32 },
+            { "Duration", offsetof(EdgeGlowEffectRow, duration), 1, F32 },
+            { "FadeIn", offsetof(EdgeGlowEffectRow, fadeIn), 1, F32 },
+            { "FadeOut", offsetof(EdgeGlowEffectRow, fadeOut), 1, F32 },
+            { "FresnelCoefficient", offsetof(EdgeGlowEffectRow, fresnelCoefficient), 1, F32 },
+            { "GlowRed", offsetof(EdgeGlowEffectRow, glowRed), 1, F32 },
+            { "GlowGreen", offsetof(EdgeGlowEffectRow, glowGreen), 1, F32 },
+            { "GlowBlue", offsetof(EdgeGlowEffectRow, glowBlue), 1, F32 },
+            { "GlowAlpha", offsetof(EdgeGlowEffectRow, glowAlpha), 1, F32 },
+            { "GlowMultiplier", offsetof(EdgeGlowEffectRow, glowMultiplier), 1, F32 },
+            { "Flags", offsetof(EdgeGlowEffectRow, flags), 1, U32 },
+            { "InitialDelay", offsetof(EdgeGlowEffectRow, initialDelay), 1, F32 },
+            { "CurveID", offsetof(EdgeGlowEffectRow, curveId), 1, U32 },
+            { "Priority", offsetof(EdgeGlowEffectRow, priority), 1, U32 },
         };
         return COLUMNS;
     }
@@ -59,7 +59,7 @@ struct EdgeGlowEffectRow {
 
 /** A look of shadow: one colour over the parts that face the eye, one over the edge. */
 struct ShadowyEffectRow {
-    static constexpr Formats::TableFiles FILES = { .newer = "ShadowyEffect", .layout = 0x2EC8BCB8, .with = "SpellVisual" };
+    static constexpr Formats::TableFiles FILES = { .newer = "ShadowyEffect", .with = "SpellVisual" };
 
     uint32_t id = 0;
     /// Red, green and blue from the third byte to the first.
@@ -82,20 +82,20 @@ struct ShadowyEffectRow {
     static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
-            { offsetof(ShadowyEffectRow, id), Formats::COLUMN_ID, 1, U32 },
-            { offsetof(ShadowyEffectRow, primaryColor), 0, 1, U32 },
-            { offsetof(ShadowyEffectRow, secondaryColor), 1, 1, U32 },
-            { offsetof(ShadowyEffectRow, duration), 2, 1, F32 },
-            { offsetof(ShadowyEffectRow, value), 3, 1, F32 },
-            { offsetof(ShadowyEffectRow, fadeInTime), 4, 1, F32 },
-            { offsetof(ShadowyEffectRow, fadeOutTime), 5, 1, F32 },
-            { offsetof(ShadowyEffectRow, attachPos), 6, 1, I32, 8 },
-            { offsetof(ShadowyEffectRow, flags), 7, 1, U32 },
-            { offsetof(ShadowyEffectRow, innerStrength), 8, 1, F32 },
-            { offsetof(ShadowyEffectRow, outerStrength), 9, 1, F32 },
-            { offsetof(ShadowyEffectRow, initialDelay), 10, 1, F32 },
-            { offsetof(ShadowyEffectRow, curveId), 11, 1, U32 },
-            { offsetof(ShadowyEffectRow, priority), 12, 1, U32 },
+            { "ID", offsetof(ShadowyEffectRow, id), 1, U32 },
+            { "PrimaryColor", offsetof(ShadowyEffectRow, primaryColor), 1, U32 },
+            { "SecondaryColor", offsetof(ShadowyEffectRow, secondaryColor), 1, U32 },
+            { "Duration", offsetof(ShadowyEffectRow, duration), 1, F32 },
+            { "Value", offsetof(ShadowyEffectRow, value), 1, F32 },
+            { "FadeInTime", offsetof(ShadowyEffectRow, fadeInTime), 1, F32 },
+            { "FadeOutTime", offsetof(ShadowyEffectRow, fadeOutTime), 1, F32 },
+            { "AttachPos", offsetof(ShadowyEffectRow, attachPos), 1, I32 },
+            { "Flags", offsetof(ShadowyEffectRow, flags), 1, U32 },
+            { "InnerStrength", offsetof(ShadowyEffectRow, innerStrength), 1, F32 },
+            { "OuterStrength", offsetof(ShadowyEffectRow, outerStrength), 1, F32 },
+            { "InitialDelay", offsetof(ShadowyEffectRow, initialDelay), 1, F32 },
+            { "CurveID", offsetof(ShadowyEffectRow, curveId), 1, U32 },
+            { "Priority", offsetof(ShadowyEffectRow, priority), 1, U32 },
         };
         return COLUMNS;
     }
@@ -103,7 +103,7 @@ struct ShadowyEffectRow {
 
 /** A picture laid over a model, or one that cuts the model away. */
 struct DissolveEffectRow {
-    static constexpr Formats::TableFiles FILES = { .newer = "DissolveEffect", .layout = 0x511A28B7, .with = "SpellVisual" };
+    static constexpr Formats::TableFiles FILES = { .newer = "DissolveEffect", .with = "SpellVisual" };
 
     enum Flags : uint32_t {
         /// Deduced: the pictures are laid over a model that stays whole; without it they cut it away. The rows that
@@ -144,26 +144,26 @@ struct DissolveEffectRow {
     static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
-            { offsetof(DissolveEffectRow, id), Formats::COLUMN_ID, 1, U32 },
-            { offsetof(DissolveEffectRow, ramp), 0, 1, F32 },
-            { offsetof(DissolveEffectRow, startValue), 1, 1, F32 },
-            { offsetof(DissolveEffectRow, endValue), 2, 1, F32 },
-            { offsetof(DissolveEffectRow, fadeInTime), 3, 1, F32 },
-            { offsetof(DissolveEffectRow, fadeOutTime), 4, 1, F32 },
-            { offsetof(DissolveEffectRow, duration), 5, 1, F32 },
-            { offsetof(DissolveEffectRow, attachId), 6, 1, I32, 8 },
-            { offsetof(DissolveEffectRow, projectionType), 7, 1, U32 },
-            { offsetof(DissolveEffectRow, textureBlendSetId), 8, 1, U32 },
-            { offsetof(DissolveEffectRow, scale), 9, 1, F32 },
-            { offsetof(DissolveEffectRow, flags), 10, 1, U32 },
-            { offsetof(DissolveEffectRow, curveId), 11, 1, U32 },
-            { offsetof(DissolveEffectRow, priority), 12, 1, U32 },
-            { offsetof(DissolveEffectRow, fresnelIntensity), 13, 1, F32 },
-            { offsetof(DissolveEffectRow, edgeRed), 14, 1, F32 },
-            { offsetof(DissolveEffectRow, edgeGreen), 15, 1, F32 },
-            { offsetof(DissolveEffectRow, edgeBlue), 16, 1, F32 },
-            { offsetof(DissolveEffectRow, edgeAlpha), 17, 1, F32 },
-            { offsetof(DissolveEffectRow, edgeMultiplier), 18, 1, F32 },
+            { "ID", offsetof(DissolveEffectRow, id), 1, U32 },
+            { "Ramp", offsetof(DissolveEffectRow, ramp), 1, F32 },
+            { "StartValue", offsetof(DissolveEffectRow, startValue), 1, F32 },
+            { "EndValue", offsetof(DissolveEffectRow, endValue), 1, F32 },
+            { "FadeInTime", offsetof(DissolveEffectRow, fadeInTime), 1, F32 },
+            { "FadeOutTime", offsetof(DissolveEffectRow, fadeOutTime), 1, F32 },
+            { "Duration", offsetof(DissolveEffectRow, duration), 1, F32 },
+            { "AttachID", offsetof(DissolveEffectRow, attachId), 1, I32 },
+            { "ProjectionType", offsetof(DissolveEffectRow, projectionType), 1, U32 },
+            { "TextureBlendSetID", offsetof(DissolveEffectRow, textureBlendSetId), 1, U32 },
+            { "Scale", offsetof(DissolveEffectRow, scale), 1, F32 },
+            { "Flags", offsetof(DissolveEffectRow, flags), 1, U32 },
+            { "CurveID", offsetof(DissolveEffectRow, curveId), 1, U32 },
+            { "Priority", offsetof(DissolveEffectRow, priority), 1, U32 },
+            { "FresnelIntensity", offsetof(DissolveEffectRow, fresnelIntensity), 1, F32 },
+            { "Field_9_1_5_40496_014", offsetof(DissolveEffectRow, edgeRed), 1, F32 },
+            { "Field_9_1_5_40496_015", offsetof(DissolveEffectRow, edgeGreen), 1, F32 },
+            { "Field_9_1_5_40496_016", offsetof(DissolveEffectRow, edgeBlue), 1, F32 },
+            { "Field_9_1_5_40496_017", offsetof(DissolveEffectRow, edgeAlpha), 1, F32 },
+            { "Field_9_1_5_40496_018", offsetof(DissolveEffectRow, edgeMultiplier), 1, F32 },
         };
         return COLUMNS;
     }
@@ -171,7 +171,7 @@ struct DissolveEffectRow {
 
 /** The three pictures of a dissolve, a mask first, and how they move and mix. */
 struct TextureBlendSetRow {
-    static constexpr Formats::TableFiles FILES = { .newer = "TextureBlendSet", .layout = 0x4A955778, .with = "DissolveEffect" };
+    static constexpr Formats::TableFiles FILES = { .newer = "TextureBlendSet", .with = "DissolveEffect", .neededBy = "DissolveEffect" };
 
     static constexpr uint32_t NUM_TEXTURES = 3;
 
@@ -193,18 +193,18 @@ struct TextureBlendSetRow {
     static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
-            { offsetof(TextureBlendSetRow, id), Formats::COLUMN_ID, 1, U32 },
-            { offsetof(TextureBlendSetRow, textureFile), 0, NUM_TEXTURES, U32 },
-            { offsetof(TextureBlendSetRow, swizzle), 1, 1, U32, 8 },
-            { offsetof(TextureBlendSetRow, swizzle) + 1 * sizeof(uint32_t), 2, 1, U32, 8 },
-            { offsetof(TextureBlendSetRow, swizzle) + 2 * sizeof(uint32_t), 3, 1, U32, 8 },
-            { offsetof(TextureBlendSetRow, swizzle) + 3 * sizeof(uint32_t), 4, 1, U32, 8 },
-            { offsetof(TextureBlendSetRow, flags), 5, 1, U32 },
-            { offsetof(TextureBlendSetRow, scrollU), 6, NUM_TEXTURES, F32 },
-            { offsetof(TextureBlendSetRow, scrollV), 7, NUM_TEXTURES, F32 },
-            { offsetof(TextureBlendSetRow, scaleU), 8, NUM_TEXTURES, F32 },
-            { offsetof(TextureBlendSetRow, scaleV), 9, NUM_TEXTURES, F32 },
-            { offsetof(TextureBlendSetRow, modX), 10, 4, F32 },
+            { "ID", offsetof(TextureBlendSetRow, id), 1, U32 },
+            { "TextureFileDataID", offsetof(TextureBlendSetRow, textureFile), NUM_TEXTURES, U32 },
+            { "SwizzleRed", offsetof(TextureBlendSetRow, swizzle), 1, U32 },
+            { "SwizzleGreen", offsetof(TextureBlendSetRow, swizzle) + 1 * sizeof(uint32_t), 1, U32 },
+            { "SwizzleBlue", offsetof(TextureBlendSetRow, swizzle) + 2 * sizeof(uint32_t), 1, U32 },
+            { "SwizzleAlpha", offsetof(TextureBlendSetRow, swizzle) + 3 * sizeof(uint32_t), 1, U32 },
+            { "Flags", offsetof(TextureBlendSetRow, flags), 1, U32 },
+            { "TextureScrollRateU", offsetof(TextureBlendSetRow, scrollU), NUM_TEXTURES, F32 },
+            { "TextureScrollRateV", offsetof(TextureBlendSetRow, scrollV), NUM_TEXTURES, F32 },
+            { "TextureScaleU", offsetof(TextureBlendSetRow, scaleU), NUM_TEXTURES, F32 },
+            { "TextureScaleV", offsetof(TextureBlendSetRow, scaleV), NUM_TEXTURES, F32 },
+            { "ModX", offsetof(TextureBlendSetRow, modX), 4, F32 },
         };
         return COLUMNS;
     }
