@@ -380,6 +380,8 @@ void CSimpleRegion::SetFrame(CSimpleFrame* frame, uint32_t drawlayer, BOOL show)
 
     frame->RegisterRegion(this);
     this->SetDeferredResize((this->m_parent->m_layoutFlags >> 8) & (CLayoutFrame::LayoutFlags::LAYOUT_DEFERRED_RESIZE >> 8));
+    // Not only once it is shown: a text is measured with the font of its scale, also in a frame that is hidden.
+    this->SetLayoutScale(frame->m_layoutScale * this->m_ownScale, false);
     this->OnColorChanged(false);
 
     if (show) {
