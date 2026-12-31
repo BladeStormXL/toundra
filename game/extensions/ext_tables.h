@@ -1652,8 +1652,9 @@ typedef struct ext_spell_cost {
  * A condition is a number of yours: the client has no table of them and asks the function of set_visual_condition ("spells") whether
  * one holds. 0: none. Without that function one with a condition is never taken.
  *
- * The choice is made when a cast starts, or when it goes if nobody saw it start, and is that of the whole cast: what is held, what flies, the impact, the
- * channel, the area and the auras it puts on. An aura whose cast was not seen makes its own, and keeps it until it ends.
+ * The choice is made when a cast starts, or when it goes if nobody saw it start, and is that of the whole cast: what is held, what
+ * flies, the impact, the channel, the area and the auras it puts on. An aura or an area whose cast was not seen makes its own, and
+ * keeps it until it ends.
  */
 typedef struct ext_spell_visual {
     uint32_t struct_size; /* sizeof(ext_spell_visual) */
@@ -1813,7 +1814,8 @@ typedef struct ext_spell {
      * The text that defines the $<name> of its description and of the one of its aura, whole, as the column Variables of
      * SpellDescriptionVariables holds it: "$damage=${$m1*2}", one after another, each made of those before it. Copied. Null or
      * empty: the row description_variables names, when there is one. At most EXT_SPELL_VARIABLES_MOST bytes. A name that is not
-     * defined stays in the text as it is written; one that is not defined yet is 0 for another that is made of it.
+     * defined stays in the text as it is written; one that is not defined yet is 0 for another that is made of it. A name has 29
+     * bytes at most, a formula between its braces 255: a longer formula, or one with braces inside, defines nothing.
      */
     const char* variables_text;
 } ext_spell;
@@ -1938,9 +1940,9 @@ typedef struct ext_rows_api {
      * list, the highest priority first.
      *
      * It is made at the first question, and holds with all it points to until the client closes. Null while `give` answers
-     * EXT_SPELL_LATER too: spell_exists tells the two apart. `struct_size` of the spell, of its effects and of its costs are those
-     * of the client: go from one to the next by them, and read no further. Null: no such spell, or the function of set_giver has
-     * not returned yet. Main thread.
+     * EXT_SPELL_LATER too: spell_exists tells the two apart. `struct_size` of the spell, of its effects, of its costs and of its
+     * visuals are those of the client: go from one to the next by them, and read no further. Null: no such spell, or the function
+     * of set_giver has not returned yet. Main thread.
      */
     const ext_spell* (*spell)(int32_t id);
 
@@ -2856,8 +2858,8 @@ typedef struct ext_spells_api {
 
     /*
      * The function that says whether a condition of a visual (ext_spell_visual) holds now: `kind` is one of EXT_CONDITION_, `condition`
-     * the number the visual was given with, never 0, `caster` the guid of who casts or gave the aura, `viewer` that of the player of this
-     * client, 0 without one. 1: it holds; any other answer and a script error: it does not.
+     * the number the visual was given with, never 0, `caster` the guid of who casts or gave the aura, 0 for an area nobody cast, `viewer`
+     * that of the player of this client, 0 without one. 1: it holds; any other answer and a script error: it does not.
      *
      * It is called on the main thread, in the middle of the start of a cast or of an aura, for each condition looked at, those of the
      * highest priority first: answer from what is known, and wait for nothing. The functions any thread may call serve inside it, no
