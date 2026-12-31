@@ -66,7 +66,7 @@ struct RunningNewerVisuals {
         float seen = 1.0f; ///< how much of its model, 0: it flies without
         uint32_t spellId = 0;
         WOWGUID target{}; ///< whom it follows, none: it flies to a place
-        C3Vector from;
+        C3Vector from; ///< the end at the caster, and `to` the one at the target, whichever of the two it leaves
         C3Vector to;
         uint32_t start = 0;
         uint32_t duration = 0;
@@ -78,13 +78,20 @@ struct RunningNewerVisuals {
         bool leads = false;         ///< the first missile of a set: what happens on arrival happens with it
         bool flightOfCast = false;  ///< it starts and ends what the cast shows once for its flight
         bool impactOfCast = false;  ///< its impact shows what the cast shows once for its impact
+        bool impactLeft = false;    ///< of one that goes on: nobody showed that yet
         std::vector<Struck> struck; ///< on whom it has an impact
+        std::vector<Struck> next;   ///< to whom it goes on from there, one after the other (SPELL_ATTR4_BOUNCY_CHAIN_MISSILES)
+        bool goesOn = false;        ///< it comes from another target: `from` is where it reached that one
+        uint32_t ammoDisplayId = 0; ///< the look of the ammunition of the cast, 0: none
+        uint32_t ammoInventoryType = 0;
     };
 
-    /// A channel of this unit: whom it started on, for its end.
+    /// A channel of this unit: whom it started on and what it shows, for its end. The next cast of the spell may show another visual.
     struct Channel {
         uint32_t spellId = 0;
         WOWGUID target{};
+        const SpellVisualRow* visual = nullptr;
+        bool over = false; ///< it ended, and the unit is still to leave the animation it had it in
     };
 
     /// What the emotes of this unit show: a kit for the emote it holds, one for the emote it plays once.

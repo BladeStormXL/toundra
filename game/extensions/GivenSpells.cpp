@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstring>
 #include <deque>
+#include <functional>
 #include <initializer_list>
 #include <iterator>
 #include <memory>
@@ -62,10 +63,11 @@ std::deque<SpellValues> s_values;
 std::vector<SpellRec> s_taken;
 std::unordered_set<int32_t> s_takenIds;
 
-/// What a spell comes with: its effects, each at its place and all zero where it has none, and its costs in their order.
+/// What a spell comes with: its effects, each at its place and all zero where it has none, its costs in their order, its visuals.
 struct Parts {
     std::vector<ext_spell_effect> effects;
     std::vector<ext_spell_cost> costs;
+    std::vector<ext_spell_visual> visuals;
 };
 
 bool AreNumbers(std::initializer_list<float> values) {
@@ -124,7 +126,7 @@ std::string ReadEffects(const ext_spell& spell, std::vector<ext_spell_effect>& e
     return {};
 }
 
-/// Of a cost in percent, which becomes a whole number.
+/// Of a cost in percent.
 constexpr float MOST_PERCENT = 1000000.0f;
 
 /// The kinds of power are told apart up to this one, also those the client has no bar for.
@@ -190,7 +192,43 @@ std::string ReadCosts(const ext_spell& spell, std::vector<ext_spell_cost>& costs
     return {};
 }
 
-/// Why the spell cannot be taken; empty when it can, its effects and costs then being in `parts`.
+/// Why the visuals cannot be taken; empty when they are in `visuals`.
+std::string ReadVisuals(const ext_spell& spell, std::vector<ext_spell_visual>& visuals) {
+    if (!spell.visual_count) {
+        return {};
+    }
+
+    if (spell.visual_count > EXT_SPELL_VISUALS_MOST) {
+        return "it has " + std::to_string(spell.visual_count) + " visuals, this client takes " + std::to_string(EXT_SPELL_VISUALS_MOST);
+    }
+
+    if (!spell.visuals) {
+        return "its visuals are null";
+    }
+
+    const uint32_t step = spell.visuals->struct_size;
+
+    if (step < sizeof(ext_spell_visual)) {
+        return "the struct_size of its visuals is " + std::to_string(step) + ", at least " + std::to_string(sizeof(ext_spell_visual)) + " is needed";
+    }
+
+    for (uint32_t i = 0; i < spell.visual_count; i++) {
+        visuals.push_back(ElementAt(spell.visuals, step, i));
+
+        if (visuals.back().struct_size != step) {
+            return "its visuals do not have the same struct_size";
+        }
+
+        // Also for one that is no number.
+        if (!(visuals.back().probability >= 0.0f) || !std::isfinite(visuals.back().probability)) {
+            return "the probability of visual " + std::to_string(i) + " is none";
+        }
+    }
+
+    return {};
+}
+
+/// Why the spell cannot be taken; empty when it can, what it comes with then being in `parts`.
 std::string WhyRefused(const ext_spell& spell, Parts& parts) {
     if (spell.id < 1 || spell.id > static_cast<int32_t>(EXT_SPELL_ID_MOST)) {
         return "its number is out of 1 to " + std::to_string(EXT_SPELL_ID_MOST);
@@ -214,6 +252,14 @@ std::string WhyRefused(const ext_spell& spell, Parts& parts) {
 
     if (std::string reason = ReadEffects(spell, parts.effects); !reason.empty()) {
         return reason;
+    }
+
+    if (std::string reason = ReadVisuals(spell, parts.visuals); !reason.empty()) {
+        return reason;
+    }
+
+    if (spell.variables_text && strnlen(spell.variables_text, EXT_SPELL_VARIABLES_MOST + 1) > EXT_SPELL_VARIABLES_MOST) {
+        return "its variables_text is longer than " + std::to_string(EXT_SPELL_VARIABLES_MOST) + " bytes";
     }
 
     if (parts.effects.empty()) {
@@ -285,11 +331,20 @@ SpellCost CostOf(const ext_spell_cost& given) {
         .powerType = given.power_type,
         .cost = given.cost,
         .costPerLevel = given.cost_per_level,
-        .costPercent = static_cast<int32_t>(std::round(given.cost_percent)),
+        .costPercent = given.cost_percent,
         .perSecond = given.per_second,
         .perSecondPerLevel = given.per_second_per_level,
         .requiredAura = given.required_aura,
         .text = s_texts.Keep(given.text),
+    };
+}
+
+SpellVisualChoice ChoiceOf(const ext_spell_visual& given) {
+    return {
+        .visual = given.visual,
+        .priority = given.priority,
+        .weight = given.probability,
+        .conditions = { given.caster_player_condition, given.caster_unit_condition, given.viewer_player_condition, given.viewer_unit_condition },
     };
 }
 
@@ -318,9 +373,14 @@ SpellValues ValuesOf(const ext_spell& spell, const Parts& parts) {
     values.effects.reserve(parts.effects.size());
     values.radii.reserve(parts.effects.size());
     values.costs.reserve(parts.costs.size());
+    values.visuals.reserve(parts.visuals.size());
     std::ranges::transform(parts.effects, std::back_inserter(values.effects), EffectOf);
     std::ranges::transform(parts.effects, std::back_inserter(values.radii), RadiusOf);
     std::ranges::transform(parts.costs, std::back_inserter(values.costs), CostOf);
+    std::ranges::transform(parts.visuals, std::back_inserter(values.visuals), ChoiceOf);
+    std::ranges::stable_sort(values.visuals, std::greater(), &SpellVisualChoice::priority);
+
+    values.descriptionVariables = s_texts.Keep(spell.variables_text);
 
     // As scripts write the number of a file.
     values.icon = spell.icon_file ? std::to_string(spell.icon_file) : "";
@@ -419,7 +479,8 @@ SpellRec RowOf(const ext_spell& spell, const Parts& parts) {
     row.m_powerType = cost.powerType;
     row.m_manaCost = cost.cost;
     row.m_manaCostPerLevel = cost.costPerLevel;
-    row.m_manaCostPct = cost.costPercent;
+    // Only for who reads the column of the table: the cost is worked out with the exact one.
+    row.m_manaCostPct = static_cast<int32_t>(std::round(cost.costPercent));
     row.m_manaPerSecond = cost.perSecond;
     row.m_manaPerSecondPerLevel = cost.perSecondPerLevel;
     return row;

@@ -270,6 +270,7 @@ namespace ExtensionTables {
     extern const ext_hooks_api g_hooks;
     extern const ext_speaker_api g_speaker;
     extern const ext_models_api g_models;
+    extern const ext_tables_api g_tables;
 
     // What each table drops when the DLL goes.
     void InterfacePublish();
@@ -308,6 +309,7 @@ namespace ExtensionTables {
     void HooksForget();
     void SpeakerForget();
     void ModelsForget();
+    void TablesForget();
 
     // The part of "spells" about the spells that replace others.
     int ApiSetReplacements(int on);

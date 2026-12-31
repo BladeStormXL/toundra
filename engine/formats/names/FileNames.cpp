@@ -3,8 +3,63 @@
 #include <algorithm>
 #include <functional>
 #include <mutex>
+#include <optional>
 
 namespace Formats {
+
+namespace {
+
+/// The one shape a table of names has: a WDC1 table of rows of 8 bytes, the number and where the path starts among the texts.
+struct NameTable {
+    static constexpr uint32_t MAGIC = 0x31434457; // "WDC1"
+    static constexpr size_t HEADER_SIZE = 84;
+    static constexpr size_t FIELD_SIZE = 4;
+    static constexpr size_t STORAGE_SIZE = 24;
+    static constexpr uint32_t FIELDS = 2;
+
+    struct Row {
+        uint32_t id;
+        uint32_t pathAt;
+    };
+
+    Records<Row> rows;
+    Bytes texts;
+};
+
+/// Why the file is no table of names; null when it is one.
+const char* ReadNames(Bytes file, NameTable& table) {
+    if (file.size() < NameTable::HEADER_SIZE || Load<uint32_t>(file) != NameTable::MAGIC) {
+        return "the file is no WDC1 table";
+    }
+    const uint32_t rowCount = Load<uint32_t>(file, 4);
+    const uint32_t fieldCount = Load<uint32_t>(file, 8);
+    const uint32_t rowSize = Load<uint32_t>(file, 12);
+    const uint32_t textSize = Load<uint32_t>(file, 16);
+    const uint32_t copySize = Load<uint32_t>(file, 40);
+    const uint16_t flags = Load<uint16_t>(file, 44);
+    const uint16_t idField = Load<uint16_t>(file, 46);
+    const uint32_t idListSize = Load<uint32_t>(file, 64);
+    const uint32_t storageSize = Load<uint32_t>(file, 68);
+    if (fieldCount != NameTable::FIELDS || rowSize != sizeof(NameTable::Row) || storageSize != NameTable::FIELDS * NameTable::STORAGE_SIZE || flags || idField || copySize || idListSize) {
+        return "a table of names has rows of an id and a path, and nothing else";
+    }
+    const uint64_t rowsAt = NameTable::HEADER_SIZE + NameTable::FIELDS * NameTable::FIELD_SIZE;
+    const uint64_t textsAt = rowsAt + uint64_t{ rowCount } * rowSize;
+    const uint64_t storageAt = textsAt + textSize;
+    if (!Fits(file.size(), storageAt, storageSize)) {
+        return "the file is cut short";
+    }
+    for (uint32_t field = 0; field < NameTable::FIELDS; ++field) {
+        if (Load<uint32_t>(file, static_cast<size_t>(storageAt) + field * NameTable::STORAGE_SIZE + 8)) {
+            return "the fields of a table of names are not packed";
+        }
+    }
+    table.rows = Records<NameTable::Row>(file.subspan(static_cast<size_t>(rowsAt), static_cast<size_t>(textsAt - rowsAt)));
+    table.texts = file.subspan(static_cast<size_t>(textsAt), textSize);
+    return nullptr;
+}
+
+} // namespace
 
 std::array<std::string, 2> FileNames::Candidates(std::string_view table, std::string_view map) {
     std::string folder;
@@ -16,29 +71,30 @@ std::array<std::string, 2> FileNames::Candidates(std::string_view table, std::st
 }
 
 bool FileNames::Add(std::vector<std::byte> file, std::string_view table, ReadReport& report) {
-    static constexpr TableColumn COLUMNS[] = { { "id", COLUMN_ID, 1, ColumnKind::U32 }, { "path", 1, 1, ColumnKind::Text } };
-    PackedTable packed;
     // The three tables are checked by their shape, an id and a path: their layout number differs from one set of data
     // to another.
-    if (!packed.Open(std::move(file), { table, {}, COLUMNS }, report)) {
-        return false;
-    }
-    if (packed.Fields() != 2) {
-        return report.Refuse(std::string(table) + ": a table of names has an id and a path, and this file has " + std::to_string(packed.Fields()) + " fields");
+    NameTable names;
+    if (const char* const fault = ReadNames(file, names)) {
+        return report.Refuse(std::string(table) + ": " + fault);
     }
     std::vector<Entry> added;
-    added.reserve(packed.Rows());
+    added.reserve(names.rows.size());
     size_t leftOut = 0;
-    for (uint32_t row = 0; row < packed.Rows(); ++row) {
-        const std::string_view path = packed.ReadText(row, 1);
-        if (path.empty() || path.size() > LONGEST_PATH) {
+    for (size_t row = 0; row < names.rows.size(); ++row) {
+        const auto [id, pathAt] = names.rows[row];
+        if (pathAt >= names.texts.size()) {
+            return report.Refuse(std::string(table) + ": the path of row " + std::to_string(row) + " is outside the texts");
+        }
+        // No further than the longest path: rows that all name one long text cost no more than others.
+        std::string_view path;
+        if (!TextUntilZero(names.texts, pathAt, std::min(names.texts.size(), pathAt + LONGEST_PATH + 1), path) || path.empty()) {
             leftOut += 1;
             continue;
         }
-        added.push_back({ packed.Id(row), static_cast<uint32_t>(path.size()), path.data() });
+        added.push_back({ id, static_cast<uint32_t>(path.size()), path.data() });
     }
     // The texts stay where they are in memory when the file changes hands.
-    std::vector<std::byte> kept = packed.Release();
+    std::vector<std::byte> kept = std::move(file);
     const std::unique_lock lock(this->m_lock);
     this->m_leftOut += leftOut;
     // A text the names already keep is used where it is. A table that only gives ids names they had before, as when

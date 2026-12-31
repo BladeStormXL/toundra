@@ -77,6 +77,7 @@ add_library(DB STATIC
     data/cache/DBCacheInstances.cpp
     data/cache/GameObjectStats_C.cpp
     data/cache/VolatileItems.cpp
+    data/NewerTables.cpp
     data/Tables.cpp
     data/readers/Part0.cpp
     data/readers/Part1.cpp
@@ -207,6 +208,7 @@ target_include_directories(Glue
 
 add_library(Magic STATIC
     spells/AnimKits.cpp
+    spells/ChosenVisuals.cpp
     spells/EffectModels.cpp
     spells/ItemCooldowns.cpp
     spells/KitSounds.cpp

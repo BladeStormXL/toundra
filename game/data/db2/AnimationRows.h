@@ -15,7 +15,7 @@
 
 /** An animation: what is played in its place by a model that lacks it, and what the game does with it. */
 struct AnimationRow {
-    static constexpr Formats::TableFiles FILES = { .stock = "AnimationData", .newer = "AnimationData", .layout = 0xBBF66A3C, .isWithheld = true };
+    static constexpr Formats::TableFiles FILES = { .stock = "AnimationData", .newer = "AnimationData", .isWithheld = true };
 
     /// The flags of a 3.3.5 row the client reads, in three words. The words have others, which nothing here reads.
     enum StockWeaponFlags : uint32_t {
@@ -85,11 +85,11 @@ struct AnimationRow {
     static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
-            { offsetof(AnimationRow, id), Formats::COLUMN_ID, 1, U32 },
-            { offsetof(AnimationRow, fallback), 0, 1, U32, 16 },
-            { offsetof(AnimationRow, behaviorTier), 1, 1, I32, 8 },
-            { offsetof(AnimationRow, behaviorId), 2, 1, I32, 16 },
-            { offsetof(AnimationRow, flags), 3, 2, U32 },
+            { "ID", offsetof(AnimationRow, id), 1, U32 },
+            { "Fallback", offsetof(AnimationRow, fallback), 1, U32 },
+            { "BehaviorTier", offsetof(AnimationRow, behaviorTier), 1, I32 },
+            { "BehaviorID", offsetof(AnimationRow, behaviorId), 1, I32 },
+            { "Flags", offsetof(AnimationRow, flags), 2, U32 },
         };
         return COLUMNS;
     }
@@ -112,12 +112,12 @@ struct AnimationRow {
  * order of orderIndex, and has no row of its own here. There is a newer file alone. The bones a segment moves are said by
  * the rows of its configuration (AnimKitBonesRow).
  *
- * Not read: 13 a variation of the animation, 14 flags, 16 and 17 the milliseconds it takes to come and go, 18, 1 in every row at hand.
+ * Not read: ForcedVariation, OverrideConfigFlags, BlendInTimeMs and BlendOutTimeMs, and a last one, 1 in every row at hand.
  */
 struct AnimKitSegmentRow {
-    static constexpr Formats::TableFiles FILES = { .newer = "AnimKitSegment", .layout = 0xA6C970CA, .with = "SpellVisual" };
+    static constexpr Formats::TableFiles FILES = { .newer = "AnimKitSegment", .with = "SpellVisual" };
 
-    static constexpr uint32_t NO_SEGMENT = 255;
+    static constexpr int32_t NO_SEGMENT = -1;
     /// What starts it: the kit does or, after it, startConditionDelay.
     static constexpr uint32_t START_WITH_KIT = 0;
     /// What starts it: the end of the segment of the kit whose place is startConditionParam.
@@ -163,26 +163,26 @@ struct AnimKitSegmentRow {
     /// The segment to go on with when this one ends; NO_SEGMENT: none. In the data at hand 200 of the 268 kits whose last
     /// segment ends with its animation have none: hits, blows, throws, falls, what is done once. The last segment of 65
     /// others goes on with itself: stances, a stun, dances, a body that lies, a loop of kneeling.
-    uint32_t loopToSegment = NO_SEGMENT;
+    int32_t loopToSegment = NO_SEGMENT;
 
     static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
-            { offsetof(AnimKitSegmentRow, id), Formats::COLUMN_ID, 1, U32 },
-            { offsetof(AnimKitSegmentRow, kitId), 0, 1, U32, 16 },
-            { offsetof(AnimKitSegmentRow, orderIndex), 1, 1, U32, 8 },
-            { offsetof(AnimKitSegmentRow, animId), 2, 1, I32, 16 },
-            { offsetof(AnimKitSegmentRow, startTime), 3, 1, U32 },
-            { offsetof(AnimKitSegmentRow, configId), 4, 1, U32, 16 },
-            { offsetof(AnimKitSegmentRow, startCondition), 5, 1, U32, 8 },
-            { offsetof(AnimKitSegmentRow, startConditionParam), 6, 1, U32, 8 },
-            { offsetof(AnimKitSegmentRow, startConditionDelay), 7, 1, U32 },
-            { offsetof(AnimKitSegmentRow, endCondition), 8, 1, U32, 8 },
-            { offsetof(AnimKitSegmentRow, endConditionParam), 9, 1, U32 },
-            { offsetof(AnimKitSegmentRow, endConditionDelay), 10, 1, U32 },
-            { offsetof(AnimKitSegmentRow, speed), 11, 1, F32 },
-            { offsetof(AnimKitSegmentRow, flags), 12, 1, U32 },
-            { offsetof(AnimKitSegmentRow, loopToSegment), 15, 1, U32, 8 },
+            { "ID", offsetof(AnimKitSegmentRow, id), 1, U32 },
+            { "ParentAnimKitID", offsetof(AnimKitSegmentRow, kitId), 1, U32 },
+            { "OrderIndex", offsetof(AnimKitSegmentRow, orderIndex), 1, U32 },
+            { "AnimID", offsetof(AnimKitSegmentRow, animId), 1, I32 },
+            { "AnimStartTime", offsetof(AnimKitSegmentRow, startTime), 1, U32 },
+            { "AnimKitConfigID", offsetof(AnimKitSegmentRow, configId), 1, U32 },
+            { "StartCondition", offsetof(AnimKitSegmentRow, startCondition), 1, U32 },
+            { "StartConditionParam", offsetof(AnimKitSegmentRow, startConditionParam), 1, U32 },
+            { "StartConditionDelay", offsetof(AnimKitSegmentRow, startConditionDelay), 1, U32 },
+            { "EndCondition", offsetof(AnimKitSegmentRow, endCondition), 1, U32 },
+            { "EndConditionParam", offsetof(AnimKitSegmentRow, endConditionParam), 1, U32 },
+            { "EndConditionDelay", offsetof(AnimKitSegmentRow, endConditionDelay), 1, U32 },
+            { "Speed", offsetof(AnimKitSegmentRow, speed), 1, F32 },
+            { "SegmentFlags", offsetof(AnimKitSegmentRow, flags), 1, U32 },
+            { "LoopToSegmentIndex", offsetof(AnimKitSegmentRow, loopToSegment), 1, I32 },
         };
         return COLUMNS;
     }
@@ -193,7 +193,7 @@ struct AnimKitSegmentRow {
  * is a newer file alone.
  */
 struct AnimKitBonesRow {
-    static constexpr Formats::TableFiles FILES = { .newer = "AnimKitConfigBoneSet", .layout = 0x482E3ED3, .with = "SpellVisual" };
+    static constexpr Formats::TableFiles FILES = { .newer = "AnimKitConfigBoneSet", .with = "AnimKitSegment", .neededBy = "AnimKitSegment" };
 
     /// The sets, which a table of their own names and gives a key bone: "Full Body", on no key bone, then "Upper Body", on
     /// the lower spine; 2 to 29 are smaller, the shoulders, the head, the arms, the hands, down to the eyelids.
@@ -209,10 +209,10 @@ struct AnimKitBonesRow {
     static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
-            { offsetof(AnimKitBonesRow, id), Formats::COLUMN_ID, 1, U32 },
-            { offsetof(AnimKitBonesRow, configId), Formats::COLUMN_PARENT, 1, U32 },
-            { offsetof(AnimKitBonesRow, boneSet), 0, 1, U32 },
-            { offsetof(AnimKitBonesRow, priorityId), 1, 1, U32 },
+            { "ID", offsetof(AnimKitBonesRow, id), 1, U32 },
+            { "ParentAnimKitConfigID", offsetof(AnimKitBonesRow, configId), 1, U32 },
+            { "AnimKitBoneSetID", offsetof(AnimKitBonesRow, boneSet), 1, U32 },
+            { "AnimKitPriorityID", offsetof(AnimKitBonesRow, priorityId), 1, U32 },
         };
         return COLUMNS;
     }
@@ -224,7 +224,7 @@ struct AnimKitBonesRow {
  * the client reads is where the 3.3.5 file has it, or is gone.
  */
 struct EmoteRow {
-    static constexpr Formats::TableFiles FILES = { .stock = "Emotes", .newer = "Emotes", .layout = 0x0A598B68, .isWithheld = true };
+    static constexpr Formats::TableFiles FILES = { .stock = "Emotes", .newer = "Emotes", .isWithheld = true };
 
     uint32_t id = 0;
     const char* slashCommand = "";
@@ -250,16 +250,16 @@ struct EmoteRow {
     static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
-            { offsetof(EmoteRow, id), Formats::COLUMN_ID, 1, U32 },
-            { offsetof(EmoteRow, slashCommand), 0, 1, Text },
-            { offsetof(EmoteRow, animId), 1, 1, I32 },
-            { offsetof(EmoteRow, flags), 2, 1, U32 },
-            { offsetof(EmoteRow, specProc), 3, 1, I32 },
-            { offsetof(EmoteRow, specProcParam), 4, 1, I32 },
-            { offsetof(EmoteRow, newerSoundId), 5, 1, U32 },
-            { offsetof(EmoteRow, visualKitId), 6, 1, U32 },
-            { offsetof(EmoteRow, classMask), 7, 1, I32 },
-            { offsetof(EmoteRow, raceMasks), 8, 2, U32 },
+            { "ID", offsetof(EmoteRow, id), 1, U32 },
+            { "EmoteSlashCommand", offsetof(EmoteRow, slashCommand), 1, Text },
+            { "AnimID", offsetof(EmoteRow, animId), 1, I32 },
+            { "EmoteFlags", offsetof(EmoteRow, flags), 1, U32 },
+            { "EmoteSpecProc", offsetof(EmoteRow, specProc), 1, I32 },
+            { "EmoteSpecProcParam", offsetof(EmoteRow, specProcParam), 1, I32 },
+            { "EventSoundID", offsetof(EmoteRow, newerSoundId), 1, U32 },
+            { "SpellVisualKitID", offsetof(EmoteRow, visualKitId), 1, U32 },
+            { "ClassMask", offsetof(EmoteRow, classMask), 1, I32 },
+            { "RaceMasks", offsetof(EmoteRow, raceMasks), 2, U32 },
         };
         return COLUMNS;
     }

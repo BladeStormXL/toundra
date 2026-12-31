@@ -1,6 +1,5 @@
 #pragma once
 
-#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <span>
@@ -36,7 +35,7 @@ enum LIGHT_SKYBOX_FLAGS : int32_t {
 
 /** A light of a map: a sphere, or the light of the whole map when its place is 0, 0, 0. */
 struct LightRow {
-    static constexpr Formats::TableFiles FILES = { .stock = "Light", .newer = "Light", .layout = 0x5F16BC84, .isWithheld = true };
+    static constexpr Formats::TableFiles FILES = { .stock = "Light", .newer = "Light", .isWithheld = true };
     /// The sets of a light: clear, clear under water, storm, storm under water, death, and three more.
     static constexpr uint32_t SETS = 8;
 
@@ -53,12 +52,12 @@ struct LightRow {
     static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
-            { offsetof(LightRow, id), Formats::COLUMN_ID, 1, U32 },
-            { offsetof(LightRow, position), 0, 3, F32 },
-            { offsetof(LightRow, falloffStart), 1, 1, F32 },
-            { offsetof(LightRow, falloffEnd), 2, 1, F32 },
-            { offsetof(LightRow, map), 3, 1, I32 },
-            { offsetof(LightRow, params), 4, SETS, U32 },
+            { "ID", offsetof(LightRow, id), 1, U32 },
+            { "GameCoords", offsetof(LightRow, position), 3, F32 },
+            { "GameFalloffStart", offsetof(LightRow, falloffStart), 1, F32 },
+            { "GameFalloffEnd", offsetof(LightRow, falloffEnd), 1, F32 },
+            { "ContinentID", offsetof(LightRow, map), 1, I32 },
+            { "LightParamsID", offsetof(LightRow, params), SETS, U32 },
         };
         return COLUMNS;
     }
@@ -76,7 +75,7 @@ struct LightRow {
 
 /** One set of a light: what does not change with the hour. The colours of the hours are LightData rows, or the bands of the 3.3.5 files. */
 struct LightParamsRow {
-    static constexpr Formats::TableFiles FILES = { .stock = "LightParams", .newer = "LightParams", .layout = 0xA7F31923, .isWithheld = true };
+    static constexpr Formats::TableFiles FILES = { .stock = "LightParams", .newer = "LightParams", .with = "Light", .neededBy = "Light", .isWithheld = true };
 
     uint32_t id = 0;
     float overrideCelestialSphere[3] = {};
@@ -95,36 +94,28 @@ struct LightParamsRow {
     float sunAzimuth = 0.0f;
     float sunAttenuationStart = 0.0f;
     float sunAttenuationEnd = 0.0f;
-    /// The fields after these, as the file stores them: nothing reads them yet.
-    uint32_t later[23] = {};
 
     static std::span<const Formats::RowColumn> NewerColumns() {
-        static constexpr auto COLUMNS = [] {
-            using enum Formats::ColumnKind;
-            std::array<Formats::RowColumn, 17 + 23> columns = { {
-                { offsetof(LightParamsRow, id), Formats::COLUMN_ID, 1, U32 },
-                { offsetof(LightParamsRow, overrideCelestialSphere), 0, 3, F32 },
-                { offsetof(LightParamsRow, overrideSunPosition), 1, 3, F32 },
-                { offsetof(LightParamsRow, highlightSky), 2, 1, U32 },
-                { offsetof(LightParamsRow, lightSkyboxId), 3, 1, U32 },
-                { offsetof(LightParamsRow, cloudTypeId), 4, 1, U32 },
-                { offsetof(LightParamsRow, glow), 5, 1, F32 },
-                { offsetof(LightParamsRow, waterShallowAlpha), 6, 1, F32 },
-                { offsetof(LightParamsRow, waterDeepAlpha), 7, 1, F32 },
-                { offsetof(LightParamsRow, oceanShallowAlpha), 8, 1, F32 },
-                { offsetof(LightParamsRow, oceanDeepAlpha), 9, 1, F32 },
-                { offsetof(LightParamsRow, flags), 10, 1, U32 },
-                { offsetof(LightParamsRow, ssaoSettingsId), 11, 1, U32 },
-                { offsetof(LightParamsRow, sunPolar), 12, 1, F32 },
-                { offsetof(LightParamsRow, sunAzimuth), 13, 1, F32 },
-                { offsetof(LightParamsRow, sunAttenuationStart), 14, 1, F32 },
-                { offsetof(LightParamsRow, sunAttenuationEnd), 15, 1, F32 },
-            } };
-            for (size_t i = 0; i < 23; ++i) {
-                columns[17 + i] = { offsetof(LightParamsRow, later) + i * sizeof(uint32_t), static_cast<int32_t>(16 + i), 1, U32 };
-            }
-            return columns;
-        }();
+        using enum Formats::ColumnKind;
+        static constexpr Formats::RowColumn COLUMNS[] = {
+            { "ID", offsetof(LightParamsRow, id), 1, U32 },
+            { "OverrideCelestialSphere", offsetof(LightParamsRow, overrideCelestialSphere), 3, F32 },
+            { "OverrideSunPosition", offsetof(LightParamsRow, overrideSunPosition), 3, F32 },
+            { "HighlightSky", offsetof(LightParamsRow, highlightSky), 1, U32 },
+            { "LightSkyboxID", offsetof(LightParamsRow, lightSkyboxId), 1, U32 },
+            { "CloudTypeID", offsetof(LightParamsRow, cloudTypeId), 1, U32 },
+            { "Glow", offsetof(LightParamsRow, glow), 1, F32 },
+            { "WaterShallowAlpha", offsetof(LightParamsRow, waterShallowAlpha), 1, F32 },
+            { "WaterDeepAlpha", offsetof(LightParamsRow, waterDeepAlpha), 1, F32 },
+            { "OceanShallowAlpha", offsetof(LightParamsRow, oceanShallowAlpha), 1, F32 },
+            { "OceanDeepAlpha", offsetof(LightParamsRow, oceanDeepAlpha), 1, F32 },
+            { "Flags", offsetof(LightParamsRow, flags), 1, U32 },
+            { "SsaoSettingsID", offsetof(LightParamsRow, ssaoSettingsId), 1, U32 },
+            { "SunPolar", offsetof(LightParamsRow, sunPolar), 1, F32 },
+            { "SunAzimuth", offsetof(LightParamsRow, sunAzimuth), 1, F32 },
+            { "SunAttenuationStart", offsetof(LightParamsRow, sunAttenuationStart), 1, F32 },
+            { "SunAttenuationEnd", offsetof(LightParamsRow, sunAttenuationEnd), 1, F32 },
+        };
         return COLUMNS;
     }
 
@@ -148,7 +139,7 @@ struct LightParamsRow {
  * colours are the bands of LightIntBand and LightFloatBand.
  */
 struct LightDataRow {
-    static constexpr Formats::TableFiles FILES = { .newer = "LightData", .layout = 0x360DA016 };
+    static constexpr Formats::TableFiles FILES = { .newer = "LightData", .with = "LightParams", .neededBy = "LightParams" };
 
     uint32_t id = 0;
     uint32_t paramsId = 0;
@@ -196,41 +187,68 @@ struct LightDataRow {
     float sunFogStrength = 0.0f;
     uint32_t fogHeightColor = 0;
     uint32_t endFogHeightColor = 0;
-    /// The fields after these, as the file stores them: nothing reads them yet.
-    uint32_t later[17] = {};
     /// The constant is first and the third power last. Supposed of the two curves after it, which have too few rows to tell.
     float fogHeightCoefficients[4] = {};
     float mainFogCoefficients[4] = {};
     float heightDensityFogCoefficients[4] = {};
 
     static std::span<const Formats::RowColumn> NewerColumns() {
-        static constexpr auto COLUMNS = [] {
-            using enum Formats::ColumnKind;
-            // The id is the first field of the row; the members from paramsId to endFogHeightColor are the fields 1 to 42, in order.
-            constexpr Formats::ColumnKind KINDS[42] = {
-                U32, U32, U32, U32, U32, U32, U32, U32, U32, U32, U32, U32, U32, U32, U32, U32, U32, U32, U32, U32,
-                F32, F32, F32, F32, F32, F32, F32, F32, F32, F32, F32, U32, U32, U32, U32, U32, F32, F32, U32, F32, U32, U32,
-            };
-            std::array<Formats::RowColumn, 1 + 42 + 17 + 3> columns{};
-            columns[0] = { offsetof(LightDataRow, id), Formats::COLUMN_ID, 1, U32 };
-            for (size_t i = 0; i < 42; ++i) {
-                columns[1 + i] = { offsetof(LightDataRow, paramsId) + i * sizeof(uint32_t), static_cast<int32_t>(1 + i), 1, KINDS[i] };
-            }
-            for (size_t i = 0; i < 17; ++i) {
-                columns[43 + i] = { offsetof(LightDataRow, later) + i * sizeof(uint32_t), static_cast<int32_t>(43 + i), 1, U32 };
-            }
-            columns[60] = { offsetof(LightDataRow, fogHeightCoefficients), 60, 4, F32 };
-            columns[61] = { offsetof(LightDataRow, mainFogCoefficients), 61, 4, F32 };
-            columns[62] = { offsetof(LightDataRow, heightDensityFogCoefficients), 62, 4, F32 };
-            return columns;
-        }();
+        using enum Formats::ColumnKind;
+        static constexpr Formats::RowColumn COLUMNS[] = {
+            { "ID", offsetof(LightDataRow, id), 1, U32 },
+            { "LightParamID", offsetof(LightDataRow, paramsId), 1, U32 },
+            { "Time", offsetof(LightDataRow, time), 1, U32 },
+            { "DirectColor", offsetof(LightDataRow, direct), 1, U32 },
+            { "AmbientColor", offsetof(LightDataRow, ambient), 1, U32 },
+            { "SkyTopColor", offsetof(LightDataRow, skyTop), 1, U32 },
+            { "SkyMiddleColor", offsetof(LightDataRow, skyMiddle), 1, U32 },
+            { "SkyBand1Color", offsetof(LightDataRow, skyBand1), 1, U32 },
+            { "SkyBand2Color", offsetof(LightDataRow, skyBand2), 1, U32 },
+            { "SkySmogColor", offsetof(LightDataRow, skySmog), 1, U32 },
+            { "SkyFogColor", offsetof(LightDataRow, skyFog), 1, U32 },
+            { "SunColor", offsetof(LightDataRow, sun), 1, U32 },
+            { "CloudSunColor", offsetof(LightDataRow, cloudSun), 1, U32 },
+            { "CloudEmissiveColor", offsetof(LightDataRow, cloudEmissive), 1, U32 },
+            { "CloudLayer1AmbientColor", offsetof(LightDataRow, cloudLayer1Ambient), 1, U32 },
+            { "CloudLayer2AmbientColor", offsetof(LightDataRow, cloudLayer2Ambient), 1, U32 },
+            { "OceanCloseColor", offsetof(LightDataRow, oceanClose), 1, U32 },
+            { "OceanFarColor", offsetof(LightDataRow, oceanFar), 1, U32 },
+            { "RiverCloseColor", offsetof(LightDataRow, riverClose), 1, U32 },
+            { "RiverFarColor", offsetof(LightDataRow, riverFar), 1, U32 },
+            { "ShadowOpacity", offsetof(LightDataRow, shadowOpacity), 1, U32 },
+            { "FogEnd", offsetof(LightDataRow, fogEnd), 1, F32 },
+            { "FogScaler", offsetof(LightDataRow, fogScaler), 1, F32 },
+            { "FogDensity", offsetof(LightDataRow, fogDensity), 1, F32 },
+            { "FogHeight", offsetof(LightDataRow, fogHeight), 1, F32 },
+            { "FogHeightScaler", offsetof(LightDataRow, fogHeightScaler), 1, F32 },
+            { "FogHeightDensity", offsetof(LightDataRow, fogHeightDensity), 1, F32 },
+            { "FogZScalar", offsetof(LightDataRow, fogZScalar), 1, F32 },
+            { "MainFogStartDist", offsetof(LightDataRow, mainFogStartDist), 1, F32 },
+            { "MainFogEndDist", offsetof(LightDataRow, mainFogEndDist), 1, F32 },
+            { "SunFogAngle", offsetof(LightDataRow, sunFogAngle), 1, F32 },
+            { "CloudDensity", offsetof(LightDataRow, cloudDensity), 1, F32 },
+            { "ColorGradingFileDataID", offsetof(LightDataRow, colorGradingFile), 1, U32 },
+            { "DarkerColorGradingFileDataID", offsetof(LightDataRow, darkerColorGradingFile), 1, U32 },
+            { "HorizonAmbientColor", offsetof(LightDataRow, horizonAmbient), 1, U32 },
+            { "GroundAmbientColor", offsetof(LightDataRow, groundAmbient), 1, U32 },
+            { "EndFogColor", offsetof(LightDataRow, endFog), 1, U32 },
+            { "EndFogColorDistance", offsetof(LightDataRow, endFogDistance), 1, F32 },
+            { "FogStartOffset", offsetof(LightDataRow, fogStartOffset), 1, F32 },
+            { "SunFogColor", offsetof(LightDataRow, sunFog), 1, U32 },
+            { "SunFogStrength", offsetof(LightDataRow, sunFogStrength), 1, F32 },
+            { "FogHeightColor", offsetof(LightDataRow, fogHeightColor), 1, U32 },
+            { "EndFogHeightColor", offsetof(LightDataRow, endFogHeightColor), 1, U32 },
+            { "FogHeightCoefficients", offsetof(LightDataRow, fogHeightCoefficients), 4, F32 },
+            { "MainFogCoefficients", offsetof(LightDataRow, mainFogCoefficients), 4, F32 },
+            { "HeightDensityFogCoeff", offsetof(LightDataRow, heightDensityFogCoefficients), 4, F32 },
+        };
         return COLUMNS;
     }
 };
 
 /** A model drawn as the sky of a set. */
 struct LightSkyboxRow {
-    static constexpr Formats::TableFiles FILES = { .stock = "LightSkybox", .newer = "LightSkybox", .layout = 0x9D4956FF, .isWithheld = true };
+    static constexpr Formats::TableFiles FILES = { .stock = "LightSkybox", .newer = "LightSkybox", .with = "LightParams", .neededBy = "LightParams", .isWithheld = true };
 
     uint32_t id = 0;
     /// In a 3.3.5 file the path of the model. In a newer one often a label: the model is then the file of `model`.
@@ -243,11 +261,11 @@ struct LightSkyboxRow {
     static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
-            { offsetof(LightSkyboxRow, id), Formats::COLUMN_ID, 1, U32 },
-            { offsetof(LightSkyboxRow, name), 0, 1, Text },
-            { offsetof(LightSkyboxRow, flags), 1, 1, U32 },
-            { offsetof(LightSkyboxRow, model), 2, 1, U32 },
-            { offsetof(LightSkyboxRow, celestialModel), 3, 1, U32 },
+            { "ID", offsetof(LightSkyboxRow, id), 1, U32 },
+            { "Name", offsetof(LightSkyboxRow, name), 1, Text },
+            { "Flags", offsetof(LightSkyboxRow, flags), 1, U32 },
+            { "SkyboxFileDataID", offsetof(LightSkyboxRow, model), 1, U32 },
+            { "CelestialSkyboxFileDataID", offsetof(LightSkyboxRow, celestialModel), 1, U32 },
         };
         return COLUMNS;
     }
@@ -262,7 +280,7 @@ struct LightSkyboxRow {
 
 /** The rays of the sun at one hour of a light: LightParamsLightShaftRow says which. The 3.3.5 files have no such table. */
 struct LightShaftRow {
-    static constexpr Formats::TableFiles FILES = { .newer = "LightShaft", .layout = 0xC22F4FD9 };
+    static constexpr Formats::TableFiles FILES = { .newer = "LightShaft", .with = "LightData" };
 
     uint32_t id = 0;
     /// 0x00RRGGBB, 0 in most rows.
@@ -274,10 +292,10 @@ struct LightShaftRow {
     static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
-            { offsetof(LightShaftRow, id), Formats::COLUMN_ID, 1, U32 },
-            { offsetof(LightShaftRow, color), 0, 1, U32 },
-            { offsetof(LightShaftRow, length), 1, 1, F32 },
-            { offsetof(LightShaftRow, strength), 2, 1, F32 },
+            { "ID", offsetof(LightShaftRow, id), 1, U32 },
+            { "Color", offsetof(LightShaftRow, color), 1, U32 },
+            { "Field_11_0_0_54210_001", offsetof(LightShaftRow, length), 1, F32 },
+            { "Field_11_0_0_54210_002", offsetof(LightShaftRow, strength), 1, F32 },
         };
         return COLUMNS;
     }
@@ -285,7 +303,7 @@ struct LightShaftRow {
 
 /** Gives a LightData row, which is a set of light at one hour, its rays. */
 struct LightParamsLightShaftRow {
-    static constexpr Formats::TableFiles FILES = { .newer = "LightParamsLightShaft", .layout = 0xFBB113FA };
+    static constexpr Formats::TableFiles FILES = { .newer = "LightParamsLightShaft", .with = "LightShaft" };
 
     uint32_t id = 0;
     uint32_t lightShaftId = 0;
@@ -294,9 +312,9 @@ struct LightParamsLightShaftRow {
     static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
-            { offsetof(LightParamsLightShaftRow, id), Formats::COLUMN_ID, 1, U32 },
-            { offsetof(LightParamsLightShaftRow, lightShaftId), 0, 1, U32 },
-            { offsetof(LightParamsLightShaftRow, lightDataId), 1, 1, U32 },
+            { "ID", offsetof(LightParamsLightShaftRow, id), 1, U32 },
+            { "LightShaftID", offsetof(LightParamsLightShaftRow, lightShaftId), 1, U32 },
+            { "LightDataID", offsetof(LightParamsLightShaftRow, lightDataId), 1, U32 },
         };
         return COLUMNS;
     }
@@ -307,7 +325,7 @@ struct LightParamsLightShaftRow {
  * no such table: that client has a few such parts of one map in its code. The light may be a row of another map.
  */
 struct ZoneLightRow {
-    static constexpr Formats::TableFiles FILES = { .newer = "ZoneLight", .layout = 0x94CE95E0, .with = "Light" };
+    static constexpr Formats::TableFiles FILES = { .newer = "ZoneLight", .with = "Light" };
 
     uint32_t id = 0;
     const char* name = "";
@@ -326,15 +344,15 @@ struct ZoneLightRow {
     static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
-            { offsetof(ZoneLightRow, id), Formats::COLUMN_ID, 1, U32 },
-            { offsetof(ZoneLightRow, name), 0, 1, Text },
-            { offsetof(ZoneLightRow, map), 1, 1, I32 },
-            { offsetof(ZoneLightRow, lightId), 2, 1, I32 },
-            { offsetof(ZoneLightRow, flags), 3, 1, U32 },
-            { offsetof(ZoneLightRow, low), 4, 1, F32 },
-            { offsetof(ZoneLightRow, high), 5, 1, F32 },
-            { offsetof(ZoneLightRow, transitionType), 6, 1, I32 },
-            { offsetof(ZoneLightRow, playerConditionId), 7, 1, U32 },
+            { "ID", offsetof(ZoneLightRow, id), 1, U32 },
+            { "Name", offsetof(ZoneLightRow, name), 1, Text },
+            { "MapID", offsetof(ZoneLightRow, map), 1, I32 },
+            { "LightID", offsetof(ZoneLightRow, lightId), 1, I32 },
+            { "Flags", offsetof(ZoneLightRow, flags), 1, U32 },
+            { "Zmin", offsetof(ZoneLightRow, low), 1, F32 },
+            { "Zmax", offsetof(ZoneLightRow, high), 1, F32 },
+            { "TransitionType", offsetof(ZoneLightRow, transitionType), 1, I32 },
+            { "PlayerConditionID", offsetof(ZoneLightRow, playerConditionId), 1, U32 },
         };
         return COLUMNS;
     }
@@ -342,7 +360,7 @@ struct ZoneLightRow {
 
 /** One point of the line around a ZoneLightRow. */
 struct ZoneLightPointRow {
-    static constexpr Formats::TableFiles FILES = { .newer = "ZoneLightPoint", .layout = 0xDE2377FB, .with = "ZoneLight" };
+    static constexpr Formats::TableFiles FILES = { .newer = "ZoneLightPoint", .with = "ZoneLight", .neededBy = "ZoneLight" };
 
     uint32_t id = 0;
     /// x and y in the coordinates of the game, in yards.
@@ -354,10 +372,10 @@ struct ZoneLightPointRow {
     static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
-            { offsetof(ZoneLightPointRow, id), Formats::COLUMN_ID, 1, U32 },
-            { offsetof(ZoneLightPointRow, position), 0, 2, F32 },
-            { offsetof(ZoneLightPointRow, order), 1, 1, U32 },
-            { offsetof(ZoneLightPointRow, zoneLightId), Formats::COLUMN_PARENT, 1, U32 },
+            { "ID", offsetof(ZoneLightPointRow, id), 1, U32 },
+            { "Pos", offsetof(ZoneLightPointRow, position), 2, F32 },
+            { "PointOrder", offsetof(ZoneLightPointRow, order), 1, U32 },
+            { "ZoneLightID", offsetof(ZoneLightPointRow, zoneLightId), 1, U32 },
         };
         return COLUMNS;
     }

@@ -13,7 +13,7 @@
 
 /** An effect of the camera: its parts are the CameraEffectEntry rows that name it. */
 struct CameraEffectRow {
-    static constexpr Formats::TableFiles FILES = { .newer = "CameraEffect", .layout = 0x1B09C75D, .with = "SpellVisual" };
+    static constexpr Formats::TableFiles FILES = { .newer = "CameraEffect", .with = "SpellVisual" };
 
     enum Flags : uint32_t {
         /// Chosen, not proved: only the camera of who cast the spell feels it. It is on the strikes and the leaps of players.
@@ -27,8 +27,8 @@ struct CameraEffectRow {
     static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
-            { offsetof(CameraEffectRow, id), Formats::COLUMN_ID, 1, U32 },
-            { offsetof(CameraEffectRow, flags), 0, 1, U32 },
+            { "ID", offsetof(CameraEffectRow, id), 1, U32 },
+            { "Flags", offsetof(CameraEffectRow, flags), 1, U32 },
         };
         return COLUMNS;
     }
@@ -40,7 +40,7 @@ struct CameraEffectRow {
  * other values are in the file, and nothing at hand says what they do.
  */
 struct CameraEffectEntryRow {
-    static constexpr Formats::TableFiles FILES = { .newer = "CameraEffectEntry", .layout = 0x00CFA83A, .with = "SpellVisual" };
+    static constexpr Formats::TableFiles FILES = { .newer = "CameraEffectEntry", .with = "CameraEffect", .neededBy = "CameraEffect" };
 
     /// What changes.
     enum Type : int32_t {
@@ -102,23 +102,23 @@ struct CameraEffectEntryRow {
     static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
-            { offsetof(CameraEffectEntryRow, id), Formats::COLUMN_ID, 1, U32 },
-            { offsetof(CameraEffectEntryRow, effectId), Formats::COLUMN_PARENT, 1, U32 },
-            { offsetof(CameraEffectEntryRow, orderIndex), 0, 1, U32, 8 },
-            { offsetof(CameraEffectEntryRow, amplitudeCurveId), 1, 1, U32 },
-            { offsetof(CameraEffectEntryRow, duration), 2, 1, F32 },
-            { offsetof(CameraEffectEntryRow, delay), 3, 1, F32 },
-            { offsetof(CameraEffectEntryRow, phase), 4, 1, F32 },
-            { offsetof(CameraEffectEntryRow, amplitude), 5, 1, F32 },
-            { offsetof(CameraEffectEntryRow, amplitudeB), 6, 1, F32 },
-            { offsetof(CameraEffectEntryRow, frequency), 7, 1, F32 },
-            { offsetof(CameraEffectEntryRow, radiusMin), 8, 1, F32 },
-            { offsetof(CameraEffectEntryRow, radiusMax), 9, 1, F32 },
-            { offsetof(CameraEffectEntryRow, flags), 10, 1, U32 },
-            { offsetof(CameraEffectEntryRow, type), 11, 1, I32, 8 },
-            { offsetof(CameraEffectEntryRow, direction), 12, 1, U32, 8 },
-            { offsetof(CameraEffectEntryRow, movement), 13, 1, I32 },
-            { offsetof(CameraEffectEntryRow, attenuation), 14, 1, I32, 8 },
+            { "ID", offsetof(CameraEffectEntryRow, id), 1, U32 },
+            { "CameraEffectID", offsetof(CameraEffectEntryRow, effectId), 1, U32 },
+            { "OrderIndex", offsetof(CameraEffectEntryRow, orderIndex), 1, U32 },
+            { "AmplitudeCurveID", offsetof(CameraEffectEntryRow, amplitudeCurveId), 1, U32 },
+            { "Duration", offsetof(CameraEffectEntryRow, duration), 1, F32 },
+            { "Delay", offsetof(CameraEffectEntryRow, delay), 1, F32 },
+            { "Phase", offsetof(CameraEffectEntryRow, phase), 1, F32 },
+            { "Amplitude", offsetof(CameraEffectEntryRow, amplitude), 1, F32 },
+            { "AmplitudeB", offsetof(CameraEffectEntryRow, amplitudeB), 1, F32 },
+            { "Frequency", offsetof(CameraEffectEntryRow, frequency), 1, F32 },
+            { "RadiusMin", offsetof(CameraEffectEntryRow, radiusMin), 1, F32 },
+            { "RadiusMax", offsetof(CameraEffectEntryRow, radiusMax), 1, F32 },
+            { "Flags", offsetof(CameraEffectEntryRow, flags), 1, U32 },
+            { "EffectType", offsetof(CameraEffectEntryRow, type), 1, I32 },
+            { "DirectionType", offsetof(CameraEffectEntryRow, direction), 1, U32 },
+            { "MovementType", offsetof(CameraEffectEntryRow, movement), 1, I32 },
+            { "AttenuationType", offsetof(CameraEffectEntryRow, attenuation), 1, I32 },
         };
         return COLUMNS;
     }
@@ -126,7 +126,7 @@ struct CameraEffectEntryRow {
 
 /** A curve: its points are the CurvePoint rows that name it. Of those of the file the client keeps the ones another row names. */
 struct CurveRow {
-    static constexpr Formats::TableFiles FILES = { .newer = "Curve", .layout = 0xD362535A, .with = "CameraEffectEntry" };
+    static constexpr Formats::TableFiles FILES = { .newer = "Curve", .with = "SpellVisual" };
 
     /// How the points are joined.
     enum Type : uint32_t {
@@ -143,9 +143,9 @@ struct CurveRow {
     static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
-            { offsetof(CurveRow, id), Formats::COLUMN_ID, 1, U32 },
-            { offsetof(CurveRow, type), 1, 1, U32, 8 },
-            { offsetof(CurveRow, flags), 2, 1, U32 },
+            { "ID", offsetof(CurveRow, id), 1, U32 },
+            { "Type", offsetof(CurveRow, type), 1, U32 },
+            { "Flags", offsetof(CurveRow, flags), 1, U32 },
         };
         return COLUMNS;
     }
@@ -153,7 +153,7 @@ struct CurveRow {
 
 /** One point of a curve. */
 struct CurvePointRow {
-    static constexpr Formats::TableFiles FILES = { .newer = "CurvePoint", .layout = 0x7D4954A1, .with = "CameraEffectEntry" };
+    static constexpr Formats::TableFiles FILES = { .newer = "CurvePoint", .with = "Curve", .neededBy = "Curve" };
 
     uint32_t id = 0;
     /// The Curve row it belongs to.
@@ -164,10 +164,10 @@ struct CurvePointRow {
     static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
-            { offsetof(CurvePointRow, id), Formats::COLUMN_ID, 1, U32 },
-            { offsetof(CurvePointRow, curveId), 3, 1, U32 },
-            { offsetof(CurvePointRow, position), 0, 2, F32 },
-            { offsetof(CurvePointRow, orderIndex), 4, 1, U32 },
+            { "ID", offsetof(CurvePointRow, id), 1, U32 },
+            { "CurveID", offsetof(CurvePointRow, curveId), 1, U32 },
+            { "Pos", offsetof(CurvePointRow, position), 2, F32 },
+            { "OrderIndex", offsetof(CurvePointRow, orderIndex), 1, U32 },
         };
         return COLUMNS;
     }

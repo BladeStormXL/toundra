@@ -44,7 +44,7 @@ const AnimKitSegmentRow* AnimKits::After(const AnimKitSegmentRow& segment, Segme
 }
 
 const AnimKitSegmentRow* AnimKits::LoopOf(const AnimKitSegmentRow& segment, Segments segments) {
-    const auto loop = std::find_if(segments.begin(), segments.end(), [&](const AnimKitSegmentRow* row) { return row->orderIndex == segment.loopToSegment; });
+    const auto loop = std::find_if(segments.begin(), segments.end(), [&](const AnimKitSegmentRow* row) { return static_cast<int32_t>(row->orderIndex) == segment.loopToSegment; });
     return segment.loopToSegment != AnimKitSegmentRow::NO_SEGMENT && loop != segments.end() ? *loop : nullptr;
 }
 

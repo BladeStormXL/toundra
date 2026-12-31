@@ -310,7 +310,7 @@ void DynamicObjects::UpdateDisplay(DynamicObject area) {
     const SpellRec* spell = g_table<SpellRec>.Find(area.Fields().m_spellID);
 
     // An area of a newer visual has no model of its own, and starts here all the same.
-    if (model || (spell && NewerVisuals::Of(spell))) {
+    if (model || (NewerVisuals::Plays(spell))) {
         StartVisual(area);
     }
 }
@@ -356,7 +356,7 @@ static FileKey GetModelFile(const CGObject_C& object) {
     }
 
     // The models of a newer visual are effects (NewerVisuals::AreaStart): the object itself has none.
-    if (NewerVisuals::Of(spell)) {
+    if (NewerVisuals::Plays(spell)) {
         return {};
     }
 

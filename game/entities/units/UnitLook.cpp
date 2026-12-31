@@ -390,6 +390,14 @@ void UnitBase::ModelLoaded(CGObject_C& object, CM2Model* model) {
         }
     }
 
+    for (const CEffect* effect = unit->m_effectList; effect; effect = effect->m_next) {
+        // A newer visual held the pose before the model was there.
+        if (effect->m_newerEvent && (effect->m_flags & CEffect::EFFECT_FLAGS::EFFECT_FREEZE_ANIMATION)) {
+            Units::HoldPose(unit, model, effect->m_heldSecond);
+            break;
+        }
+    }
+
     if (unit.State().m_spells.m_pendingModelAuraSpellId) {
         if (Units::HasAuraBySpellId(unit, unit.State().m_spells.m_pendingModelAuraSpellId)) {
             const SpellRec* spellRec = g_table<SpellRec>.Find(unit.State().m_spells.m_pendingModelAuraSpellId);

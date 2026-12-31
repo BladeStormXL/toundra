@@ -102,7 +102,7 @@ namespace Units {
     void ReleaseTint(Unit unit);
     void ReleaseEffectsBySpell(Unit unit, int32_t spellId);
     /**
-     * Shows a procedure on the unit. A tint and an opacity last until their spell is released, a flash and a trail
+     * Shows a procedure on the unit. A tint, an opacity and a pose last until their spell is released, a flash and a trail
      * end by themselves.
      *
      * @param spell  may be null

@@ -1243,5 +1243,6 @@ namespace ExtensionTables {
         Ecs::ExtensionHostPublish("hooks", EXT_HOOKS_VERSION, &g_hooks, HooksForget);
         Ecs::ExtensionHostPublish("speaker", EXT_SPEAKER_VERSION, &g_speaker, SpeakerForget);
         Ecs::ExtensionHostPublish("models", EXT_MODELS_VERSION, &g_models, ModelsForget);
+        Ecs::ExtensionHostPublish("tables", EXT_TABLES_VERSION, &g_tables, TablesForget);
     }
 }

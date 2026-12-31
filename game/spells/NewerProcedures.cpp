@@ -41,7 +41,7 @@ bool NewerProcedures::Plays(const SpellProceduralEffectRow& row) {
 }
 
 bool NewerProcedures::Lasts(const SpellProceduralEffectRow& row) {
-    return row.type == SPELL_VISUAL_CHAR_PROC_COLOR_TINT || row.type == SPELL_VISUAL_CHAR_PROC_ALPHA || row.type == SPELL_VISUAL_CHAR_PROC_ITEM_VISUAL;
+    return row.type == SPELL_VISUAL_CHAR_PROC_COLOR_TINT || row.type == SPELL_VISUAL_CHAR_PROC_ALPHA || row.type == SPELL_VISUAL_CHAR_PROC_ITEM_VISUAL || row.type == SPELL_VISUAL_CHAR_PROC_FREEZE_ANIMATION;
 }
 
 void NewerProcedures::Show(Unit unit, const SpellRec* spell, const SpellProceduralEffectRow& row, UnitProcedure procedure) {

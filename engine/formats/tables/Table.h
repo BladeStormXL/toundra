@@ -128,8 +128,7 @@ class Table {
         for (const Row& row : read.rows) {
             ids.push_back(static_cast<uint32_t>(StockIdOf(row)));
         }
-        this->m_stock.texts.clear();
-        this->m_stock.texts.push_back(std::move(read.texts));
+        this->m_stock.texts = std::move(read.texts);
         this->m_stock.Take(std::move(read.rows), ids);
         for (size_t row = 0; row < ids.size(); ++row) {
             this->m_stock.index.Set(ids[row], static_cast<uint32_t>(row));
@@ -139,10 +138,13 @@ class Table {
     void TakeNewer(Formats::NewerRows<Row> read)
         requires NewerRow<Row>
     {
-        // Rows left out of the later files, and those of files read one after another, leave room nothing uses.
-        read.rows.shrink_to_fit();
+        std::vector<uint32_t> ids;
+        ids.reserve(read.rows.size());
+        for (const Row& row : read.rows) {
+            ids.push_back(static_cast<uint32_t>(row.id));
+        }
         this->m_newer.texts = std::move(read.texts);
-        this->m_newer.Take(std::move(read.rows), read.ids);
+        this->m_newer.Take(std::move(read.rows), ids);
         this->Join();
     }
     /// Rows that come from no file, each number once: Find, At and Rows give them in the place of those of the 3.3.5 file, which
@@ -174,9 +176,10 @@ class Table {
         for (const Row& row : this->m_newer.rows) {
             if (isKept(row)) {
                 kept.rows.push_back(row);
-                kept.ids.push_back(row.id);
             }
         }
+        // A list that grows by itself has room nothing uses.
+        kept.rows.shrink_to_fit();
         kept.texts = std::move(this->m_newer.texts);
         this->TakeNewer(std::move(kept));
     }
@@ -200,7 +203,7 @@ class Table {
     /// The rows of one kind of file.
     struct Set {
         std::vector<Row> rows;
-        std::vector<std::vector<char>> texts;
+        std::vector<char> texts;
         IdIndex index;
         int32_t maxId = -1;
 

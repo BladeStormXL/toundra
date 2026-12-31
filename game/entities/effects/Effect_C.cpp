@@ -1734,48 +1734,19 @@ void CEffect::CreateProceduralEffectImpl(int32_t expireTime, float param, uint32
 
     if (Units::Mount(unit).m_model && Units::Mount(unit).m_model->IsLoaded(0, 0)) {
         this->m_attachToMount = Units::Mount(unit).m_model->m_lastAnimTime == 0;
-
-        if (param > 0.0f) {
-            uint32_t duration = static_cast<uint32_t>(param * TIME_MILLISECONDS_PER_SECOND_FLOAT);
-            uint32_t animId = Units::GetCurrentTorsoAnimId(unit);
-            M2SequenceInfo info;
-            info.Clear();
-            Units::Mount(unit).m_model->GetSequenceInfo(animId, 0, info);
-
-            if (info.m_duration < duration) {
-                duration = info.m_duration;
-            }
-
-            Units::SetBoneSequenceTimeRecursive(unit, Units::Mount(unit).m_model, M2_KEY_BONE_NONE, duration, FALSE);
-        }
-
-        Units::UpdateBoneSequenceFlags(unit, Units::Mount(unit).m_model, TRUE, FALSE);
+        Units::HoldPose(unit, Units::Mount(unit).m_model, param);
     } else {
         this->m_attachToMount = 1;
     }
 
     if (unit->m_worldModel && unit->m_worldModel->IsLoaded(0, 0)) {
         this->m_attachToModel = unit->m_worldModel->m_lastAnimTime == 0;
-
-        if (param > 0.0f) {
-            uint32_t duration = static_cast<uint32_t>(param * TIME_MILLISECONDS_PER_SECOND_FLOAT);
-            uint32_t animId = Units::GetTorsoSequenceId(unit);
-            M2SequenceInfo info;
-            info.Clear();
-            unit->m_worldModel->GetSequenceInfo(animId, 0, info);
-
-            if (info.m_duration < duration) {
-                duration = info.m_duration;
-            }
-
-            Units::SetBoneSequenceTimeRecursive(unit, unit->m_worldModel, M2_KEY_BONE_NONE, duration, FALSE);
-        }
-
-        Units::UpdateBoneSequenceFlags(unit, unit->m_worldModel, TRUE, FALSE);
+        Units::HoldPose(unit, unit->m_worldModel, param);
     } else {
         this->m_attachToModel = 1;
     }
 
+    this->m_heldSecond = param;
     this->m_kitRec = kit;
     this->m_expireTime = expireTime;
     this->m_spellId = spellId;

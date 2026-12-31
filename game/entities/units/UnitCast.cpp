@@ -359,7 +359,7 @@ bool Units::IsPrecastStartAnim(Unit unit, uint32_t sequenceId) {
 
     if (!visual) {
         AskedAnim opening;
-        return NewerVisuals::OpeningAnim(spell, casting, &opening) && Units::IsPlayOf(unit, sequenceId, opening.id);
+        return NewerVisuals::OpeningAnim(unit, spell, casting, &opening) && Units::IsPlayOf(unit, sequenceId, opening.id);
     }
 
     const SpellVisualKitRec* kit = casting ? g_table<SpellVisualKitRec>.Find(visual->m_precastKit) : nullptr;
@@ -942,7 +942,7 @@ const SpellVisualRec* UnitBase::GetAppropriateSpellVisual(const CGObject_C& obje
     const SpellVisualRec* primary = nullptr;
 
     // A spell of a newer visual is played from its own rows: neither an other visual nor the one of the weapon.
-    if (NewerVisuals::Of(spellRec)) {
+    if (NewerVisuals::Plays(spellRec)) {
         return nullptr;
     }
 

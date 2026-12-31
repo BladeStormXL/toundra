@@ -37,6 +37,8 @@ namespace Units {
     void SetKeyBoneSequence(Unit unit, CM2Model* model, uint32_t boneId, uint32_t sequenceId, uint32_t variation, uint32_t time, float speed, int32_t blend, int32_t primary, BOOL force);
     BOOL UnsetKeyBoneSequence(Unit unit, CM2Model* model, uint32_t boneId, BOOL blend, BOOL primary, BOOL force);
     void SetBoneSequenceTimeRecursive(Unit unit, CM2Model* model, uint32_t boneId, uint32_t time, BOOL force);
+    /** Holds a model of the unit still at this second of its animation, or at the end of a shorter one; where it is for 0. */
+    void HoldPose(Unit unit, CM2Model* model, float second);
     void UpdateBoneSequenceFlags(Unit unit, CM2Model* model, BOOL freeze, BOOL force);
     void ResetKeyBoneSequences(Unit unit);
     int32_t ApplyAttachmentAnimOverride(Unit unit, const M2BoneSequenceInfo* mount, const M2BoneSequenceInfo* base, const M2BoneSequenceInfo* torso, BOOL hasTorso, M2BoneSequenceInfo* mountOut, M2BoneSequenceInfo* baseOut, M2BoneSequenceInfo* torsoOut, int32_t* keepBase, int32_t* keepTorso);

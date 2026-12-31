@@ -24,7 +24,7 @@
 
 /** A model of creature: its file, its size and what it collides with. */
 struct CreatureModelRow {
-    static constexpr Formats::TableFiles FILES = { .stock = "CreatureModelData", .newer = "CreatureModelData", .layout = 0x0F5449F8 };
+    static constexpr Formats::TableFiles FILES = { .stock = "CreatureModelData", .newer = "CreatureModelData", .with = "CreatureDisplayInfo", .neededBy = "CreatureDisplayInfo" };
 
     enum MODEL_FLAGS : uint32_t {
         NO_FOOTPRINT_PARTICLES = 0x1,
@@ -81,25 +81,25 @@ struct CreatureModelRow {
     static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
-            { offsetof(CreatureModelRow, id), Formats::COLUMN_ID, 1, U32 },
-            { offsetof(CreatureModelRow, geoBox), 0, 6, F32 },
-            { offsetof(CreatureModelRow, flags), 1, 1, U32 },
-            { offsetof(CreatureModelRow, file), 2, 1, U32 },
-            { offsetof(CreatureModelRow, footprintTextureLength), 7, 1, F32 },
-            { offsetof(CreatureModelRow, footprintTextureWidth), 8, 1, F32 },
-            { offsetof(CreatureModelRow, footprintParticleScale), 9, 1, F32 },
-            { offsetof(CreatureModelRow, newerSoundId), 13, 1, U32 },
-            { offsetof(CreatureModelRow, sizeClass), 14, 1, I32, 8 },
-            { offsetof(CreatureModelRow, collisionWidth), 15, 1, F32 },
-            { offsetof(CreatureModelRow, collisionHeight), 16, 1, F32 },
-            { offsetof(CreatureModelRow, worldEffectScale), 17, 1, F32 },
-            { offsetof(CreatureModelRow, attachedEffectScale), 20, 1, F32 },
-            { offsetof(CreatureModelRow, modelScale), 21, 1, F32 },
-            { offsetof(CreatureModelRow, missileCollisionRadius), 22, 1, F32 },
-            { offsetof(CreatureModelRow, missileCollisionPush), 23, 1, F32 },
-            { offsetof(CreatureModelRow, missileCollisionRaise), 24, 1, F32 },
-            { offsetof(CreatureModelRow, mountHeight), 25, 1, F32 },
-            { offsetof(CreatureModelRow, tamedPetScale), 29, 1, F32 },
+            { "ID", offsetof(CreatureModelRow, id), 1, U32 },
+            { "GeoBox", offsetof(CreatureModelRow, geoBox), 6, F32 },
+            { "Flags", offsetof(CreatureModelRow, flags), 1, U32 },
+            { "FileDataID", offsetof(CreatureModelRow, file), 1, U32 },
+            { "FootprintTextureLength", offsetof(CreatureModelRow, footprintTextureLength), 1, F32 },
+            { "FootprintTextureWidth", offsetof(CreatureModelRow, footprintTextureWidth), 1, F32 },
+            { "FootprintParticleScale", offsetof(CreatureModelRow, footprintParticleScale), 1, F32 },
+            { "SoundID", offsetof(CreatureModelRow, newerSoundId), 1, U32 },
+            { "SizeClass", offsetof(CreatureModelRow, sizeClass), 1, I32 },
+            { "CollisionWidth", offsetof(CreatureModelRow, collisionWidth), 1, F32 },
+            { "CollisionHeight", offsetof(CreatureModelRow, collisionHeight), 1, F32 },
+            { "WorldEffectScale", offsetof(CreatureModelRow, worldEffectScale), 1, F32 },
+            { "AttachedEffectScale", offsetof(CreatureModelRow, attachedEffectScale), 1, F32 },
+            { "ModelScale", offsetof(CreatureModelRow, modelScale), 1, F32 },
+            { "MissileCollisionRadius", offsetof(CreatureModelRow, missileCollisionRadius), 1, F32 },
+            { "MissileCollisionPush", offsetof(CreatureModelRow, missileCollisionPush), 1, F32 },
+            { "MissileCollisionRaise", offsetof(CreatureModelRow, missileCollisionRaise), 1, F32 },
+            { "MountHeight", offsetof(CreatureModelRow, mountHeight), 1, F32 },
+            { "TamedPetBaseScale", offsetof(CreatureModelRow, tamedPetScale), 1, F32 },
         };
         return COLUMNS;
     }
@@ -134,7 +134,7 @@ struct CreatureModelRow {
 
 /** A look of creature: a model, its textures, its size. */
 struct CreatureDisplayRow {
-    static constexpr Formats::TableFiles FILES = { .stock = "CreatureDisplayInfo", .newer = "CreatureDisplayInfo", .layout = 0x7275F5F6 };
+    static constexpr Formats::TableFiles FILES = { .stock = "CreatureDisplayInfo", .newer = "CreatureDisplayInfo" };
     static constexpr uint32_t TEXTURES = 4;
     static constexpr uint32_t STOCK_TEXTURES = 3;
 
@@ -170,15 +170,15 @@ struct CreatureDisplayRow {
     static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
-            { offsetof(CreatureDisplayRow, id), Formats::COLUMN_ID, 1, U32 },
-            { offsetof(CreatureDisplayRow, modelId), 1, 1, U32, 16 },
-            { offsetof(CreatureDisplayRow, newerSoundId), 2, 1, U32 },
-            { offsetof(CreatureDisplayRow, sizeClass), 3, 1, I32, 8 },
-            { offsetof(CreatureDisplayRow, modelScale), 4, 1, F32 },
-            { offsetof(CreatureDisplayRow, modelAlpha), 5, 1, U32, 8 },
-            { offsetof(CreatureDisplayRow, extendedDisplayInfoId), 7, 1, I32 },
-            { offsetof(CreatureDisplayRow, portraitTextureFile), 11, 1, U32 },
-            { offsetof(CreatureDisplayRow, textureFile), 27, TEXTURES, U32 },
+            { "ID", offsetof(CreatureDisplayRow, id), 1, U32 },
+            { "ModelID", offsetof(CreatureDisplayRow, modelId), 1, U32 },
+            { "SoundID", offsetof(CreatureDisplayRow, newerSoundId), 1, U32 },
+            { "SizeClass", offsetof(CreatureDisplayRow, sizeClass), 1, I32 },
+            { "CreatureModelScale", offsetof(CreatureDisplayRow, modelScale), 1, F32 },
+            { "CreatureModelAlpha", offsetof(CreatureDisplayRow, modelAlpha), 1, U32 },
+            { "ExtendedDisplayInfoID", offsetof(CreatureDisplayRow, extendedDisplayInfoId), 1, I32 },
+            { "PortraitTextureFileDataID", offsetof(CreatureDisplayRow, portraitTextureFile), 1, U32 },
+            { "TextureVariationFileDataID", offsetof(CreatureDisplayRow, textureFile), TEXTURES, U32 },
         };
         return COLUMNS;
     }
@@ -204,7 +204,7 @@ struct CreatureDisplayRow {
 
 /** One group of meshes a display shows of its model: the group (index + 1) * 100, and which mesh of it. */
 struct CreatureDisplayGeosetRow {
-    static constexpr Formats::TableFiles FILES = { .newer = "CreatureDisplayInfoGeosetData", .layout = 0x5E539080 };
+    static constexpr Formats::TableFiles FILES = { .newer = "CreatureDisplayInfoGeosetData", .with = "CreatureDisplayInfo", .neededBy = "CreatureDisplayInfo" };
 
     uint32_t id = 0;
     /// The CreatureDisplayInfo row it belongs to.
@@ -215,10 +215,10 @@ struct CreatureDisplayGeosetRow {
     static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
-            { offsetof(CreatureDisplayGeosetRow, id), Formats::COLUMN_ID, 1, U32 },
-            { offsetof(CreatureDisplayGeosetRow, displayId), Formats::COLUMN_PARENT, 1, U32 },
-            { offsetof(CreatureDisplayGeosetRow, index), 0, 1, U32, 8 },
-            { offsetof(CreatureDisplayGeosetRow, value), 1, 1, U32, 8 },
+            { "ID", offsetof(CreatureDisplayGeosetRow, id), 1, U32 },
+            { "CreatureDisplayInfoID", offsetof(CreatureDisplayGeosetRow, displayId), 1, U32 },
+            { "GeosetIndex", offsetof(CreatureDisplayGeosetRow, index), 1, U32 },
+            { "GeosetValue", offsetof(CreatureDisplayGeosetRow, value), 1, U32 },
         };
         return COLUMNS;
     }

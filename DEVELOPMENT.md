@@ -203,7 +203,7 @@ checks, `bench [channels]` the mixing time, `scene [channels]` one number for th
 | `engine/graphics/` | The Gx device and its Vulkan back end (`device/`), fonts, images, textures, particles, post effects, screen layers |
 | `engine/ui/` | Frames, regions, widgets, animations, FrameScript (`script`), FrameXML (`xml`) |
 | `game/app/` | Start-up, the client loop, hardware detection, the loading screen, the console, `WinMain` |
-| `game/data/` | The tables of the game, .dbc and .db2 (`Tables.h` says how to ask and how to add one), the caches of server queries, names |
+| `game/data/` | The tables of the game (`Tables.h` says how to ask and how to add one): the .dbc files, and the rows of newer tables an extension gives (`NewerTables.h`), the caches of server queries, names |
 | `game/entities/` | Objects, units, players, items, game objects, movement, vehicles, their effects, the object manager |
 | `game/network/` | Connection, login, Battle.net, downloads, Warden |
 | `game/sound/`, `game/spells/` | Game sounds; spells, casts and their visuals |

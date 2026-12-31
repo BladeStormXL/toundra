@@ -14,7 +14,7 @@
  * its own columns; a member the file has no column for keeps the value given here.
  */
 struct SpellChainRow {
-    static constexpr Formats::TableFiles FILES = { .stock = "SpellChainEffects", .newer = "SpellChainEffects", .layout = 0x4B046A55 };
+    static constexpr Formats::TableFiles FILES = { .stock = "SpellChainEffects", .newer = "SpellChainEffects", .with = "SpellVisual" };
 
     static constexpr uint32_t MOST_TEXTURES = 3;
     static constexpr uint32_t MOST_NEXT = 11;
@@ -163,66 +163,66 @@ struct SpellChainRow {
     static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
-            { offsetof(SpellChainRow, id), Formats::COLUMN_ID, 1, U32 },
-            { offsetof(SpellChainRow, segmentLength), 0, 1, F32 },
-            { offsetof(SpellChainRow, noiseScale), 1, 1, F32 },
-            { offsetof(SpellChainRow, duration), 3, 1, U32 },
-            { offsetof(SpellChainRow, delay), 4, 1, U32, 16 },
-            { offsetof(SpellChainRow, flags), 5, 1, U32 },
-            { offsetof(SpellChainRow, jointCount), 6, 1, U32, 16 },
-            { offsetof(SpellChainRow, jointOffsetRadius), 7, 1, F32 },
-            { offsetof(SpellChainRow, jointsPerMinorJoint), 8, 1, U32, 8 },
-            { offsetof(SpellChainRow, minorJointsPerMajorJoint), 9, 1, U32, 8 },
-            { offsetof(SpellChainRow, minorJointScale), 10, 1, F32 },
-            { offsetof(SpellChainRow, majorJointScale), 11, 1, F32 },
-            { offsetof(SpellChainRow, jointMoveSpeed), 12, 1, F32 },
-            { offsetof(SpellChainRow, jointSmoothness), 13, 1, F32 },
-            { offsetof(SpellChainRow, minJointJumpTime), 14, 1, F32 },
-            { offsetof(SpellChainRow, maxJointJumpTime), 15, 1, F32 },
-            { offsetof(SpellChainRow, waveHeight), 16, 1, F32 },
-            { offsetof(SpellChainRow, waveFrequency), 17, 1, F32 },
-            { offsetof(SpellChainRow, waveSpeed), 18, 1, F32 },
-            { offsetof(SpellChainRow, minWaveAngle), 19, 1, F32 },
-            { offsetof(SpellChainRow, maxWaveAngle), 20, 1, F32 },
-            { offsetof(SpellChainRow, minWaveSpin), 21, 1, F32 },
-            { offsetof(SpellChainRow, maxWaveSpin), 22, 1, F32 },
-            { offsetof(SpellChainRow, arcHeight), 23, 1, F32 },
-            { offsetof(SpellChainRow, minArcAngle), 24, 1, F32 },
-            { offsetof(SpellChainRow, maxArcAngle), 25, 1, F32 },
-            { offsetof(SpellChainRow, minArcSpin), 26, 1, F32 },
-            { offsetof(SpellChainRow, maxArcSpin), 27, 1, F32 },
-            { offsetof(SpellChainRow, delayBetween), 28, 1, F32 },
-            { offsetof(SpellChainRow, minFlickerOn), 29, 1, F32 },
-            { offsetof(SpellChainRow, maxFlickerOn), 30, 1, F32 },
-            { offsetof(SpellChainRow, minFlickerOff), 31, 1, F32 },
-            { offsetof(SpellChainRow, maxFlickerOff), 32, 1, F32 },
-            { offsetof(SpellChainRow, pulseSpeed), 33, 1, F32 },
-            { offsetof(SpellChainRow, pulseLength), 34, 1, F32 },
-            { offsetof(SpellChainRow, pulseFadeLength), 35, 1, F32 },
-            { offsetof(SpellChainRow, alpha), 36, 1, U32, 8 },
-            { offsetof(SpellChainRow, red), 37, 1, U32, 8 },
-            { offsetof(SpellChainRow, green), 38, 1, U32, 8 },
-            { offsetof(SpellChainRow, blue), 39, 1, U32, 8 },
-            { offsetof(SpellChainRow, blendMode), 40, 1, U32, 8 },
-            { offsetof(SpellChainRow, renderLayer), 41, 1, U32, 8 },
-            { offsetof(SpellChainRow, wavePhase), 42, 1, F32 },
-            { offsetof(SpellChainRow, timePerFlipFrame), 43, 1, F32 },
-            { offsetof(SpellChainRow, variancePerFlipFrame), 44, 1, F32 },
-            { offsetof(SpellChainRow, particleModelFile), 45, 1, U32 },
-            { offsetof(SpellChainRow, startWidth), 46, 1, F32 },
-            { offsetof(SpellChainRow, endWidth), 47, 1, F32 },
-            { offsetof(SpellChainRow, widthCurveId), 48, 1, U32 },
-            { offsetof(SpellChainRow, flipFramesU), 49, 1, U32, 8 },
-            { offsetof(SpellChainRow, flipFramesV), 50, 1, U32, 8 },
-            { offsetof(SpellChainRow, soundKitId), 51, 1, U32 },
-            { offsetof(SpellChainRow, particleScale), 52, 1, F32 },
-            { offsetof(SpellChainRow, particleRate), 53, 1, F32 },
-            { offsetof(SpellChainRow, next), 55, MOST_NEXT, U32, 16 },
-            { offsetof(SpellChainRow, textureSpeedU), 56, MOST_TEXTURES, F32 },
-            { offsetof(SpellChainRow, textureSpeedV), 57, MOST_TEXTURES, F32 },
-            { offsetof(SpellChainRow, textureLengthU), 58, MOST_TEXTURES, F32 },
-            { offsetof(SpellChainRow, textureLengthV), 59, MOST_TEXTURES, F32 },
-            { offsetof(SpellChainRow, textureFile), 60, MOST_TEXTURES, U32 },
+            { "ID", offsetof(SpellChainRow, id), 1, U32 },
+            { "AvgSegLen", offsetof(SpellChainRow, segmentLength), 1, F32 },
+            { "NoiseScale", offsetof(SpellChainRow, noiseScale), 1, F32 },
+            { "SegDuration", offsetof(SpellChainRow, duration), 1, U32 },
+            { "SegDelay", offsetof(SpellChainRow, delay), 1, U32 },
+            { "Flags", offsetof(SpellChainRow, flags), 1, U32 },
+            { "JointCount", offsetof(SpellChainRow, jointCount), 1, U32 },
+            { "JointOffsetRadius", offsetof(SpellChainRow, jointOffsetRadius), 1, F32 },
+            { "JointsPerMinorJoint", offsetof(SpellChainRow, jointsPerMinorJoint), 1, U32 },
+            { "MinorJointsPerMajorJoint", offsetof(SpellChainRow, minorJointsPerMajorJoint), 1, U32 },
+            { "MinorJointScale", offsetof(SpellChainRow, minorJointScale), 1, F32 },
+            { "MajorJointScale", offsetof(SpellChainRow, majorJointScale), 1, F32 },
+            { "JointMoveSpeed", offsetof(SpellChainRow, jointMoveSpeed), 1, F32 },
+            { "JointSmoothness", offsetof(SpellChainRow, jointSmoothness), 1, F32 },
+            { "MinDurationBetweenJointJumps", offsetof(SpellChainRow, minJointJumpTime), 1, F32 },
+            { "MaxDurationBetweenJointJumps", offsetof(SpellChainRow, maxJointJumpTime), 1, F32 },
+            { "WaveHeight", offsetof(SpellChainRow, waveHeight), 1, F32 },
+            { "WaveFreq", offsetof(SpellChainRow, waveFrequency), 1, F32 },
+            { "WaveSpeed", offsetof(SpellChainRow, waveSpeed), 1, F32 },
+            { "MinWaveAngle", offsetof(SpellChainRow, minWaveAngle), 1, F32 },
+            { "MaxWaveAngle", offsetof(SpellChainRow, maxWaveAngle), 1, F32 },
+            { "MinWaveSpin", offsetof(SpellChainRow, minWaveSpin), 1, F32 },
+            { "MaxWaveSpin", offsetof(SpellChainRow, maxWaveSpin), 1, F32 },
+            { "ArcHeight", offsetof(SpellChainRow, arcHeight), 1, F32 },
+            { "MinArcAngle", offsetof(SpellChainRow, minArcAngle), 1, F32 },
+            { "MaxArcAngle", offsetof(SpellChainRow, maxArcAngle), 1, F32 },
+            { "MinArcSpin", offsetof(SpellChainRow, minArcSpin), 1, F32 },
+            { "MaxArcSpin", offsetof(SpellChainRow, maxArcSpin), 1, F32 },
+            { "DelayBetweenEffects", offsetof(SpellChainRow, delayBetween), 1, F32 },
+            { "MinFlickerOnDuration", offsetof(SpellChainRow, minFlickerOn), 1, F32 },
+            { "MaxFlickerOnDuration", offsetof(SpellChainRow, maxFlickerOn), 1, F32 },
+            { "MinFlickerOffDuration", offsetof(SpellChainRow, minFlickerOff), 1, F32 },
+            { "MaxFlickerOffDuration", offsetof(SpellChainRow, maxFlickerOff), 1, F32 },
+            { "PulseSpeed", offsetof(SpellChainRow, pulseSpeed), 1, F32 },
+            { "PulseOnLength", offsetof(SpellChainRow, pulseLength), 1, F32 },
+            { "PulseFadeLength", offsetof(SpellChainRow, pulseFadeLength), 1, F32 },
+            { "Alpha", offsetof(SpellChainRow, alpha), 1, U32 },
+            { "Red", offsetof(SpellChainRow, red), 1, U32 },
+            { "Green", offsetof(SpellChainRow, green), 1, U32 },
+            { "Blue", offsetof(SpellChainRow, blue), 1, U32 },
+            { "BlendMode", offsetof(SpellChainRow, blendMode), 1, U32 },
+            { "RenderLayer", offsetof(SpellChainRow, renderLayer), 1, U32 },
+            { "WavePhase", offsetof(SpellChainRow, wavePhase), 1, F32 },
+            { "TimePerFlipFrame", offsetof(SpellChainRow, timePerFlipFrame), 1, F32 },
+            { "VariancePerFlipFrame", offsetof(SpellChainRow, variancePerFlipFrame), 1, F32 },
+            { "TextureParticleFileDataID", offsetof(SpellChainRow, particleModelFile), 1, U32 },
+            { "StartWidth", offsetof(SpellChainRow, startWidth), 1, F32 },
+            { "EndWidth", offsetof(SpellChainRow, endWidth), 1, F32 },
+            { "WidthScaleCurveID", offsetof(SpellChainRow, widthCurveId), 1, U32 },
+            { "NumFlipFramesU", offsetof(SpellChainRow, flipFramesU), 1, U32 },
+            { "NumFlipFramesV", offsetof(SpellChainRow, flipFramesV), 1, U32 },
+            { "SoundKitID", offsetof(SpellChainRow, soundKitId), 1, U32 },
+            { "ParticleScaleMultiplier", offsetof(SpellChainRow, particleScale), 1, F32 },
+            { "ParticleEmissionRateMultiplier", offsetof(SpellChainRow, particleRate), 1, F32 },
+            { "SpellChainEffectID", offsetof(SpellChainRow, next), MOST_NEXT, U32 },
+            { "TextureCoordScaleU", offsetof(SpellChainRow, textureSpeedU), MOST_TEXTURES, F32 },
+            { "TextureCoordScaleV", offsetof(SpellChainRow, textureSpeedV), MOST_TEXTURES, F32 },
+            { "TextureRepeatLengthU", offsetof(SpellChainRow, textureLengthU), MOST_TEXTURES, F32 },
+            { "TextureRepeatLengthV", offsetof(SpellChainRow, textureLengthV), MOST_TEXTURES, F32 },
+            { "TextureFileDataID", offsetof(SpellChainRow, textureFile), MOST_TEXTURES, U32 },
         };
         return COLUMNS;
     }
@@ -230,7 +230,7 @@ struct SpellChainRow {
 
 /** The beam of a newer kit: a chain with ends of its own. */
 struct BeamEffectRow {
-    static constexpr Formats::TableFiles FILES = { .newer = "BeamEffect", .layout = 0x26B15341, .with = "SpellVisual" };
+    static constexpr Formats::TableFiles FILES = { .newer = "BeamEffect", .with = "SpellVisual" };
 
     enum Flags : uint32_t {
         FLAG_LASTS = 0x1,           ///< until its event ends, else as long as its chain says
@@ -257,17 +257,17 @@ struct BeamEffectRow {
     static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
-            { offsetof(BeamEffectRow, id), Formats::COLUMN_ID, 1, U32 },
-            { offsetof(BeamEffectRow, chainId), 0, 1, U32 },
-            { offsetof(BeamEffectRow, sourceMinDistance), 1, 1, F32 },
-            { offsetof(BeamEffectRow, fixedLength), 2, 1, F32 },
-            { offsetof(BeamEffectRow, flags), 3, 1, U32 },
-            { offsetof(BeamEffectRow, sourceMatrixId), 4, 1, U32 },
-            { offsetof(BeamEffectRow, destinationMatrixId), 5, 1, U32 },
-            { offsetof(BeamEffectRow, sourceAttachment), 6, 1, I32, 8 },
-            { offsetof(BeamEffectRow, destinationAttachment), 7, 1, I32, 8 },
-            { offsetof(BeamEffectRow, sourcePositionerId), 8, 1, U32 },
-            { offsetof(BeamEffectRow, destinationPositionerId), 9, 1, U32 },
+            { "ID", offsetof(BeamEffectRow, id), 1, U32 },
+            { "BeamID", offsetof(BeamEffectRow, chainId), 1, U32 },
+            { "SourceMinDistance", offsetof(BeamEffectRow, sourceMinDistance), 1, F32 },
+            { "FixedLength", offsetof(BeamEffectRow, fixedLength), 1, F32 },
+            { "Flags", offsetof(BeamEffectRow, flags), 1, U32 },
+            { "SourceOffset", offsetof(BeamEffectRow, sourceMatrixId), 1, U32 },
+            { "DestOffset", offsetof(BeamEffectRow, destinationMatrixId), 1, U32 },
+            { "SourceAttachID", offsetof(BeamEffectRow, sourceAttachment), 1, I32 },
+            { "DestAttachID", offsetof(BeamEffectRow, destinationAttachment), 1, I32 },
+            { "SourcePositionerID", offsetof(BeamEffectRow, sourcePositionerId), 1, U32 },
+            { "DestPositionerID", offsetof(BeamEffectRow, destinationPositionerId), 1, U32 },
         };
         return COLUMNS;
     }
@@ -275,7 +275,7 @@ struct BeamEffectRow {
 
 /** A place from another: a way, a turn and a size. */
 struct TransformMatrixRow {
-    static constexpr Formats::TableFiles FILES = { .newer = "TransformMatrix", .layout = 0x45999148, .with = "SpellVisual" };
+    static constexpr Formats::TableFiles FILES = { .newer = "TransformMatrix", .with = "SpellVisual" };
 
     uint32_t id = 0;
     float position[3] = {};
@@ -287,12 +287,12 @@ struct TransformMatrixRow {
     static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
-            { offsetof(TransformMatrixRow, id), Formats::COLUMN_ID, 1, U32 },
-            { offsetof(TransformMatrixRow, position), 0, 3, F32 },
-            { offsetof(TransformMatrixRow, yaw), 1, 1, F32 },
-            { offsetof(TransformMatrixRow, pitch), 2, 1, F32 },
-            { offsetof(TransformMatrixRow, roll), 3, 1, F32 },
-            { offsetof(TransformMatrixRow, scale), 4, 1, F32 },
+            { "ID", offsetof(TransformMatrixRow, id), 1, U32 },
+            { "Pos", offsetof(TransformMatrixRow, position), 3, F32 },
+            { "Yaw", offsetof(TransformMatrixRow, yaw), 1, F32 },
+            { "Pitch", offsetof(TransformMatrixRow, pitch), 1, F32 },
+            { "Roll", offsetof(TransformMatrixRow, roll), 1, F32 },
+            { "Scale", offsetof(TransformMatrixRow, scale), 1, F32 },
         };
         return COLUMNS;
     }

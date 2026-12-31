@@ -2,6 +2,7 @@
 #include <cstring>
 #include <functional>
 #include "engine/storm/storm.h"
+#include "game/data/NewerTables.h"
 #include "game/data/Tables.h"
 #include "game/data/dbc/StockTables.h"
 #include "game/data/records/SpellRec.h"
@@ -114,7 +115,7 @@ namespace ExtensionTables {
     static bool s_isGiving;
 
     static int ApiUseNewer(const char* name, int use) {
-        return OnMainThread() && name && Tables::UseNewer(name, use != 0);
+        return OnMainThread() && name && NewerTables::Use(name, use != 0);
     }
 
     static int ApiSetGiver(void (*fn)()) {
@@ -190,7 +191,7 @@ namespace ExtensionTables {
     void RowsForget() {
         s_giver = nullptr;
         AskedSpells::SetGiver(nullptr, nullptr);
-        Tables::UseEveryNewer();
+        NewerTables::UseEvery();
         StopServing();
     }
 

@@ -45,11 +45,24 @@ struct SpellCost {
     int32_t powerType = 0;
     int32_t cost = 0;
     int32_t costPerLevel = 0;
-    int32_t costPercent = 0; // of the base power
+    float costPercent = 0.0f; // of the base power: OfBase
     int32_t perSecond = 0;
     int32_t perSecondPerLevel = 0;
     int32_t requiredAura = 0; // the spell whose aura the caster needs for this cost to count; 0: it always does
     const char* text = "";    // the name of the text of the interface for a power the client has no name for
+
+    /// How much costPercent is of a base power, without the part after the point.
+    int32_t OfBase(int32_t base) const;
+};
+
+/// One of the visuals a spell chooses from. A spell of the 3.3.5 file has none.
+struct SpellVisualChoice {
+    static constexpr uint32_t CONDITIONS = 4;
+
+    int32_t visual = 0;                  // a SpellVisualRow
+    int32_t priority = 0;
+    float weight = 0.0f;                 // beside the others of the same priority
+    uint32_t conditions[CONDITIONS] = {}; // by the kinds the extension that answers for them knows, from the first; 0: none
 };
 
 class SpellRec {
@@ -244,6 +257,12 @@ class SpellRec {
     /// What it costs, in the order the costs are looked at; one at least. Which of them count depends on the caster: Spell_C_GetCost.
     uint32_t CostCount() const;
     SpellCost Cost(uint32_t place) const;
+
+    /// The visuals it chooses from, the highest priority first; none: the ones of m_spellVisualID alone. ChosenVisuals.h chooses.
+    std::span<const SpellVisualChoice> VisualChoices() const;
+
+    /// The text that defines the $<name> of its other texts; null: it has none.
+    const char* DescriptionVariables() const;
 
     /// The path of its icon, or the number of its file in digits; null: it has none. `isActive`: the one it shows while it is on, when
     /// it has another for that.

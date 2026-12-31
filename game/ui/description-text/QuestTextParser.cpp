@@ -5,7 +5,6 @@
 #include "engine/math/cmath.h"
 #include "game/data/cache/DBCacheInstances.h"
 #include "game/data/records/AreaTableRec.h"
-#include "game/data/records/SpellDescriptionVariablesRec.h"
 #include "game/data/records/SpellItemEnchantmentRec.h"
 #include "game/data/records/SpellRadiusRec.h"
 #include "game/data/records/SpellRangeRec.h"
@@ -58,8 +57,6 @@
 static int32_t s_lastNumber;
 
 TSGrowableArray<SpellVariables> s_spellVariables;
-
-static CFormula s_mathState;
 
 static int32_t SpellParserReplaceText(const SpellRec* spell, char* buffer, uint32_t size, int32_t parsePet, int32_t parseUnit, int32_t spellLevel, int32_t scale, int32_t noModifiers, const char** cursor);
 
@@ -241,16 +238,20 @@ static int32_t SpellParserVerifyConditional(const char* text, const char** trueS
         return 0;
     }
 
-    if ((*trueEnd)[1] == '?') {
-        *elseText = *trueEnd + 2;
+    *elseText = (*trueEnd)[1] == '?' ? *trueEnd + 2 : nullptr;
+    const char* last = *trueEnd;
 
-        const char* nestedStart;
-        const char* nestedEnd;
-        const char* nestedElse;
-        return SpellParserVerifyConditional(*elseText, &nestedStart, &nestedEnd, &nestedElse, falseStart, falseEnd);
+    // The false branch is behind the last of the conditions that follow one another.
+    while (last[1] == '?') {
+        const char* next = SStrChr(last + 2, '[');
+        last = next ? SStrChr(next, ']') : nullptr;
+
+        if (!last) {
+            return 0;
+        }
     }
 
-    *falseStart = SStrChr(*trueEnd, '[');
+    *falseStart = SStrChr(last, '[');
 
     if (!*falseStart) {
         return 0;
@@ -345,14 +346,8 @@ static void PackExpression(char* buffer, uint32_t size, SpellVariables expressio
 }
 
 static int32_t SpellParserVariable(char* buffer, uint32_t size, const char** cursor, const char* end, int32_t scale, int32_t parsePet) {
-    char name[16];
-    int32_t length = end - *cursor;
-
-    if (length > 15) {
-        length = 15;
-    }
-
-    SStrCopy(name, *cursor + 1, length);
+    char name[sizeof(SpellVariables::m_name)];
+    SStrCopy(name, *cursor + 1, std::min<size_t>(end - *cursor, sizeof(name)));
 
     for (uint32_t i = 0; i < s_spellVariables.m_count; i++) {
         if (!SStrCmp(s_spellVariables.m_data[i].m_name, name, STORM_MAX_STR)) {
@@ -831,13 +826,11 @@ float CFormula::Evaluate(const SpellRec* spell, int32_t spellLevel, int32_t scal
         }
     }
 
-    float result = 0.0f;
-
-    if (this->m_status == STATUS_OK) {
-        result = stack.Pop();
+    if (stack.IsOverflown()) {
+        this->m_status = STATUS_ERROR;
     }
 
-    return result;
+    return this->m_status == STATUS_OK ? stack.Pop() : 0.0f;
 }
 
 static bool SpellParserGetCondition(const char** cursor) {
@@ -971,15 +964,17 @@ static int32_t SpellParserExpression(const SpellRec* spell, SpellVariables* resu
         }
     }
 
-    if (!s_mathState.Compile("TomT", expression)) {
+    CFormula formula;
+
+    if (!formula.Compile("TomT", expression)) {
         return 0;
     }
 
-    result->m_value = s_mathState.Evaluate(spell, spellLevel, scale, parseUnit, parsePet, noModifiers);
-    result->m_kinds = s_mathState.GetKinds();
-    result->m_effects = s_mathState.GetEffects();
+    result->m_value = formula.Evaluate(spell, spellLevel, scale, parseUnit, parsePet, noModifiers);
+    result->m_kinds = formula.GetKinds();
+    result->m_effects = formula.GetEffects();
 
-    if (!s_mathState.IsValid()) {
+    if (!formula.IsValid()) {
         return 0;
     }
 
@@ -989,16 +984,17 @@ static int32_t SpellParserExpression(const SpellRec* spell, SpellVariables* resu
 }
 
 static void SpellParserVariableExpression(const SpellRec* spell, const char* name, uint32_t nameLength, int32_t parsePet, int32_t parseUnit, int32_t spellLevel, int32_t scale, int32_t noModifiers, const char** cursor, const char* end) {
-    SpellVariables* variable = s_spellVariables.New();
+    // To read it may ask an extension for another spell: no place of the list is held meanwhile.
+    SpellVariables read = {};
 
-    if (!variable) {
+    if (!SpellParserExpression(spell, &read, parsePet, parseUnit, spellLevel, scale, noModifiers, cursor, end)) {
         return;
     }
 
-    *variable = {};
+    SStrCopy(read.m_name, name, nameLength);
 
-    if (SpellParserExpression(spell, variable, parsePet, parseUnit, spellLevel, scale, noModifiers, cursor, end)) {
-        SStrCopy(variable->m_name, name, nameLength);
+    if (SpellVariables* variable = s_spellVariables.New()) {
+        *variable = read;
     }
 }
 
@@ -1007,43 +1003,41 @@ static int32_t SpellParserParseSubText(const SpellRec* spell, char* buffer, uint
 static int32_t SpellParserConditional(const SpellRec* spell, char* buffer, uint32_t size, int32_t parsePet, int32_t parseUnit, int32_t spellLevel, int32_t scale, int32_t noModifiers, const char** cursor, int32_t variables) {
     char text[1024];
     int32_t failed = 0;
-
-    while (**cursor == ' ') {
-        (*cursor)++;
-    }
-
-    if (!**cursor) {
-        return 1;
-    }
-
-    const char* trueStart;
-    const char* trueEnd;
-    const char* elseText = nullptr;
     const char* falseStart;
-    const char* falseEnd;
+    const char* falseEnd = nullptr;
+    const char* start = nullptr;
+    const char* stop = nullptr;
 
-    if (!SpellParserVerifyConditional(*cursor, &trueStart, &trueEnd, &elseText, &falseStart, &falseEnd)) {
-        return 1;
-    }
-
-    const char* start;
-    const char* stop;
-
-    if (SpellParserParseConditional(cursor, trueStart)) {
-        start = trueStart + 1;
-        stop = trueEnd;
-    } else {
-        if (elseText) {
-            int32_t result = SpellParserConditional(spell, buffer, size, parsePet, parseUnit, spellLevel, scale, noModifiers, &elseText, variables);
-            *cursor = elseText;
-            return result;
+    // One condition after another, "?a[..]?b[..][..]", up to the first that holds.
+    while (!start) {
+        while (**cursor == ' ') {
+            (*cursor)++;
         }
 
-        stop = falseEnd;
-        start = falseStart + 1;
+        if (!**cursor) {
+            return 1;
+        }
+
+        const char* trueStart;
+        const char* trueEnd;
+        const char* elseText;
+
+        if (!SpellParserVerifyConditional(*cursor, &trueStart, &trueEnd, &elseText, &falseStart, &falseEnd)) {
+            return 1;
+        }
+
+        if (SpellParserParseConditional(cursor, trueStart)) {
+            start = trueStart + 1;
+            stop = trueEnd;
+        } else if (elseText) {
+            *cursor = elseText;
+        } else {
+            start = falseStart + 1;
+            stop = falseEnd;
+        }
     }
 
-    int32_t length = stop - start + 1;
+    const int32_t length = std::min<int32_t>(stop - start + 1, sizeof(text) - 1);
     SStrCopy(text, start, length);
     text[length] = '\0';
     const char* dollar = SStrChr(text, '$');
@@ -1087,8 +1081,13 @@ static void SpellParserVariables(const SpellRec* spell, int32_t parsePet, int32_
         const char* equals = SStrChr(name, '=');
 
         if (equals) {
-            int32_t length = equals - name + 1;
-            uint32_t nameLength = length <= 15 ? length : 15;
+            const char* nameEnd = equals;
+
+            while (nameEnd > name && nameEnd[-1] == ' ') {
+                nameEnd--;
+            }
+
+            const uint32_t nameLength = std::min<size_t>(nameEnd - name + 1, sizeof(SpellVariables::m_name));
             *cursor = SStrChr(*cursor, '$');
 
             if (!*cursor) {
@@ -1637,10 +1636,8 @@ int32_t SpellParserParseText(const SpellRec* spell, char* buffer, uint32_t size,
         spellLevel = Spell_C_GetSpellLevel(spell, parsePet, parseUnit);
     }
 
-    const SpellDescriptionVariablesRec* variables = g_table<SpellDescriptionVariablesRec>.Find(spell->m_descriptionVariablesID);
-
-    if (variables) {
-        const char* cursor = SStrChr(variables->m_variables, '$');
+    if (const char* const variables = spell->DescriptionVariables()) {
+        const char* cursor = SStrChr(variables, '$');
         SpellParserVariables(spell, parsePet, parseUnit, spellLevel, scale, noModifiers, &cursor);
     }
 

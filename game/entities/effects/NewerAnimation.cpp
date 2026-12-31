@@ -219,7 +219,7 @@ void Next(CEffect& effect) {
     }
 
     if (!next && segment.loopToSegment != Segment::NO_SEGMENT && !Once(effect)) {
-        const auto loop = std::find_if(segments.begin(), segments.end(), [&](const Segment* row) { return row->orderIndex == segment.loopToSegment; });
+        const auto loop = std::find_if(segments.begin(), segments.end(), [&](const Segment* row) { return static_cast<int32_t>(row->orderIndex) == segment.loopToSegment; });
         next = loop != segments.end() ? *loop : nullptr;
     }
 

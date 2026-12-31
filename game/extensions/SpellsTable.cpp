@@ -17,8 +17,8 @@
 #include "game/ui/description-text/QuestTextParser.h"
 #include "game/ui/framework/ScriptEvents.h"
 
-// The table "spells": the text of a spell, the tools the player holds without an item for them, and what the distance and a
-// step change in a fight. The spells that replace others and the charges have files of their own.
+// The table "spells": the text of a spell, the tools the player holds without an item for them, what the distance and a step
+// change in a fight, and the conditions of the visuals. The spells that replace others and the charges have files of their own.
 
 namespace ExtensionTables {
     // ---- The text
@@ -190,8 +190,46 @@ namespace ExtensionTables {
         return 1;
     }
 
+    // ---- The conditions of the visuals
+
+    static int (*s_visualCondition)(uint32_t kind, uint32_t condition, uint64_t caster, uint64_t viewer);
+
+    struct ConditionCall {
+        uint32_t kind;
+        uint32_t condition;
+        uint64_t caster;
+        bool holds;
+    };
+
+    static void ConditionBody(void* user) {
+        ConditionCall* call = static_cast<ConditionCall*>(user);
+        call->holds = s_visualCondition(call->kind, call->condition, call->caster, ClntObjMgrGetActivePlayer().m_guid) == 1;
+    }
+
+    bool VisualConditionHolds(uint32_t kind, uint32_t condition, WOWGUID caster) {
+        if (!s_visualCondition || !OnMainThread()) {
+            return false;
+        }
+
+        ConditionCall call = { kind, condition, caster.m_guid, false };
+        // The unit is in the middle of what starts its cast or its aura.
+        const RefusingMainThread refusing;
+        RunFunction("spells", "set_visual_condition", ConditionBody, &call);
+        return call.holds;
+    }
+
+    static int ApiSetVisualCondition(int (*fn)(uint32_t kind, uint32_t condition, uint64_t caster, uint64_t viewer)) {
+        if (!OnMainThread()) {
+            return 0;
+        }
+
+        s_visualCondition = fn;
+        return 1;
+    }
+
     void SpellsForget() {
         StopServing();
+        s_visualCondition = nullptr;
         g_heldTools = 0;
         TakeAttackPolicy(0);
         ReplacementsForget();
@@ -209,5 +247,6 @@ namespace ExtensionTables {
         ApiSetAttackPolicy,
         ApiSetCharges,
         ApiCharges,
+        ApiSetVisualCondition,
     };
 }

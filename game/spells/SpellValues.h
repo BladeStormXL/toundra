@@ -19,9 +19,11 @@ struct SpellValues {
     std::vector<SpellEffect> effects; ///< by their places, up to the last one it has
     std::vector<std::optional<SpellRadiusRec>> radii; ///< one for each of the effects
     std::vector<SpellCost> costs;     ///< in the order they are looked at; one at least, the first of which is in the record too
+    std::vector<SpellVisualChoice> visuals; ///< the highest priority first
     std::optional<SpellCastTimesRec> castTime;
     std::optional<SpellDurationRec> duration;
     std::optional<SpellRangeRec> range;
+    const char* descriptionVariables = ""; ///< empty: the text is that of the row of the record
     // The numbers of files in digits; empty: the icons are those of the numbers in the record.
     std::string icon;
     std::string activeIcon;

@@ -84,7 +84,7 @@ enum LIQUID_MATERIAL_ID : int32_t {
 
 /** A kind of liquid: its look, its sound and what it does to the light of who is in it. */
 struct LiquidTypeRow {
-    static constexpr Formats::TableFiles FILES = { .stock = "LiquidType", .newer = "LiquidType", .layout = 0xD1ECEEC9 };
+    static constexpr Formats::TableFiles FILES = { .stock = "LiquidType", .newer = "LiquidType" };
 
     uint32_t id = 0;
     const char* name = "";
@@ -105,7 +105,6 @@ struct LiquidTypeRow {
     uint32_t particleTexSlots = 0;
     uint32_t materialId = 0;
     uint32_t minimapColor = 0;
-    uint32_t frameCount[6] = {};
     /// The 3.3.5 file has the first two.
     uint32_t color[3] = {};
     /// The 3.3.5 file has the first eighteen.
@@ -116,28 +115,27 @@ struct LiquidTypeRow {
     static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
-            { offsetof(LiquidTypeRow, id), Formats::COLUMN_ID, 1, U32 },
-            { offsetof(LiquidTypeRow, name), 0, 1, Text },
-            { offsetof(LiquidTypeRow, texture), 1, 6, Text },
-            { offsetof(LiquidTypeRow, flags), 2, 1, U32 },
-            { offsetof(LiquidTypeRow, soundBank), 3, 1, U32 },
-            { offsetof(LiquidTypeRow, soundId), 4, 1, U32 },
-            { offsetof(LiquidTypeRow, spellId), 5, 1, U32 },
-            { offsetof(LiquidTypeRow, maxDarkenDepth), 6, 1, F32 },
-            { offsetof(LiquidTypeRow, fogDarkenIntensity), 7, 1, F32 },
-            { offsetof(LiquidTypeRow, ambDarkenIntensity), 8, 1, F32 },
-            { offsetof(LiquidTypeRow, dirDarkenIntensity), 9, 1, F32 },
-            { offsetof(LiquidTypeRow, lightId), 10, 1, U32 },
-            { offsetof(LiquidTypeRow, particleScale), 11, 1, F32 },
-            { offsetof(LiquidTypeRow, particleMovement), 12, 1, U32 },
-            { offsetof(LiquidTypeRow, particleTexSlots), 13, 1, U32 },
-            { offsetof(LiquidTypeRow, materialId), 14, 1, U32 },
-            { offsetof(LiquidTypeRow, minimapColor), 15, 1, U32 },
-            { offsetof(LiquidTypeRow, frameCount), 16, 6, U32 },
-            { offsetof(LiquidTypeRow, color), 17, 3, U32 },
-            { offsetof(LiquidTypeRow, floats), 18, 38, F32 },
-            { offsetof(LiquidTypeRow, ints), 19, 4, U32 },
-            { offsetof(LiquidTypeRow, coefficients), 20, 4, F32 },
+            { "ID", offsetof(LiquidTypeRow, id), 1, U32 },
+            { "Name", offsetof(LiquidTypeRow, name), 1, Text },
+            { "Texture", offsetof(LiquidTypeRow, texture), 6, Text },
+            { "Flags", offsetof(LiquidTypeRow, flags), 1, U32 },
+            { "SoundBank", offsetof(LiquidTypeRow, soundBank), 1, U32 },
+            { "SoundID", offsetof(LiquidTypeRow, soundId), 1, U32 },
+            { "SpellID", offsetof(LiquidTypeRow, spellId), 1, U32 },
+            { "MaxDarkenDepth", offsetof(LiquidTypeRow, maxDarkenDepth), 1, F32 },
+            { "FogDarkenIntensity", offsetof(LiquidTypeRow, fogDarkenIntensity), 1, F32 },
+            { "AmbDarkenIntensity", offsetof(LiquidTypeRow, ambDarkenIntensity), 1, F32 },
+            { "DirDarkenIntensity", offsetof(LiquidTypeRow, dirDarkenIntensity), 1, F32 },
+            { "LightID", offsetof(LiquidTypeRow, lightId), 1, U32 },
+            { "ParticleScale", offsetof(LiquidTypeRow, particleScale), 1, F32 },
+            { "ParticleMovement", offsetof(LiquidTypeRow, particleMovement), 1, U32 },
+            { "ParticleTexSlots", offsetof(LiquidTypeRow, particleTexSlots), 1, U32 },
+            { "MaterialID", offsetof(LiquidTypeRow, materialId), 1, U32 },
+            { "MinimapStaticCol", offsetof(LiquidTypeRow, minimapColor), 1, U32 },
+            { "Color", offsetof(LiquidTypeRow, color), 3, U32 },
+            { "Float", offsetof(LiquidTypeRow, floats), 38, F32 },
+            { "Int", offsetof(LiquidTypeRow, ints), 4, U32 },
+            { "Coefficient", offsetof(LiquidTypeRow, coefficients), 4, F32 },
         };
         return COLUMNS;
     }
@@ -168,7 +166,7 @@ struct LiquidTypeRow {
 
 /** A liquid as a tile of the newer maps names it: a kind of liquid and how it flows. The 3.3.5 client has no such table. */
 struct LiquidObjectRow {
-    static constexpr Formats::TableFiles FILES = { .newer = "LiquidObject", .layout = 0xCB0D39E8 };
+    static constexpr Formats::TableFiles FILES = { .newer = "LiquidObject", .with = "LiquidType" };
 
     uint32_t id = 0;
     float flowDirection = 0.0f;
@@ -180,12 +178,12 @@ struct LiquidObjectRow {
     static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
-            { offsetof(LiquidObjectRow, id), Formats::COLUMN_ID, 1, U32 },
-            { offsetof(LiquidObjectRow, flowDirection), 0, 1, F32 },
-            { offsetof(LiquidObjectRow, flowSpeed), 1, 1, F32 },
-            { offsetof(LiquidObjectRow, liquidTypeId), 2, 1, U32 },
-            { offsetof(LiquidObjectRow, fishable), 3, 1, U32 },
-            { offsetof(LiquidObjectRow, reflection), 4, 1, U32 },
+            { "ID", offsetof(LiquidObjectRow, id), 1, U32 },
+            { "FlowDirection", offsetof(LiquidObjectRow, flowDirection), 1, F32 },
+            { "FlowSpeed", offsetof(LiquidObjectRow, flowSpeed), 1, F32 },
+            { "LiquidTypeID", offsetof(LiquidObjectRow, liquidTypeId), 1, U32 },
+            { "Fishable", offsetof(LiquidObjectRow, fishable), 1, U32 },
+            { "Reflection", offsetof(LiquidObjectRow, reflection), 1, U32 },
         };
         return COLUMNS;
     }
@@ -193,7 +191,7 @@ struct LiquidObjectRow {
 
 /** How the surface of a kind of liquid is drawn: what its vertices hold. */
 struct LiquidMaterialRow {
-    static constexpr Formats::TableFiles FILES = { .stock = "LiquidMaterial", .newer = "LiquidMaterial", .layout = 0x98E5D7AA };
+    static constexpr Formats::TableFiles FILES = { .stock = "LiquidMaterial", .newer = "LiquidMaterial", .with = "LiquidType", .neededBy = "LiquidType" };
 
     /// Of flags: the liquid is there for the eye alone, as a fog is. No row of the 3.3.5 file has it.
     static constexpr uint32_t FLAG_SEEN_ONLY = 0x2;
@@ -205,9 +203,9 @@ struct LiquidMaterialRow {
     static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
-            { offsetof(LiquidMaterialRow, id), Formats::COLUMN_ID, 1, U32 },
-            { offsetof(LiquidMaterialRow, flags), 0, 1, U32 },
-            { offsetof(LiquidMaterialRow, vertexFormat), 1, 1, I32, 8 },
+            { "ID", offsetof(LiquidMaterialRow, id), 1, U32 },
+            { "Flags", offsetof(LiquidMaterialRow, flags), 1, U32 },
+            { "LVF", offsetof(LiquidMaterialRow, vertexFormat), 1, I32 },
         };
         return COLUMNS;
     }

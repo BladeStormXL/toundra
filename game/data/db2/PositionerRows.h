@@ -13,7 +13,7 @@
 
 /** Where a model stands: the first of its states. */
 struct PositionerRow {
-    static constexpr Formats::TableFiles FILES = { .newer = "Positioner", .layout = 0xE0D4FD55, .with = "SpellVisual" };
+    static constexpr Formats::TableFiles FILES = { .newer = "Positioner", .with = "SpellVisual" };
 
     uint32_t id = 0;
     /// A PositionerStateRow.
@@ -25,11 +25,11 @@ struct PositionerRow {
     static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
-            { offsetof(PositionerRow, id), Formats::COLUMN_ID, 1, U32 },
-            { offsetof(PositionerRow, firstStateId), 0, 1, U32, 16 },
-            { offsetof(PositionerRow, flags), 1, 1, U32, 8 },
-            { offsetof(PositionerRow, startLife), 2, 1, F32 },
-            { offsetof(PositionerRow, startLifePercent), 3, 1, U32, 8 },
+            { "ID", offsetof(PositionerRow, id), 1, U32 },
+            { "FirstStateID", offsetof(PositionerRow, firstStateId), 1, U32 },
+            { "Flags", offsetof(PositionerRow, flags), 1, U32 },
+            { "StartLife", offsetof(PositionerRow, startLife), 1, F32 },
+            { "StartLifePercent", offsetof(PositionerRow, startLifePercent), 1, U32 },
         };
         return COLUMNS;
     }
@@ -37,7 +37,7 @@ struct PositionerRow {
 
 /** One state of a positioner, in force until the next one. */
 struct PositionerStateRow {
-    static constexpr Formats::TableFiles FILES = { .newer = "PositionerState", .layout = 0x9CDFBF30, .with = "SpellVisual" };
+    static constexpr Formats::TableFiles FILES = { .newer = "PositionerState", .with = "Positioner", .neededBy = "Positioner" };
 
     /// A flag: the place is taken once, in the world. In the data at hand it is on what is cast and stays on the ground. 0x2
     /// and 0x4 say the same of the turn and of the size, and are not read.
@@ -59,15 +59,15 @@ struct PositionerStateRow {
     static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
-            { offsetof(PositionerStateRow, id), Formats::COLUMN_ID, 1, U32 },
-            { offsetof(PositionerStateRow, nextStateId), 0, 1, U32, 16 },
-            { offsetof(PositionerStateRow, transformMatrixId), 1, 1, U32, 16 },
-            { offsetof(PositionerStateRow, placeEntryId), 2, 1, U32, 16 },
-            { offsetof(PositionerStateRow, turnEntryId), 3, 1, U32, 16 },
-            { offsetof(PositionerStateRow, sizeEntryId), 4, 1, U32, 16 },
-            { offsetof(PositionerStateRow, flags), 5, 1, U32 },
-            { offsetof(PositionerStateRow, endLife), 6, 1, F32 },
-            { offsetof(PositionerStateRow, endLifePercent), 7, 1, U32, 8 },
+            { "ID", offsetof(PositionerStateRow, id), 1, U32 },
+            { "NextStateID", offsetof(PositionerStateRow, nextStateId), 1, U32 },
+            { "TransformMatrixID", offsetof(PositionerStateRow, transformMatrixId), 1, U32 },
+            { "PosEntryID", offsetof(PositionerStateRow, placeEntryId), 1, U32 },
+            { "RotEntryID", offsetof(PositionerStateRow, turnEntryId), 1, U32 },
+            { "ScaleEntryID", offsetof(PositionerStateRow, sizeEntryId), 1, U32 },
+            { "Flags", offsetof(PositionerStateRow, flags), 1, U32 },
+            { "EndLife", offsetof(PositionerStateRow, endLife), 1, F32 },
+            { "EndLifePercent", offsetof(PositionerStateRow, endLifePercent), 1, U32 },
         };
         return COLUMNS;
     }
@@ -75,7 +75,7 @@ struct PositionerStateRow {
 
 /** A place, a turn or a size: from one point, or from one point to another. */
 struct PositionerEntryRow {
-    static constexpr Formats::TableFiles FILES = { .newer = "PositionerStateEntry", .layout = 0x855AA6BC, .with = "SpellVisual" };
+    static constexpr Formats::TableFiles FILES = { .newer = "PositionerStateEntry", .with = "PositionerState", .neededBy = "PositionerState" };
 
     /// What the entry says, in entryType. A state names one of each.
     static constexpr int32_t TYPE_PLACE = 0;
@@ -118,18 +118,18 @@ struct PositionerEntryRow {
     static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
-            { offsetof(PositionerEntryRow, id), Formats::COLUMN_ID, 1, U32 },
-            { offsetof(PositionerEntryRow, paramA), 0, 1, F32 },
-            { offsetof(PositionerEntryRow, paramB), 1, 1, F32 },
-            { offsetof(PositionerEntryRow, curveId), 2, 1, U32 },
-            { offsetof(PositionerEntryRow, sourceValueType), 3, 1, I32, 8 },
-            { offsetof(PositionerEntryRow, sourceValue), 4, 1, I32, 16 },
-            { offsetof(PositionerEntryRow, destinationValueType), 5, 1, I32, 8 },
-            { offsetof(PositionerEntryRow, destinationValue), 6, 1, I32, 16 },
-            { offsetof(PositionerEntryRow, entryType), 7, 1, I32, 8 },
-            { offsetof(PositionerEntryRow, style), 8, 1, I32, 8 },
-            { offsetof(PositionerEntryRow, sourceType), 9, 1, I32, 8 },
-            { offsetof(PositionerEntryRow, destinationType), 10, 1, I32, 8 },
+            { "ID", offsetof(PositionerEntryRow, id), 1, U32 },
+            { "ParamA", offsetof(PositionerEntryRow, paramA), 1, F32 },
+            { "ParamB", offsetof(PositionerEntryRow, paramB), 1, F32 },
+            { "CurveID", offsetof(PositionerEntryRow, curveId), 1, U32 },
+            { "SrcValType", offsetof(PositionerEntryRow, sourceValueType), 1, I32 },
+            { "SrcVal", offsetof(PositionerEntryRow, sourceValue), 1, I32 },
+            { "DstValType", offsetof(PositionerEntryRow, destinationValueType), 1, I32 },
+            { "DstVal", offsetof(PositionerEntryRow, destinationValue), 1, I32 },
+            { "EntryType", offsetof(PositionerEntryRow, entryType), 1, I32 },
+            { "Style", offsetof(PositionerEntryRow, style), 1, I32 },
+            { "SrcType", offsetof(PositionerEntryRow, sourceType), 1, I32 },
+            { "DstType", offsetof(PositionerEntryRow, destinationType), 1, I32 },
         };
         return COLUMNS;
     }

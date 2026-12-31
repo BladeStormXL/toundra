@@ -6,6 +6,7 @@
 #include <windows.h>
 #include "engine/math/C3Vector.h"
 #include "engine/models/M2Model.h"
+#include "engine/platform/TimeManager.h"
 #include "engine/storm/storm.h"
 #include "game/data/db2/Animations.h"
 #include "game/data/db2/CreatureRows.h"
@@ -601,6 +602,19 @@ void Units::SetBoneSequenceTimeRecursive(Unit unit, CM2Model* model, uint32_t bo
             Units::SetBoneSequenceTimeRecursive(other, other->GetObjectModel(), boneId, time, TRUE);
         }
     }
+}
+
+void Units::HoldPose(Unit unit, CM2Model* model, float second) {
+    if (second > 0.0f) {
+        const uint32_t animId = model == Units::Mount(unit).m_model ? Units::GetCurrentTorsoAnimId(unit) : Units::GetTorsoSequenceId(unit);
+        M2SequenceInfo info;
+        info.Clear();
+        model->GetSequenceInfo(animId, 0, info);
+        const uint32_t time = std::min<uint32_t>(static_cast<uint32_t>(second * TIME_MILLISECONDS_PER_SECOND_FLOAT), info.m_duration);
+        Units::SetBoneSequenceTimeRecursive(unit, model, M2_KEY_BONE_NONE, time, FALSE);
+    }
+
+    Units::UpdateBoneSequenceFlags(unit, model, TRUE, FALSE);
 }
 
 void Units::UpdateBoneSequenceFlags(Unit unit, CM2Model* model, BOOL freeze, BOOL force) {

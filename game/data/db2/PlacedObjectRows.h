@@ -12,7 +12,7 @@
 
 /** An object of a map: where it stands, what it looks like, and who sees it. */
 struct PlacedObjectRow {
-    static constexpr Formats::TableFiles FILES = { .newer = "GameObjects", .layout = 0x44BD453C };
+    static constexpr Formats::TableFiles FILES = { .newer = "GameObjects" };
 
     enum TYPE : uint32_t {
         /// An object that does nothing when it is used. The other types are the types of the game objects of a server.
@@ -63,17 +63,17 @@ struct PlacedObjectRow {
     static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
-            { offsetof(PlacedObjectRow, position), 1, 3, F32 },
-            { offsetof(PlacedObjectRow, rotation), 2, 4, F32 },
-            { offsetof(PlacedObjectRow, id), Formats::COLUMN_ID, 1, U32 },
-            { offsetof(PlacedObjectRow, map), 4, 1, U32 },
-            { offsetof(PlacedObjectRow, display), 5, 1, U32 },
-            { offsetof(PlacedObjectRow, scale), 7, 1, F32 },
-            { offsetof(PlacedObjectRow, type), 8, 1, U32 },
-            { offsetof(PlacedObjectRow, phaseUse), 9, 1, U32 },
-            { offsetof(PlacedObjectRow, phase), 10, 1, U32 },
-            { offsetof(PlacedObjectRow, phaseGroup), 11, 1, U32 },
-            { offsetof(PlacedObjectRow, properties), 13, PROPERTIES, U32 },
+            { "ID", offsetof(PlacedObjectRow, id), 1, U32 },
+            { "Pos", offsetof(PlacedObjectRow, position), 3, F32 },
+            { "Rot", offsetof(PlacedObjectRow, rotation), 4, F32 },
+            { "OwnerID", offsetof(PlacedObjectRow, map), 1, U32 },
+            { "DisplayID", offsetof(PlacedObjectRow, display), 1, U32 },
+            { "Scale", offsetof(PlacedObjectRow, scale), 1, F32 },
+            { "TypeID", offsetof(PlacedObjectRow, type), 1, U32 },
+            { "PhaseUseFlags", offsetof(PlacedObjectRow, phaseUse), 1, U32 },
+            { "PhaseID", offsetof(PlacedObjectRow, phase), 1, U32 },
+            { "PhaseGroupID", offsetof(PlacedObjectRow, phaseGroup), 1, U32 },
+            { "PropValue", offsetof(PlacedObjectRow, properties), PROPERTIES, U32 },
         };
         return COLUMNS;
     }
@@ -81,7 +81,7 @@ struct PlacedObjectRow {
 
 /** What an object looks like. */
 struct PlacedObjectDisplayRow {
-    static constexpr Formats::TableFiles FILES = { .newer = "GameObjectDisplayInfo", .layout = 0x16D1DD61 };
+    static constexpr Formats::TableFiles FILES = { .newer = "GameObjectDisplayInfo", .with = "GameObjects", .neededBy = "GameObjects" };
 
     uint32_t id = 0;
     /// The room its file takes, before the size and the turn of the object: the lowest corner, then the highest.
@@ -92,9 +92,9 @@ struct PlacedObjectDisplayRow {
     static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
-            { offsetof(PlacedObjectDisplayRow, id), Formats::COLUMN_ID, 1, U32 },
-            { offsetof(PlacedObjectDisplayRow, box), 0, 6, F32 },
-            { offsetof(PlacedObjectDisplayRow, model), 1, 1, U32 },
+            { "ID", offsetof(PlacedObjectDisplayRow, id), 1, U32 },
+            { "GeoBox", offsetof(PlacedObjectDisplayRow, box), 6, F32 },
+            { "FileDataID", offsetof(PlacedObjectDisplayRow, model), 1, U32 },
         };
         return COLUMNS;
     }

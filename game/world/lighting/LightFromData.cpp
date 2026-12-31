@@ -414,8 +414,7 @@ void DayNight::IndexLightData() {
     s_keptBands.clear();
 
     for (const LightDataRow& row : g_table<LightDataRow>.Rows()) {
-        // The time is in the low half of its field; the files have one more bit set above it on every row.
-        s_stamps.push_back({ row.paramsId, row.time & 0xFFFF, &row });
+        s_stamps.push_back({ row.paramsId, row.time, &row });
     }
 
     std::stable_sort(s_stamps.begin(), s_stamps.end(), [](const Stamp& a, const Stamp& b) { return a.paramsId != b.paramsId ? a.paramsId < b.paramsId : a.time < b.time; });
@@ -528,11 +527,11 @@ FileKey DayNight::SkyboxModel(const LightSkyboxRow& skybox) {
 }
 
 uint64_t DayNight::GivenColumns(const LightDataRow& row) {
-    return MixRows({ &row, &row, 0.0f }, static_cast<float>(row.time & 0xFFFF)).given;
+    return MixRows({ &row, &row, 0.0f }, static_cast<float>(row.time)).given;
 }
 
 LightDataRow DayNight::ColumnsBetween(const LightDataRow& before, const LightDataRow& after, float t, uint64_t& given) {
-    const Mixed mixed = MixRows({ &before, &after, t }, static_cast<float>(before.time & 0xFFFF));
+    const Mixed mixed = MixRows({ &before, &after, t }, static_cast<float>(before.time));
     given = mixed.given;
     return mixed.row;
 }

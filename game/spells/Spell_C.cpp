@@ -441,8 +441,8 @@ int32_t Spell_C_GetCostAmount(const SpellRec* srec, uint32_t which, Unit unit) {
     uint32_t rank = Units::GetSpellRank(unit, srec);
     int32_t cost = row.cost + row.costPerLevel * (static_cast<int32_t>(rank / SPELL_RANK_POINTS_PER_LEVEL) - srec->m_baseLevel);
 
-    if (row.costPercent) {
-        cost += row.costPercent * static_cast<int32_t>(Units::GetBasePowerForType(unit, static_cast<POWER_TYPE>(row.powerType))) / SPELL_PERCENT_BASE;
+    if (row.costPercent != 0.0f) {
+        cost += row.OfBase(static_cast<int32_t>(Units::GetBasePowerForType(unit, static_cast<POWER_TYPE>(row.powerType))));
     }
 
     // What changes the cost of a spell changes the one it is known by.
@@ -2276,6 +2276,7 @@ void PendingSpellCast::OnSpellGo(CDataStore* msg) {
         went.missReasons = missReasons.m_data;
         went.reflectResults = reflectResults.m_data;
         went.missCount = missCount;
+        went.missesFirst = (castFlags & PendingSpellCastData::CastFlags::CAST_MISSES_FIRST) != 0;
         went.hasPlace = (this->m_data.m_targetFlags & SPELL_TARGET_TYPE::TARGET_FLAG_DEST_LOCATION) != 0;
         went.place = destLocation;
         went.ammoDisplayId = ammoDisplayId;
@@ -2541,7 +2542,7 @@ const char* GetPowerString(POWER_TYPE powerType) {
 const SpellVisualRec* GetSpellVisual(const SpellRec* spell) {
     // The choice between the two kinds of visual: one the newer table has is played from its own rows, and has no
     // 3.3.5 record to give here.
-    if (NewerVisuals::Of(spell)) {
+    if (NewerVisuals::Plays(spell)) {
         return nullptr;
     }
 

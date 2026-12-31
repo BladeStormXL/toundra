@@ -2,13 +2,12 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <string>
-#include <string_view>
 #include <vector>
 #include "engine/formats/tables/Table.h"
 
 /**
- * The tables of the client, from the 3.3.5 files (.dbc) and the newer ones (.db2). A table is named by the type of its rows.
+ * The tables of the client: the rows of the 3.3.5 files (.dbc), which it reads, and those of the newer ones (.db2), which an extension
+ * gives it (NewerTables.h). A table is named by the type of its rows.
  *
  * To ask, include this file and the one of the row type:
  *
@@ -26,16 +25,17 @@
  * To add a table:
  *
  *  1. Write its row type, in game/data/records or game/data/db2: the members, the files in one line, and the columns of each
- *     file, StockColumns for a .dbc and NewerColumns for a .db2 (StockRows.h and NewerRows.h say how). A table may have both.
+ *     file, StockColumns for a .dbc and NewerColumns for a .db2, by the names of its fields (StockRows.h and NewerRows.h say how).
+ *     A table may have both.
  *
  *         static constexpr Formats::TableFiles FILES = { .stock = "SpellIcon" };
  *
  *  2. Add its name to HeldRows below, and its file to TableRows.h. Nothing else: it is read with the others.
  *
  * The client does not start without the 3.3.5 file of a table, unless FILES says isOptional. Startup_Strings and VideoHardware
- * say it and are needed all the same: the client asks for them with ReadEarly, which ends it without them. A newer file is
- * always optional: one that is absent, damaged or of another layout leaves the 3.3.5 rows. The other marks of FILES are in
- * TableFiles.h.
+ * say it and are needed all the same: the client asks for them with ReadEarly, which ends it without them. A newer table is
+ * always optional: one that nobody gives leaves the 3.3.5 rows, together with those of its group. The other marks of FILES are
+ * in TableFiles.h.
  *
  * Threads and life: Tables::Load fills the tables once, when the client starts; before it they are empty, but for those of
  * ReadEarly. After it nothing writes to a row, so any thread asks without a lock, and a pointer to a row holds until the
@@ -365,28 +365,20 @@ inline Formats::Table<Row> g_table;
 namespace Tables {
 
 /**
- * Reads the files of HeldRows from the open archives, on several threads, then works out what the client asks of several rows
+ * Reads the 3.3.5 files of HeldRows from the open archives and asks for their newer rows, on several threads, then works out what the client asks of several rows
  * at once. Once in the life of the program: some rows are worked on after they are read, the places of the 3.3.5 lights among
  * them, and a second call would do that to them again.
  *
  * A 3.3.5 file the client needs and that cannot be read ends it. One it can do without gets a line in the console, and so does
- * a newer file that is damaged, has another layout than its row type, or holds rows the client has no key for.
+ * a newer table that is refused.
  */
 void Load();
 
 /// The extensions are given no table from here on. The rows stay.
 void Close();
 
-/// Whether Load was called: the files it reads are settled.
+/// Whether Load was called: which tables it fills, and who gives the newer ones, is settled.
 bool HasBegun();
-
-/**
- * Whether Load reads the newer files of this name, as it does unless it is told not to; with false they count as absent. The name
- * is without folder and ending, in any case. False when no table has such a file, and once Load was called. Main thread.
- */
-bool UseNewer(std::string_view name, bool isUsed);
-/// Before Load, all of them are read again.
-void UseEveryNewer();
 
 /**
  * Reads one table before the others, on the main thread, for who needs its rows before Load: the client ends when its 3.3.5
@@ -397,21 +389,6 @@ void ReadEarly();
 
 /// Reads a file of the open archives whole. False, with the reason, when there is none.
 bool ReadFile(const char* name, std::vector<std::byte>& bytes, Formats::ReadReport& fault);
-
-/// A file of the archives, whole.
-struct NewerFile {
-    std::string name;
-    std::vector<std::byte> bytes;
-};
-
-/**
- * The newer files of a name the open archives hold, in the order they are read: that of the language of the client, then the
- * one without a language. Each is looked for in DB2FilesClient, then in DBFilesClient.
- */
-std::vector<NewerFile> ReadNewerFiles(const char* name);
-
-/// The four letters of the language of the client, or an empty text when it has none yet.
-std::string Language();
 
 /// The column of the language of the client in a localised text of a 3.3.5 file.
 uint32_t StockLanguage();

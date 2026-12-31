@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <charconv>
+#include <iterator>
 #include <memory>
 #include <unordered_map>
 #include <vector>
@@ -14,6 +15,7 @@ struct Description {
     ext_spell spell = {};
     std::vector<ext_spell_effect> effects;
     std::vector<ext_spell_cost> costs;
+    std::vector<ext_spell_visual> visuals;
 };
 
 /// By number. They never move: the extension holds their addresses.
@@ -76,11 +78,24 @@ ext_spell_cost CostOf(const SpellCost& cost) {
         .power_type = cost.powerType,
         .cost = cost.cost,
         .cost_per_level = cost.costPerLevel,
-        .cost_percent = static_cast<float>(cost.costPercent),
+        .cost_percent = cost.costPercent,
         .per_second = cost.perSecond,
         .per_second_per_level = cost.perSecondPerLevel,
         .required_aura = cost.requiredAura,
         .text = *cost.text ? cost.text : nullptr,
+    };
+}
+
+ext_spell_visual VisualOf(const SpellVisualChoice& choice) {
+    return {
+        .struct_size = sizeof(ext_spell_visual),
+        .visual = choice.visual,
+        .priority = choice.priority,
+        .probability = choice.weight,
+        .caster_player_condition = choice.conditions[EXT_CONDITION_CASTER_PLAYER - 1],
+        .caster_unit_condition = choice.conditions[EXT_CONDITION_CASTER_UNIT - 1],
+        .viewer_player_condition = choice.conditions[EXT_CONDITION_VIEWER_PLAYER - 1],
+        .viewer_unit_condition = choice.conditions[EXT_CONDITION_VIEWER_UNIT - 1],
     };
 }
 
@@ -123,6 +138,7 @@ std::unique_ptr<const Description> DescriptionOf(const SpellRec& row) {
         made->costs.push_back(CostOf(row.Cost(place)));
     }
 
+    std::ranges::transform(row.VisualChoices(), std::back_inserter(made->visuals), VisualOf);
     const ext_spell_cost& cost = made->costs.front();
     ext_spell& out = made->spell;
     out = {
@@ -207,6 +223,9 @@ std::unique_ptr<const Description> DescriptionOf(const SpellRec& row) {
         .description_variables = row.m_descriptionVariablesID,
         .costs = made->costs.data(),
         .cost_count = static_cast<uint32_t>(made->costs.size()),
+        .visuals = made->visuals.empty() ? nullptr : made->visuals.data(),
+        .visual_count = static_cast<uint32_t>(made->visuals.size()),
+        .variables_text = row.m_given && *row.m_given->descriptionVariables ? row.m_given->descriptionVariables : nullptr,
     };
     PutRows(row, out);
     Copy(out.class_mask, row.m_spellClassMask);

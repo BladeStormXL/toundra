@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <optional>
 #include <span>
+#include "game/entities/objects/WGUID.h"
 #include "game/extensions/ext_tables.h"
 
 class CDataStore;
@@ -178,6 +179,12 @@ namespace ExtensionTables {
 
     /** The flags EXT_ATTACK_ an extension asked for; 0, as the client is by itself. */
     extern uint32_t g_attackPolicy;
+
+    /**
+     * Whether a condition of a visual (ext_spell_visual) holds, as the extension says: `kind` is one of EXT_CONDITION_. False without
+     * an answer.
+     */
+    bool VisualConditionHolds(uint32_t kind, uint32_t condition, WOWGUID caster);
 
     /** The character leaves: none of its auras counts. */
     void ReplacementsDrop();

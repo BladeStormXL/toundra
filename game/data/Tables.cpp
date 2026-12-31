@@ -4,13 +4,14 @@
 #include <atomic>
 #include <cstdint>
 #include <cstring>
+#include <functional>
+#include <limits>
 #include <optional>
 #include <ranges>
 #include <span>
 #include <string_view>
 #include <system_error>
 #include <thread>
-#include <unordered_map>
 #include <unordered_set>
 #include <utility>
 #include "engine/base/Processor.h"
@@ -19,6 +20,7 @@
 #include "engine/console/IConsole.h"
 #include "engine/storm/storm.h"
 #include "game/app/Client.h"
+#include "game/data/NewerTables.h"
 #include "game/data/TableReading.h"
 #include "game/data/TableRows.h"
 #include "game/data/db2/AnimationReplacements.h"
@@ -28,6 +30,8 @@
 #include "game/data/dbc/ItemSubClasses.h"
 #include "game/data/dbc/StockTables.h"
 #include "game/data/dbc/tables.h"
+#include "game/ecs/Ecs.h"
+#include "game/ecs/ext_api.h"
 #include "game/world/lighting/LightFromData.h"
 
 using TableReaders::Reader;
@@ -40,36 +44,6 @@ std::vector<StockTable> s_stockTables;
 std::atomic<bool> s_areStockTablesHeld;
 
 bool s_hasBegun;
-/// The newer files that are not read, by their name as the row types have it. Only read once Load has begun.
-std::unordered_set<std::string_view> s_unusedNewer;
-
-constexpr const char* NEWER_FOLDERS[] = { "DB2FilesClient\\", "DBFilesClient\\" };
-
-/// The newer files of a name the archives hold, in the order they are read: that of the language of the client, then the one
-/// without a language, each from the first of the two folders that has it.
-std::vector<std::string> FindNewerFiles(const char* name) {
-    std::vector<std::string> found;
-
-    if (s_unusedNewer.contains(name)) {
-        return found;
-    }
-
-    const std::string language = Tables::Language();
-    const auto find = [&](const std::string& file) {
-        const auto folder = std::ranges::find_if(NEWER_FOLDERS, [&](const char* one) { return SFile::FileExists((one + file).c_str()) != 0; });
-
-        if (folder != std::end(NEWER_FOLDERS)) {
-            found.push_back(*folder + file);
-        }
-    };
-
-    if (!language.empty()) {
-        find(language + "\\" + name + ".db2");
-    }
-
-    find(std::string(name) + ".db2");
-    return found;
-}
 
 /// The readers of all the tables, in the order of HeldRows.
 template <class... Rows>
@@ -79,45 +53,65 @@ std::array<Reader, sizeof...(Rows)> AllReaders(Formats::RowTypes<Rows...>) {
     return all;
 }
 
-/// The readers to call. One whose rows are of no use without a file the archives do not hold has none: its own files are not
-/// looked for, which is what costs time on the data of the 3.3.5 client.
+/// A table that is not in the list, or needs none.
+constexpr size_t NO_TABLE = std::numeric_limits<size_t>::max();
+
+/// The place of the newer table of a name in the list.
 template <class... Rows>
-std::vector<Reader> ReadersOf(Formats::RowTypes<Rows...> rows) {
-    const std::array<Reader, sizeof...(Rows)> all = AllReaders(rows);
+consteval size_t PlaceOfNewer(const char* name, Formats::RowTypes<Rows...>) {
     size_t place = 0;
-    std::vector<Reader> readers;
-    std::unordered_map<std::string_view, bool> leads;
-    const auto add = [&]<class Row>(Reader reader) {
-        if constexpr (Row::FILES.with != nullptr) {
-            static_assert(!Formats::StockRow<Row>, "the 3.3.5 file of a table is read whatever its newer file needs");
-            const auto [lead, isNew] = leads.try_emplace(Row::FILES.with, false);
-
-            if (isNew) {
-                lead->second = !FindNewerFiles(Row::FILES.with).empty();
-            }
-
-            if (!lead->second) {
-                return;
-            }
+    size_t found = NO_TABLE;
+    const auto look = [&](const char* newer) {
+        if (name && newer && std::string_view(newer) == name) {
+            found = place;
         }
 
-        readers.push_back(reader);
+        place++;
     };
-    (add.template operator()<Rows>(all[place++]), ...);
-    return readers;
+    (look(Rows::FILES.newer), ...);
+    return found;
 }
+
+/// Where each table of the list has the one its newer rows need (TableFiles::with).
+template <class... Rows>
+consteval std::array<size_t, sizeof...(Rows)> LeadsOf(Formats::RowTypes<Rows...> all) {
+    return { PlaceOfNewer(Rows::FILES.with, all)... };
+}
+
+constexpr auto LEADS = LeadsOf(HeldRows());
+
+/// How many tables come one after the other before this one can be asked for. Does not compile when some need each other in a circle.
+consteval size_t DepthOf(size_t table) {
+    size_t depth = 0;
+
+    for (size_t lead = LEADS[table]; lead != NO_TABLE; lead = LEADS[lead]) {
+        depth++;
+
+        if (depth > LEADS.size()) {
+            throw "tables need each other in a circle";
+        }
+    }
+
+    return depth;
+}
+
+/// The tables in the order they are read: one that needs another comes after it.
+constexpr auto ORDER = [] {
+    std::array<std::pair<size_t, size_t>, LEADS.size()> byDepth;
+
+    [&]<size_t... TABLES>(std::index_sequence<TABLES...>) { ((byDepth[TABLES] = { DepthOf(TABLES), TABLES }), ...); }(std::make_index_sequence<LEADS.size()>());
+    std::ranges::sort(byDepth);
+    std::array<size_t, LEADS.size()> order;
+    std::ranges::transform(byDepth, order.begin(), &std::pair<size_t, size_t>::second);
+    return order;
+}();
 
 template <class... Rows>
-consteval bool HaveNewer(std::string_view name, Formats::RowTypes<Rows...>) {
-    return ((Rows::FILES.newer != nullptr && Rows::FILES.newer == name) || ...);
+consteval bool NameOthers(Formats::RowTypes<Rows...> all) {
+    return ((Rows::FILES.with == nullptr || PlaceOfNewer(Rows::FILES.with, all) != NO_TABLE) && ...) && ((Rows::FILES.neededBy == nullptr || PlaceOfNewer(Rows::FILES.neededBy, all) != NO_TABLE) && ...);
 }
 
-template <class... Rows>
-consteval bool NameTheirLeads(Formats::RowTypes<Rows...> all) {
-    return ((Rows::FILES.with == nullptr || HaveNewer(Rows::FILES.with, all)) && ...);
-}
-
-static_assert(NameTheirLeads(HeldRows()), "TableFiles::with is the name of the newer file of another table of the list");
+static_assert(NameOthers(HeldRows()), "TableFiles::with and neededBy are names of the newer tables of the list");
 
 template <class... Rows>
 consteval size_t CountStock(Formats::RowTypes<Rows...>) {
@@ -136,37 +130,9 @@ bool TookOneOf(std::string_view name, Formats::RowTypes<Rows...>) {
     return ((IsNamed(Rows::FILES.newer, name) && !g_table<Rows>.NewerRows().empty()) || ...);
 }
 
-/// The name of a newer file as the row types have it; null when none has it.
-template <class... Rows>
-const char* NewerNameOf(std::string_view name, Formats::RowTypes<Rows...>) {
-    const char* found = nullptr;
-    ((IsNamed(Rows::FILES.newer, name) && (found = Rows::FILES.newer)) || ...);
-    return found;
-}
-
 /// Whether a table has rows of a newer file of this name, "ChrRaces", in any case.
 bool TookNewer(std::string_view name) {
     return TookOneOf(name, HeldRows());
-}
-
-/// Lets the newer rows go when the file they need gave none. Says whether there were some.
-template <class Row>
-bool DropsWithoutLead() {
-    if constexpr (Row::FILES.with != nullptr) {
-        if (!g_table<Row>.NewerRows().empty() && !TookNewer(Row::FILES.with)) {
-            g_table<Row>.TakeNewer({});
-            return true;
-        }
-    }
-
-    return false;
-}
-
-template <class... Rows>
-void DropAllWithoutLead(Formats::RowTypes<Rows...>) {
-    // One that goes may be what another needs.
-    while ((size_t{ DropsWithoutLead<Rows>() } + ... + 0)) {
-    }
 }
 
 /// Of the many curves of the newer files, keeps those another row names.
@@ -195,18 +161,53 @@ void KeepDelayedSounds() {
     g_table<SoundKitAdvancedRow>.KeepNewer([](const SoundKitAdvancedRow& row) { return row.delayMin || row.delayMax; });
 }
 
-/// Says in the console what came of the newer files of a table.
-void TellNewer(const TableReading& reading) {
-    if (reading.with && !TookNewer(reading.with)) {
+/// Says in the console and in the log of the extensions what came of a newer table.
+void TellNewer(const char* name, const NewerTables::Asked& asked) {
+    if (asked.note.empty() && asked.answer != NewerTables::Giver::Answer::Refused) {
         return;
     }
 
-    for (const Formats::ReadReport& report : reading.refused) {
-        ConsoleWriteA("Table refused: %s", ERROR_COLOR, report.Text().c_str());
+    const bool isRefused = asked.answer == NewerTables::Giver::Answer::Refused;
+    const std::string text = std::string(name) + (isRefused ? " is refused: " + (asked.note.empty() ? "no reason is given" : asked.note) : ": " + asked.note);
+    ConsoleWriteA("Newer table %s", isRefused ? ERROR_COLOR : WARNING_COLOR, text.c_str());
+    Ecs::ExtensionHostLog(isRefused ? EXT_LOG_ERROR : EXT_LOG_WARNING, ("tables: " + text).c_str());
+}
+
+/// Says in both places too that the client has no newer row at all.
+void TellNone(const char* why) {
+    const std::string text = std::string(why) + ": creatures, characters, items, lights and spells look as in the 3.3.5 game";
+    ConsoleWriteA("%s", WARNING_COLOR, text.c_str());
+    Ecs::ExtensionHostLog(EXT_LOG_WARNING, ("tables: " + text).c_str());
+}
+
+/// Says what came of all the newer tables, and lets those go that are of no use without one that is not there.
+template <class... Rows>
+void SettleNewer(std::span<const TableReading> readings, Formats::RowTypes<Rows...>) {
+    if (!NewerTables::HasGiver()) {
+        TellNone("No extension gives the newer tables (.db2)");
+        return;
     }
 
-    for (const std::string& file : reading.readInPart) {
-        ConsoleWriteA("Table read in part: %s", WARNING_COLOR, file.c_str());
+    std::vector<bool> isGiven;
+    size_t place = 0;
+    const auto look = [&](const char* newer) {
+        const NewerTables::Asked& asked = readings[place++].newer;
+
+        if (newer) {
+            isGiven.push_back(asked.answer == NewerTables::Giver::Answer::Given);
+            TellNewer(newer, asked);
+        }
+    };
+    (look(Rows::FILES.newer), ...);
+
+    if (std::ranges::none_of(isGiven, std::identity())) {
+        TellNone("The extension of the newer tables (.db2) has none to give");
+        return;
+    }
+
+    if (const std::string text = NewerTables::Settle(std::move(isGiven)); !text.empty()) {
+        ConsoleWriteA("%s", ERROR_COLOR, text.c_str());
+        Ecs::ExtensionHostLog(EXT_LOG_ERROR, ("tables: " + text).c_str());
     }
 }
 
@@ -225,13 +226,22 @@ void TellStock(const TableReading& reading) {
 
 /// Reads every table. Gives those of the 3.3.5 files, for who does not know the types of their rows.
 std::vector<StockTable> ReadAll() {
-    const std::vector<Reader> readers = ReadersOf(HeldRows());
+    const auto readers = AllReaders(HeldRows());
     std::vector<TableReading> readings(readers.size());
     std::atomic<size_t> next = 0;
-    // Each table has files of its own and touches no other: every processor takes the next one until none is left.
+
+    for (size_t table = 0; table < readings.size(); table++) {
+        readings[table].lead = LEADS[table] != NO_TABLE ? &readings[LEADS[table]] : nullptr;
+    }
+
+    // Each table touches no other but the one it needs, which another thread, or this one, has taken before it: every processor takes
+    // the next one until none is left.
     const auto read = [&] {
-        for (size_t table = next++; table < readers.size(); table = next++) {
-            readers[table](readings[table]);
+        for (size_t turn = next++; turn < ORDER.size(); turn = next++) {
+            TableReading& reading = readings[ORDER[turn]];
+            readers[ORDER[turn]](reading);
+            reading.isRead.store(true, std::memory_order_release);
+            reading.isRead.notify_all();
         }
     };
     // More of them gain next to nothing: the archives are read one at a time.
@@ -249,17 +259,17 @@ std::vector<StockTable> ReadAll() {
 
     read();
 
+    // Promised to who gives the newer tables: no thread is in its functions any more when this one goes on.
     for (std::thread& helper : helpers) {
         helper.join();
     }
 
-    DropAllWithoutLead(HeldRows());
+    SettleNewer(readings, HeldRows());
     KeepNamedCurves();
     KeepDelayedSounds();
     std::vector<StockTable> tables;
 
     for (TableReading& reading : readings) {
-        TellNewer(reading);
         TellStock(reading);
 
         if (reading.table) {
@@ -299,28 +309,6 @@ bool Tables::HasBegun() {
     return s_hasBegun;
 }
 
-bool Tables::UseNewer(std::string_view name, bool isUsed) {
-    const char* const file = s_hasBegun ? nullptr : NewerNameOf(name, HeldRows());
-
-    if (!file) {
-        return false;
-    }
-
-    if (isUsed) {
-        s_unusedNewer.erase(file);
-    } else {
-        s_unusedNewer.insert(file);
-    }
-
-    return true;
-}
-
-void Tables::UseEveryNewer() {
-    if (!s_hasBegun) {
-        s_unusedNewer.clear();
-    }
-}
-
 std::span<const StockTable> StockTables::Held() {
     return s_areStockTablesHeld.load(std::memory_order_acquire) ? std::span<const StockTable>(s_stockTables) : std::span<const StockTable>();
 }
@@ -358,25 +346,4 @@ bool Tables::ReadFile(const char* name, std::vector<std::byte>& bytes, Formats::
 
 uint32_t Tables::StockLanguage() {
     return static_cast<uint32_t>(s_locale);
-}
-
-std::string Tables::Language() {
-    const CVar* locale = CVar::Lookup("locale");
-    const char* name = locale ? locale->m_stringValue.m_str : nullptr;
-    return name && strlen(name) == 4 && strcmp(name, "****") ? name : "";
-}
-
-std::vector<Tables::NewerFile> Tables::ReadNewerFiles(const char* name) {
-    std::vector<NewerFile> files;
-
-    for (std::string& file : FindNewerFiles(name)) {
-        NewerFile read = { std::move(file), {} };
-        Formats::ReadReport absent;
-
-        if (ReadFile(read.name.c_str(), read.bytes, absent)) {
-            files.push_back(std::move(read));
-        }
-    }
-
-    return files;
 }

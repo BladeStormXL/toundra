@@ -14,7 +14,7 @@
 
 /** The look of a trail. */
 struct WeaponTrailRow {
-    static constexpr Formats::TableFiles FILES = { .newer = "WeaponTrail", .layout = 0x334DF54B, .with = "SpellVisual" };
+    static constexpr Formats::TableFiles FILES = { .newer = "WeaponTrail", .with = "SpellVisual" };
     static constexpr uint32_t TEXTURES = 3;
 
     uint32_t id = 0;
@@ -33,16 +33,16 @@ struct WeaponTrailRow {
     static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
-            { offsetof(WeaponTrailRow, id), Formats::COLUMN_ID, 1, U32 },
-            { offsetof(WeaponTrailRow, modelFile), 0, 1, U32 },
-            { offsetof(WeaponTrailRow, roll), 1, 1, F32 },
-            { offsetof(WeaponTrailRow, pitch), 2, 1, F32 },
-            { offsetof(WeaponTrailRow, yaw), 3, 1, F32 },
-            { offsetof(WeaponTrailRow, textureFile), 4, TEXTURES, U32 },
-            { offsetof(WeaponTrailRow, scrollU), 5, TEXTURES, F32 },
-            { offsetof(WeaponTrailRow, scrollV), 6, TEXTURES, F32 },
-            { offsetof(WeaponTrailRow, scaleU), 7, TEXTURES, F32 },
-            { offsetof(WeaponTrailRow, scaleV), 8, TEXTURES, F32 },
+            { "ID", offsetof(WeaponTrailRow, id), 1, U32 },
+            { "FileDataID", offsetof(WeaponTrailRow, modelFile), 1, U32 },
+            { "Roll", offsetof(WeaponTrailRow, roll), 1, F32 },
+            { "Pitch", offsetof(WeaponTrailRow, pitch), 1, F32 },
+            { "Yaw", offsetof(WeaponTrailRow, yaw), 1, F32 },
+            { "TextureFileDataID", offsetof(WeaponTrailRow, textureFile), TEXTURES, U32 },
+            { "TextureScrollRateU", offsetof(WeaponTrailRow, scrollU), TEXTURES, F32 },
+            { "TextureScrollRateV", offsetof(WeaponTrailRow, scrollV), TEXTURES, F32 },
+            { "TextureScaleU", offsetof(WeaponTrailRow, scaleU), TEXTURES, F32 },
+            { "TextureScaleV", offsetof(WeaponTrailRow, scaleV), TEXTURES, F32 },
         };
         return COLUMNS;
     }
@@ -50,7 +50,7 @@ struct WeaponTrailRow {
 
 /** How a trail is drawn on one hand. */
 struct WeaponTrailParamRow {
-    static constexpr Formats::TableFiles FILES = { .newer = "WeaponTrailParam", .layout = 0x17D0C0A3, .with = "SpellVisual" };
+    static constexpr Formats::TableFiles FILES = { .newer = "WeaponTrailParam", .with = "WeaponTrail", .neededBy = "WeaponTrail" };
 
     uint32_t id = 0;
     /// The WeaponTrailRow it belongs to.
@@ -71,17 +71,17 @@ struct WeaponTrailParamRow {
     static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
-            { offsetof(WeaponTrailParamRow, id), Formats::COLUMN_ID, 1, U32 },
-            { offsetof(WeaponTrailParamRow, trailId), Formats::COLUMN_PARENT, 1, U32 },
-            { offsetof(WeaponTrailParamRow, hand), 0, 1, U32, 8 },
-            { offsetof(WeaponTrailParamRow, duration), 1, 1, F32 },
-            { offsetof(WeaponTrailParamRow, fadeOutTime), 2, 1, F32 },
-            { offsetof(WeaponTrailParamRow, edgeLifeSpan), 3, 1, F32 },
-            { offsetof(WeaponTrailParamRow, initialDelay), 4, 1, F32 },
-            { offsetof(WeaponTrailParamRow, smoothSampleAngle), 5, 1, F32 },
-            { offsetof(WeaponTrailParamRow, topAttachment), 6, 1, I32, 8 },
-            { offsetof(WeaponTrailParamRow, bottomAttachment), 7, 1, I32, 8 },
-            { offsetof(WeaponTrailParamRow, flags), 8, 1, U32 },
+            { "ID", offsetof(WeaponTrailParamRow, id), 1, U32 },
+            { "WeaponTrailID", offsetof(WeaponTrailParamRow, trailId), 1, U32 },
+            { "Hand", offsetof(WeaponTrailParamRow, hand), 1, U32 },
+            { "Duration", offsetof(WeaponTrailParamRow, duration), 1, F32 },
+            { "FadeOutTime", offsetof(WeaponTrailParamRow, fadeOutTime), 1, F32 },
+            { "EdgeLifeSpan", offsetof(WeaponTrailParamRow, edgeLifeSpan), 1, F32 },
+            { "InitialDelay", offsetof(WeaponTrailParamRow, initialDelay), 1, F32 },
+            { "SmoothSampleAngle", offsetof(WeaponTrailParamRow, smoothSampleAngle), 1, F32 },
+            { "OverrideAttachTop", offsetof(WeaponTrailParamRow, topAttachment), 1, I32 },
+            { "OverrideAttachBot", offsetof(WeaponTrailParamRow, bottomAttachment), 1, I32 },
+            { "Flags", offsetof(WeaponTrailParamRow, flags), 1, U32 },
         };
         return COLUMNS;
     }
@@ -89,7 +89,7 @@ struct WeaponTrailParamRow {
 
 /** The trail of an animation, for the model that plays it. */
 struct WeaponTrailModelRow {
-    static constexpr Formats::TableFiles FILES = { .newer = "WeaponTrailModelDef", .layout = 0x0E7C9A0C, .with = "SpellVisual" };
+    static constexpr Formats::TableFiles FILES = { .newer = "WeaponTrailModelDef", .with = "WeaponTrail" };
 
     uint32_t id = 0;
     /// The file number of the model of the unit; 0: any other.
@@ -100,10 +100,10 @@ struct WeaponTrailModelRow {
     static std::span<const Formats::RowColumn> NewerColumns() {
         using enum Formats::ColumnKind;
         static constexpr Formats::RowColumn COLUMNS[] = {
-            { offsetof(WeaponTrailModelRow, id), Formats::COLUMN_ID, 1, U32 },
-            { offsetof(WeaponTrailModelRow, animationId), Formats::COLUMN_PARENT, 1, U32 },
-            { offsetof(WeaponTrailModelRow, modelFile), 0, 1, U32 },
-            { offsetof(WeaponTrailModelRow, trailId), 1, 1, U32, 16 },
+            { "ID", offsetof(WeaponTrailModelRow, id), 1, U32 },
+            { "AnimEnumID", offsetof(WeaponTrailModelRow, animationId), 1, U32 },
+            { "ModelFileDataID", offsetof(WeaponTrailModelRow, modelFile), 1, U32 },
+            { "WeaponTrailID", offsetof(WeaponTrailModelRow, trailId), 1, U32 },
         };
         return COLUMNS;
     }

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <algorithm>
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -10,6 +11,7 @@
 #include <utility>
 #include <vector>
 #include "engine/formats/tables/StockPlaces.h"
+#include "game/data/NewerTables.h"
 #include "game/data/TableRows.h"
 #include "game/data/Tables.h"
 #include "game/data/dbc/StockTables.h"
@@ -20,7 +22,7 @@
  */
 namespace TableReaders {
 
-/// What came of reading the files of a table on any thread, for the main one to tell.
+/// What came of filling a table on any thread, for the main one to tell.
 struct TableReading {
     // Of its 3.3.5 file.
     std::string file;
@@ -29,10 +31,11 @@ struct TableReading {
     bool isRequired = true;          ///< the client does not start without it
     std::optional<StockTable> table; ///< for who asks the 3.3.5 tables by name
 
-    // Of its newer files.
-    const char* with = nullptr;               ///< the file they need (TableFiles::with): nothing is told of them without it
-    std::vector<Formats::ReadReport> refused; ///< damaged, or of another layout
-    std::vector<std::string> readInPart;      ///< what is told of those with rows there is no key for
+    // Of its newer rows.
+    const TableReading* lead = nullptr; ///< of the table that leads to them (TableFiles::with), which this one waits for
+    NewerTables::Asked newer;
+    bool hasNewer = false;              ///< there are some
+    std::atomic<bool> isRead = false;   ///< the table is filled, and the rest of this is settled
 };
 
 using Reader = void (*)(TableReading& reading);
@@ -90,28 +93,18 @@ void ReadStock(TableReading& reading) {
 
 template <class Row>
 void ReadNewer(TableReading& reading) {
-    Formats::Table<Row>& table = g_table<Row>;
-    reading.with = Row::FILES.with;
+    if (reading.lead) {
+        reading.lead->isRead.wait(false, std::memory_order_acquire);
 
-    if (!table.NewerRows().empty()) {
-        return;
-    }
-
-    Formats::NewerRows<Row> rows;
-
-    for (Tables::NewerFile& file : Tables::ReadNewerFiles(Row::FILES.newer)) {
-        uint32_t keptBack = 0;
-        Formats::ReadReport fault;
-        fault.file = file.name;
-
-        if (!Formats::AddNewerRows(std::move(file.bytes), rows, keptBack, fault)) {
-            reading.refused.push_back(std::move(fault));
-        } else if (keptBack) {
-            reading.readInPart.push_back(file.name + ": " + std::to_string(keptBack) + " rows are in parts of the file the client has no key for");
+        if (!reading.lead->hasNewer) {
+            return;
         }
     }
 
-    table.TakeNewer(std::move(rows));
+    Formats::NewerRows<Row> rows;
+    reading.newer = NewerTables::Ask(rows);
+    reading.hasNewer = !rows.rows.empty();
+    g_table<Row>.TakeNewer(std::move(rows));
 }
 
 template <class Row>

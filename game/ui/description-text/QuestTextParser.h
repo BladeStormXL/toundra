@@ -14,7 +14,7 @@ class SpellItemEnchantmentRec;
 class SpellRec;
 
 struct SpellVariables {
-    char m_name[16];
+    char m_name[32];
     char m_text[32];
     float m_value;
     int32_t m_intValue;

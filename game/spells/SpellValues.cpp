@@ -1,5 +1,7 @@
 #include "game/spells/SpellValues.h"
+#include <cmath>
 #include "game/data/Tables.h"
+#include "game/data/records/SpellDescriptionVariablesRec.h"
 #include "game/data/records/SpellIconRec.h"
 #include "game/data/records/SpellRec.h"
 
@@ -55,10 +57,32 @@ SpellCost SpellRec::Cost(uint32_t place) const {
         .powerType = this->m_powerType,
         .cost = this->m_manaCost,
         .costPerLevel = this->m_manaCostPerLevel,
-        .costPercent = this->m_manaCostPct,
+        .costPercent = static_cast<float>(this->m_manaCostPct),
         .perSecond = this->m_manaPerSecond,
         .perSecondPerLevel = this->m_manaPerSecondPerLevel,
     };
+}
+
+int32_t SpellCost::OfBase(int32_t base) const {
+    // Counted in whole numbers: 0.7 is a little less as a float, and 0.7 percent of 1000 would be 6. No percentage of the newer
+    // spells has more than four places after the point.
+    constexpr int64_t PARTS = 10000;
+    constexpr int64_t WHOLE = PARTS * SPELL_PERCENT_BASE;
+    const int64_t parts = std::llround(static_cast<double>(this->costPercent) * PARTS);
+    return static_cast<int32_t>(base / WHOLE * parts + base % WHOLE * parts / WHOLE);
+}
+
+const char* SpellRec::DescriptionVariables() const {
+    if (this->m_given && *this->m_given->descriptionVariables) {
+        return this->m_given->descriptionVariables;
+    }
+
+    const SpellDescriptionVariablesRec* const row = g_table<SpellDescriptionVariablesRec>.Find(this->m_descriptionVariablesID);
+    return row ? row->m_variables : nullptr;
+}
+
+std::span<const SpellVisualChoice> SpellRec::VisualChoices() const {
+    return this->m_given ? std::span<const SpellVisualChoice>(this->m_given->visuals) : std::span<const SpellVisualChoice>();
 }
 
 const char* SpellRec::Icon(bool isActive) const {
