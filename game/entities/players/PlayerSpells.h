@@ -2,6 +2,8 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <span>
+#include <vector>
 #include <windows.h>
 #include "engine/math/C3Vector.h"
 #include "engine/models/M2Model.h"
@@ -83,7 +85,7 @@ namespace Players {
     }
 
     inline uint32_t GetNoReagentCostMask(Player player, int32_t i) {
-        STORM_ASSERT(i >= 0 && i < NUM_SPELL_CLASSES_MASK);
+        STORM_ASSERT(i >= 0 && i < NUM_FILE_CLASS_MASK_WORDS);
         return player.PlayerData().m_playerNoReagentCost1[i];
     }
 
@@ -110,6 +112,13 @@ namespace Players {
     Item EquippedItemMeetSpellRequirements(Player player, const SpellRec* spell, uint32_t slotMask);
     void CastRandomCritter(Player player);
     void DelKnownSpell(Player player, int32_t spellId, BOOL silent);
+    /** Whether a button may hold this spell: the player knows it, or will once the client can read it. */
+    bool HasSpellForButton(Player player, int32_t spell);
+    /** Those of the active player that the client could not read before are learned now. */
+    void OnSpellsArrived(Player player, std::span<const int32_t> spells);
+    void ForgetAwaitedSpells();
+    /** Those of `spells` that the active player was to learn. */
+    std::vector<int32_t> ForgetAwaitedSpells(std::span<const int32_t> spells);
     extern uint32_t s_visibleAuraEffectDisplay;
     extern uint32_t s_visibleAuraEffectFlags;
     extern int32_t s_actionButtons[144];

@@ -38,6 +38,11 @@ namespace ExtensionTables {
 
     /** The client has just read its tables, and nothing has asked for a spell: the extension gives its own. Once. */
     void GiveSpells();
+    /**
+     * Whether the extension was asked for a spell and is not ready to say if it exists: it is asked again, and ArrivedSpells::Show
+     * is called once the spell is there. Main thread.
+     */
+    bool IsSpellAwaited(int32_t spell);
 
     // ---- "interface"
 

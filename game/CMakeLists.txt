@@ -220,6 +220,7 @@ add_library(Magic STATIC
     spells/SpellDensity.cpp
     spells/SpellTable.cpp
     spells/SpellTextures.cpp
+    spells/ArrivedSpells.cpp
     spells/SpellValues.cpp
     spells/NewerChains.cpp
     spells/NewerMissiles.cpp

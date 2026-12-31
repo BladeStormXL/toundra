@@ -13,8 +13,12 @@
 #include "game/ui/character/PaperDollInfoFrame.h"
 #include "game/ui/action-bars/PetInfo.h"
 #include "game/ui/description-text/QuestTextParser.h"
+#include <algorithm>
+#include <charconv>
 #include <cmath>
 #include <cstdlib>
+#include <iterator>
+#include <string_view>
 
 static const MathFunction s_mathFunctions[12] = {
     { "abs", 1 },
@@ -31,19 +35,45 @@ static const MathFunction s_mathFunctions[12] = {
     { "clamp", 3 },
 };
 
-static const char* s_mathVariables[140] = {
+static const char* s_mathVariables[] = {
     "STR", "AGI", "STA", "INT", "SPI", "str", "agi", "sta", "int", "spi",
-    "m1", "m2", "m3", "M1", "M2", "M3", "a1", "a2", "a3", "A1", "A2", "A3",
-    "d", "D", "c", "C", "p", "P", "x1", "x2", "x3", "X1", "X2", "X3",
-    "t1", "t2", "t3", "T1", "T2", "T3", "h", "H", "n", "N",
-    "b1", "b2", "b3", "B1", "B2", "B3", "u", "U", "v", "V",
-    "e1", "e2", "e3", "E1", "E2", "E3", "i", "I", "f1", "f2", "f3", "F1", "F2", "F3",
-    "q1", "q2", "q3", "Q1", "Q2", "Q3", "ap", "AP", "rap", "RAP",
+    "d", "D", "c", "C", "p", "P", "h", "H", "n", "N", "u", "U", "v", "V", "i", "I", "ap", "AP", "rap", "RAP",
     "mwb", "MWB", "owb", "OWB", "rwb", "RWB", "mw", "MW", "ow", "OW", "rw", "RW",
     "ar", "AR", "mws", "MWS", "ows", "OWS", "rws", "RWS", "pl", "PL", "hnd", "HND",
     "sp", "SP", "sph", "spfi", "spn", "spfr", "sps", "spa", "SPH", "SPFI", "SPN", "SPFR", "SPS", "SPA",
     "bh", "BH", "ph", "pfi", "pn", "pfr", "ps", "pa", "PH", "PFI", "PN", "PFR", "PS", "PA",
-    "pbh", "pBH", "pbhd", "pBHD", "bc1", "bc2", "bc3", "BC1", "BC2", "BC3",
+    "pbh", "pBH", "pbhd", "pBHD",
+};
+
+static_assert(MATHOP_STAT_STRENGTH + std::size(s_mathVariables) == MATHOP_MIN_POINTS, "a name for each operation up to those of an effect");
+
+/** A value of an effect: its name is this one, then the number of the effect from 1. */
+struct EffectVariable {
+    std::string_view name;
+    MATHOP op;
+};
+
+static const EffectVariable s_effectVariables[] = {
+    { "s", MATHOP_MIN_POINTS }, // no text of the 3.3.5 client has it in a formula
+    { "S", MATHOP_MAX_POINTS },
+    { "m", MATHOP_MIN_POINTS },
+    { "M", MATHOP_MAX_POINTS },
+    { "a", MATHOP_RADIUS },
+    { "A", MATHOP_RADIUS },
+    { "x", MATHOP_CHAIN_TARGETS },
+    { "X", MATHOP_CHAIN_TARGETS },
+    { "t", MATHOP_AURA_PERIOD },
+    { "T", MATHOP_AURA_PERIOD },
+    { "b", MATHOP_POINTS_PER_COMBO },
+    { "B", MATHOP_POINTS_PER_COMBO },
+    { "e", MATHOP_AMPLITUDE },
+    { "E", MATHOP_AMPLITUDE },
+    { "f", MATHOP_CHAIN_AMPLITUDE },
+    { "F", MATHOP_CHAIN_AMPLITUDE },
+    { "q", MATHOP_MISC_VALUE },
+    { "Q", MATHOP_MISC_VALUE },
+    { "bc", MATHOP_BONUS_COEFFICIENT },
+    { "BC", MATHOP_BONUS_COEFFICIENT },
 };
 
 static const char* s_mathDelimiters = "()[]^*/%+-#,> ";
@@ -65,7 +95,7 @@ static MATHOP LookupMathVariable(const char* name) {
         return MATHOP_CONSTANT;
     }
 
-    for (uint32_t i = 0; i < 140; i++) {
+    for (uint32_t i = 0; i < std::size(s_mathVariables); i++) {
         if (!SStrCmp(name, s_mathVariables[i], STORM_MAX_STR)) {
             return static_cast<MATHOP>(i + MATHOP_STAT_STRENGTH);
         }
@@ -74,14 +104,49 @@ static MATHOP LookupMathVariable(const char* name) {
     return MATHOP_CONSTANT;
 }
 
-uint32_t CFormula::AddIntArg(int32_t value) {
-    uint32_t index = this->m_otherSpellIDCount;
-    this->m_otherSpellIDs[index] = value;
-    this->m_otherSpellIDCount++;
-    return index;
+/** The operation of a value of an effect, "m12", whose place in the spell is then in `effect`; else MATHOP_CONSTANT. */
+static MATHOP LookupEffectVariable(std::string_view name, uint8_t& effect) {
+    const size_t letters = std::min(name.find_first_of("123456789"), name.size());
+    uint32_t number = 0;
+    const char* const end = name.data() + name.size();
+
+    if (std::from_chars(name.data() + letters, end, number).ptr != end || number < 1 || number > MAX_SPELL_EFFECTS) {
+        return MATHOP_CONSTANT;
+    }
+
+    for (const EffectVariable& variable : s_effectVariables) {
+        if (variable.name == name.substr(0, letters)) {
+            effect = static_cast<uint8_t>(number - 1);
+            return variable.op;
+        }
+    }
+
+    return MATHOP_CONSTANT;
 }
 
-int32_t CFormula::NextToken(char* token, int32_t* pos, int32_t* length) {
+// A formula that does not fit is one the client cannot read.
+void CFormula::AddOp(MATHOP op, uint8_t effect) {
+    if (this->m_numOps == std::size(this->m_ops)) {
+        this->m_status = STATUS_ERROR;
+        return;
+    }
+
+    this->m_ops[this->m_numOps] = op;
+    this->m_opEffects[this->m_numOps] = effect;
+    this->m_numOps++;
+}
+
+void CFormula::AddIntArg(int32_t value) {
+    if (this->m_otherSpellIDCount == std::size(this->m_otherSpellIDs)) {
+        this->m_status = STATUS_ERROR;
+        return;
+    }
+
+    this->m_otherSpellIDs[this->m_otherSpellIDCount] = value;
+    this->m_otherSpellIDCount++;
+}
+
+int32_t CFormula::NextToken(char (&token)[32], int32_t* pos, int32_t* length) {
     *length = 0;
     const char* text = this->m_text + *pos;
 
@@ -108,7 +173,13 @@ int32_t CFormula::NextToken(char* token, int32_t* pos, int32_t* length) {
     char* out = token;
 
     while (*text && !SStrChr(s_mathDelimiters, *text)) {
-        *out++ = *text++;
+        if (out < token + sizeof(token) - 1) {
+            *out++ = *text;
+        } else {
+            this->m_status = STATUS_ERROR;
+        }
+
+        text++;
         (*length)++;
     }
 
@@ -146,7 +217,7 @@ static const SpellVariables* FindSpellVariable(const char* name) {
 int32_t CFormula::CompilePrimary(int32_t pos) {
     char token[32];
     char separator[32];
-    char digits[8];
+    char digits[sizeof(token)];
     int32_t length;
 
     if (!this->NextToken(token, &pos, &length)) {
@@ -164,8 +235,7 @@ int32_t CFormula::CompilePrimary(int32_t pos) {
 
         if (first == '-') {
             int32_t result = this->CompilePrimary(pos);
-            this->m_ops[this->m_numOps] = MATHOP_NEGATE;
-            this->m_numOps++;
+            this->AddOp(MATHOP_NEGATE);
             return result;
         }
     }
@@ -175,12 +245,17 @@ int32_t CFormula::CompilePrimary(int32_t pos) {
 
         if (token[1] == '<') {
             const SpellVariables* read = FindSpellVariable(&token[2]);
+
+            if (this->m_spellVariablesCount == std::size(this->m_variables)) {
+                this->m_status = STATUS_ERROR;
+                return pos;
+            }
+
             this->m_variables[this->m_spellVariablesCount] = read ? read->m_value : 0.0f;
             this->m_kinds.Add(read ? read->m_kinds : Amounts::Kinds());
             this->m_effects.Add(read ? read->m_effects : EffectsRead());
             this->m_spellVariablesCount++;
-            this->m_ops[this->m_numOps] = MATHOP_SPELL_VARIABLE;
-            this->m_numOps++;
+            this->AddOp(MATHOP_SPELL_VARIABLE);
             this->Expect(">", &pos);
             return pos;
         }
@@ -200,8 +275,7 @@ int32_t CFormula::CompilePrimary(int32_t pos) {
                 pos = this->CompileSum(pos);
             }
 
-            this->m_ops[this->m_numOps] = function;
-            this->m_numOps++;
+            this->AddOp(function);
             this->Expect(")", &pos);
             return pos;
         }
@@ -217,8 +291,7 @@ int32_t CFormula::CompilePrimary(int32_t pos) {
             if (count) {
                 digits[count] = '\0';
                 this->AddIntArg(SStrToInt(digits));
-                this->m_ops[this->m_numOps] = MATHOP_SPELL;
-                this->m_numOps++;
+                this->AddOp(MATHOP_SPELL);
                 name = &token[1 + count];
             }
         }
@@ -226,8 +299,14 @@ int32_t CFormula::CompilePrimary(int32_t pos) {
         MATHOP variable = LookupMathVariable(name);
 
         if (variable) {
-            this->m_ops[this->m_numOps] = variable;
-            this->m_numOps++;
+            this->AddOp(variable);
+            return pos;
+        }
+
+        uint8_t effect = 0;
+
+        if (const MATHOP value = LookupEffectVariable(name, effect)) {
+            this->AddOp(value, effect);
             return pos;
         }
     }
@@ -237,10 +316,14 @@ int32_t CFormula::CompilePrimary(int32_t pos) {
         return pos;
     }
 
+    if (this->m_constantsCount == std::size(this->m_constants)) {
+        this->m_status = STATUS_ERROR;
+        return pos;
+    }
+
     this->m_constants[this->m_constantsCount] = static_cast<float>(atof(token));
     this->m_constantsCount++;
-    this->m_ops[this->m_numOps] = MATHOP_CONSTANT;
-    this->m_numOps++;
+    this->AddOp(MATHOP_CONSTANT);
     return pos;
 }
 
@@ -249,8 +332,7 @@ int32_t CFormula::CompilePower(int32_t pos) {
 
     while (this->m_text[pos] == '^') {
         pos = this->CompilePrimary(pos + 1);
-        this->m_ops[this->m_numOps] = MATHOP_POW;
-        this->m_numOps++;
+        this->AddOp(MATHOP_POW);
     }
 
     return pos;
@@ -270,19 +352,16 @@ int32_t CFormula::CompileProduct(int32_t pos) {
 
         while (this->m_text[pos] == '^') {
             pos = this->CompilePrimary(pos + 1);
-            this->m_ops[this->m_numOps] = MATHOP_POW;
-            this->m_numOps++;
+            this->AddOp(MATHOP_POW);
         }
 
         if (op == '%') {
-            this->m_ops[this->m_numOps] = MATHOP_MOD;
+            this->AddOp(MATHOP_MOD);
         } else if (op == '*') {
-            this->m_ops[this->m_numOps] = MATHOP_MUL;
+            this->AddOp(MATHOP_MUL);
         } else {
-            this->m_ops[this->m_numOps] = MATHOP_DIV;
+            this->AddOp(MATHOP_DIV);
         }
-
-        this->m_numOps++;
     }
 
     return pos;
@@ -299,8 +378,7 @@ int32_t CFormula::CompileSum(int32_t pos) {
         }
 
         pos = this->CompileProduct(pos + 1);
-        this->m_ops[this->m_numOps] = op == '+' ? MATHOP_ADD : MATHOP_SUB;
-        this->m_numOps++;
+        this->AddOp(op == '+' ? MATHOP_ADD : MATHOP_SUB);
     }
 
     return pos;

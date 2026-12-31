@@ -24,6 +24,7 @@
 #include "game/entities/units/Types.h"
 #include "game/entities/units/Unit.h"
 #include "game/entities/units/UnitAuras.h"
+#include "game/entities/units/UnitPower.h"
 #include "game/entities/units/UnitNames.h"
 #include "game/entities/units/UnitReactions.h"
 #include "game/entities/units/Units.h"
@@ -948,7 +949,7 @@ uint32_t Players::BuildPartyMemberStatsChanges(const CGPartyMemberState* oldStat
 void Players::DispatchPartyMemberStatsChanges(const WOWGUID& guid, uint32_t changes, const CGPartyMemberState* oldState, const CGPartyMemberState* newState) {
     if (changes & CGPartyMemberState::GROUP_UPDATE_FLAG_STATUS) {
         Script_SendUnitSignal(guid, SCRIPT_EVENT_UNIT_HEALTH);
-        Script_SendUnitSignal(guid, newState->m_powerType + SCRIPT_EVENT_UNIT_MANA);
+        Units::SignalPower(guid, newState->m_powerType);
         changes &= ~(CGPartyMemberState::GROUP_UPDATE_FLAG_CUR_HP | CGPartyMemberState::GROUP_UPDATE_FLAG_CUR_POWER);
     }
 
@@ -969,11 +970,11 @@ void Players::DispatchPartyMemberStatsChanges(const WOWGUID& guid, uint32_t chan
     }
 
     if (changes & CGPartyMemberState::GROUP_UPDATE_FLAG_CUR_POWER) {
-        Script_SendUnitSignal(guid, newState->m_powerType + SCRIPT_EVENT_UNIT_MANA);
+        Units::SignalPower(guid, newState->m_powerType);
     }
 
     if (changes & CGPartyMemberState::GROUP_UPDATE_FLAG_MAX_POWER) {
-        Script_SendUnitSignal(guid, newState->m_powerType + SCRIPT_EVENT_UNIT_MAXMANA);
+        Units::SignalMaxPower(guid, newState->m_powerType);
     }
 
     if ((newState->m_flags ^ oldState->m_flags) & CGPartyMemberState::MEMBER_FLAG_PVP_MASK) {
@@ -1022,11 +1023,11 @@ void Players::DispatchPartyMemberStatsChanges(const WOWGUID& guid, uint32_t chan
         }
 
         if (changes & CGPartyMemberState::GROUP_UPDATE_FLAG_PET_CUR_POWER) {
-            Script_SendUnitSignal(newState->m_pet.m_guid, newState->m_pet.m_powerType + SCRIPT_EVENT_UNIT_MANA);
+            Units::SignalPower(newState->m_pet.m_guid, newState->m_pet.m_powerType);
         }
 
         if (changes & CGPartyMemberState::GROUP_UPDATE_FLAG_PET_MAX_POWER) {
-            Script_SendUnitSignal(newState->m_pet.m_guid, newState->m_pet.m_powerType + SCRIPT_EVENT_UNIT_MAXMANA);
+            Units::SignalMaxPower(newState->m_pet.m_guid, newState->m_pet.m_powerType);
         }
 
         if (changes & CGPartyMemberState::GROUP_UPDATE_FLAG_PET_AURAS) {
@@ -1262,8 +1263,8 @@ void Players::FillPartyMemberState(Player player, CGPartyMemberState* state) {
     state->m_maxHealth = player.Fields().unitFieldMaxhealth;
     uint8_t powerType = player.Fields().displayPower;
     state->m_powerType = powerType;
-    state->m_power = player.Fields().unitFieldPower[powerType];
-    state->m_maxPower = player.Fields().unitFieldMaxpower[powerType];
+    state->m_power = Units::GetPower(player, powerType);
+    state->m_maxPower = Units::GetMaxPower(player, powerType);
     state->m_level = player.Fields().unitFieldLevel;
 
     if (player->GetTransportGUID()) {
@@ -1280,7 +1281,7 @@ void Players::FillPartyMemberState(Player player, CGPartyMemberState* state) {
     for (uint32_t i = 0; i < Units::GetAuraCount(player); i++) {
         AuraData* aura = Units::GetAura(player, i);
 
-        if (!aura->m_spellId || !(aura->m_flags & AURA_FLAG_EFFECT_MASK)) {
+        if (!aura->m_spellId || !aura->IsActive()) {
             continue;
         }
 

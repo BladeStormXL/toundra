@@ -1249,8 +1249,8 @@ int32_t Items::GetEnchantmentSpell(Item item, SPELL_EFFECT effect) {
         const SpellRec* spell;
 
         if (!match && (spell = g_table<SpellRec>.Find(stats->m_spellId[i]))) {
-            for (uint32_t j = 0; j < NUM_SPELL_EFFECTS; j++) {
-                if (spell->m_effect[j] == effect) {
+            for (uint32_t j = 0; j < spell->Effects().size(); j++) {
+                if (spell->Effect(j).kind == effect) {
                     match = true;
                     break;
                 }
@@ -1360,8 +1360,8 @@ bool Items::IsLocked(const LockRec* lock, int32_t itemLevel, int32_t* spellId, i
                     continue;
                 }
 
-                for (uint32_t effect = 0; effect < NUM_SPELL_EFFECTS; effect++) {
-                    if (spell->m_effect[effect] != SPELL_EFFECT_OPEN_LOCK || spell->m_effectMiscValue[effect] != lock->m_Index[i]) {
+                for (uint32_t effect = 0; effect < spell->Effects().size(); effect++) {
+                    if (spell->Effect(effect).kind != SPELL_EFFECT_OPEN_LOCK || spell->Effect(effect).misc != lock->m_Index[i]) {
                         continue;
                     }
 
@@ -1400,8 +1400,8 @@ bool Items::IsLocked(const LockRec* lock, int32_t itemLevel, int32_t* spellId, i
 
             const SpellRec* spell = g_table<SpellRec>.Find(lock->m_Index[i]);
 
-            for (uint32_t effect = 0; spell && effect < NUM_SPELL_EFFECTS; effect++) {
-                if (spell->m_effect[effect] == SPELL_EFFECT_OPEN_LOCK) {
+            for (uint32_t effect = 0; spell && effect < spell->Effects().size(); effect++) {
+                if (spell->Effect(effect).kind == SPELL_EFFECT_OPEN_LOCK) {
                     if (spellId) {
                         *spellId = spell->m_ID;
                     }

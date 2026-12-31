@@ -1,5 +1,7 @@
 #include "game/entities/units/UnitAuras.h"
+#include <algorithm>
 #include <cstdint>
+#include <ranges>
 #include <cstring>
 #include <malloc.h>
 #include <windows.h>
@@ -42,6 +44,7 @@
 #include "game/entities/units/Units.h"
 #include "game/extensions/Tables.h"
 #include "game/network/Types.h"
+#include "game/spells/ArrivedSpells.h"
 #include "game/spells/NewerVisuals.h"
 #include "game/spells/Spell.h"
 #include "game/spells/SpellEnums.h"
@@ -106,12 +109,8 @@ bool Units::HasAuraActive(Unit unit, int32_t spellId) {
     for (uint32_t i = 0; i < count; i++) {
         AuraData* aura = Units::GetAura(unit, i);
 
-        if (aura->m_spellId == spellId) {
-            for (uint32_t effect = 0; effect < NUM_SPELL_EFFECTS; effect++) {
-                if ((1 << effect) & aura->m_flags) {
-                    return true;
-                }
-            }
+        if (aura->m_spellId == spellId && aura->IsActive()) {
+            return true;
         }
     }
 
@@ -142,10 +141,10 @@ void Units::UpdateAuraEffectMask(Unit unit) {
             continue;
         }
 
-        for (int32_t effect = 0; effect < NUM_SPELL_EFFECTS; effect++) {
-            const auto kind = static_cast<uint32_t>(spell->m_effectAura[effect]);
+        for (uint32_t effect = 0; effect < spell->Effects().size(); effect++) {
+            const auto kind = static_cast<uint32_t>(spell->Effect(effect).aura);
 
-            if ((aura->m_flags & (1 << effect)) && kind < mask.size()) {
+            if (aura->HasEffect(effect) && kind < mask.size()) {
                 mask.set(kind);
             }
         }
@@ -190,6 +189,15 @@ void AuraData::Unpack(Unit unit, uint32_t time, CDataStore* msg) {
     msg->Get(this->m_flags);
     msg->Get(this->m_level);
     msg->Get(this->m_stackCount);
+
+    // The effects above the third have no bit in the flags: a mask of all of them follows.
+    if (this->m_flags & AURA_FLAG_EFFECTS_FOLLOW) {
+        this->m_effects = 0;
+        msg->Get(this->m_effects);
+    } else {
+        this->m_effects = this->m_flags & AURA_FLAG_EFFECT_MASK;
+    }
+
     SmartGUID creator;
 
     if (this->m_flags & AURA_FLAG_SELF_CAST) {
@@ -306,10 +314,9 @@ void Units::OnAuraUpdate(Unit unit, CDataStore* msg, bool updateAll) {
         }
 
         int32_t oldSpellId = oldAuras[i].m_spellId;
-        uint32_t oldActive = oldAuras[i].m_flags & AURA_FLAG_EFFECT_MASK;
         int32_t spellId = unit.State().m_auras->m_data[i].m_spellId;
-        bool wasActive = oldSpellId && oldActive;
-        bool stillActive = oldSpellId == spellId && (unit.State().m_auras->m_data[i].m_flags & AURA_FLAG_EFFECT_MASK);
+        bool wasActive = oldSpellId && oldAuras[i].IsActive();
+        bool stillActive = oldSpellId == spellId && unit.State().m_auras->m_data[i].IsActive();
 
         if ((wasActive && !stillActive) || !spellId) {
             if (updateAll) {
@@ -332,12 +339,11 @@ void Units::OnAuraUpdate(Unit unit, CDataStore* msg, bool updateAll) {
 
         bool hadOld = i < oldCount;
         int32_t oldSpellId = hadOld ? oldAuras[i].m_spellId : 0;
-        uint32_t oldActive = hadOld ? oldAuras[i].m_flags & AURA_FLAG_EFFECT_MASK : 0;
         AuraData& aura = unit.State().m_auras->m_data[i];
         int32_t spellId = aura.m_spellId;
-        bool same = oldSpellId == spellId && oldActive;
+        bool same = oldSpellId == spellId && hadOld && oldAuras[i].IsActive();
 
-        if (!spellId || !(aura.m_flags & AURA_FLAG_EFFECT_MASK)) {
+        if (!spellId || !aura.IsActive()) {
             continue;
         }
 
@@ -410,8 +416,8 @@ bool Units::AffectedByAura(Unit unit, int32_t auraType, const SpellRec* spell) {
             continue;
         }
 
-        for (int32_t effect = 0; effect < NUM_SPELL_EFFECTS; effect++) {
-            if (auraSpell->m_effectAura[effect] == auraType && ((1 << effect) & aura->m_flags) && SpellRec::IsAffectedBy(spell, auraSpell, effect)) {
+        for (uint32_t effect = 0; effect < auraSpell->Effects().size(); effect++) {
+            if (auraSpell->Effect(effect).aura == auraType && aura->HasEffect(effect) && SpellRec::IsAffectedBy(spell, auraSpell, effect)) {
                 return true;
             }
         }
@@ -457,8 +463,8 @@ bool Units::HasDispellableAura(Unit unit, int32_t dispelType, int32_t harmful, b
 
         bool area = false;
 
-        for (uint32_t j = 0; j < NUM_SPELL_EFFECTS; j++) {
-            if ((aura->m_flags & (1 << j)) && Spell_IsAreaAuraEffect(spell->m_effect[j])) {
+        for (uint32_t j = 0; j < spell->Effects().size(); j++) {
+            if (aura->HasEffect(j) && Spell_IsAreaAuraEffect(spell->Effect(j).kind)) {
                 area = true;
                 break;
             }
@@ -471,16 +477,9 @@ bool Units::HasDispellableAura(Unit unit, int32_t dispelType, int32_t harmful, b
         if (charmed) {
             bool charm = false;
 
-            if ((spell->m_effect[0] == SPELL_AURA_MOD_CHARM || spell->m_effect[0] == SPELL_AURA_AOE_CHARM || spell->m_effect[0] == SPELL_AURA_MOD_POSSESS) && (unit.State().m_auras->m_data[i].m_flags & AURA_FLAG_EFFECT_0)) {
-                charm = true;
-            }
-
-            if ((spell->m_effect[1] == SPELL_AURA_MOD_CHARM || spell->m_effect[1] == SPELL_AURA_AOE_CHARM || spell->m_effect[1] == SPELL_AURA_MOD_POSSESS) && (unit.State().m_auras->m_data[i].m_flags & AURA_FLAG_EFFECT_1)) {
-                charm = true;
-            }
-
-            if ((spell->m_effect[2] == SPELL_AURA_MOD_CHARM || spell->m_effect[2] == SPELL_AURA_AOE_CHARM || spell->m_effect[2] == SPELL_AURA_MOD_POSSESS) && (unit.State().m_auras->m_data[i].m_flags & AURA_FLAG_EFFECT_2)) {
-                charm = true;
+            for (uint32_t j = 0; j < spell->Effects().size(); j++) {
+                const int32_t kind = spell->Effect(j).kind;
+                charm |= (kind == SPELL_AURA_MOD_CHARM || kind == SPELL_AURA_AOE_CHARM || kind == SPELL_AURA_MOD_POSSESS) && aura->HasEffect(j);
             }
 
             if (!charm) {
@@ -497,21 +496,7 @@ bool Units::HasDispellableAura(Unit unit, int32_t dispelType, int32_t harmful, b
                 return true;
             }
 
-            int32_t effects = 0;
-
-            if (spell->m_effect[0] && spell->m_effectMechanic[0] == dispelType) {
-                effects = 1;
-            }
-
-            if (spell->m_effect[1] && spell->m_effectMechanic[1] == dispelType) {
-                effects |= 2;
-            }
-
-            if (spell->m_effect[2] && spell->m_effectMechanic[2] == dispelType) {
-                effects |= 4;
-            }
-
-            if (effects) {
+            if (std::ranges::any_of(spell->Effects(), [&](const SpellEffect& effect) { return effect.kind && effect.mechanic == dispelType; })) {
                 return true;
             }
         } else if (BitOf(spell->m_dispelType) & mask) {
@@ -581,7 +566,7 @@ void Units::SortAuras(Unit unit) {
         while (i < Units::GetAuraCount(unit) && sorted[i].m_spellId) {
             AuraData& aura = unit.State().m_auras->m_data[sorted[i].m_auraIndex];
 
-            if (aura.m_spellId == sorted[i].m_spellId && (aura.m_flags & AURA_FLAG_EFFECT_MASK)) {
+            if (aura.m_spellId == sorted[i].m_spellId && aura.IsActive()) {
                 i++;
                 continue;
             }
@@ -603,7 +588,7 @@ void Units::SortAuras(Unit unit) {
         AuraData* aura = index < Units::GetAuraCount(unit) ? &unit.State().m_auras->m_data[index] : nullptr;
         const SpellRec* spell;
 
-        if (!aura->m_spellId || !(aura->m_flags & AURA_FLAG_EFFECT_MASK) || !(spell = g_table<SpellRec>.Find(aura->m_spellId))) {
+        if (!aura->m_spellId || !aura->IsActive() || !(spell = g_table<SpellRec>.Find(aura->m_spellId))) {
             continue;
         }
 
@@ -707,6 +692,46 @@ void Units::ReleaseAurasBySpell(Unit unit, int32_t spellId) {
 
         effect = next;
     }
+}
+
+void Units::OnSpellsArrived(Unit unit, std::span<const int32_t> spells) {
+    const auto isArrived = [&](uint32_t index) { return ArrivedSpells::Has(spells, Units::GetAuraSpellId(unit, index)); };
+    const auto slots = std::views::iota(0u, Units::GetAuraCount(unit));
+
+    if (std::ranges::none_of(slots, isArrived)) {
+        return;
+    }
+
+    unit.State().m_clientFlags &= ~UNIT_CLIENT_FLAGS::UNIT_CLIENT_FLAG_SORTED_AURAS_VALID;
+    Units::UpdateAuraEffectMask(unit);
+    const bool replacesAnims = Units::UpdateReplacementSets(unit);
+    Ecs::AurasChanged(unit->m_entity);
+
+    for (const uint32_t index : slots) {
+        const int32_t spellId = Units::GetAuraSpellId(unit, index);
+
+        if (!isArrived(index) || !Units::AuraAt(unit, index).IsActive()) {
+            continue;
+        }
+
+        // It was put down as shown when it came without its spell.
+        unit.State().m_auras->m_handItemSpellIds[index] = 0;
+        Units::AddAuraEffect(unit, index, g_table<SpellRec>.Find(spellId));
+
+        if (Units::IsActivePlayer(unit) && CGSpellBook::IsTrackingSpell(spellId)) {
+            CGMinimapFrame::SetTrackingSpell(spellId);
+        }
+    }
+
+    if (replacesAnims) {
+        Units::PlayReplacedAnims(unit);
+    }
+
+    if (Units::IsActivePlayer(unit)) {
+        ExtensionTables::ReplacementsRead();
+    }
+
+    Script_SendUniqueSignal(unit->m_obj->m_guid, SCRIPT_EVENT_UNIT_AURA);
 }
 
 /** The row of the spell of an aura. The server may put an aura the client has no spell for: its row says nothing. */
@@ -852,14 +877,14 @@ store:
     }
 
     if (Units::IsActivePlayer(unit)) {
-        for (uint32_t i = 0; i < NUM_SPELL_EFFECTS; i++) {
-            switch (spell->m_effectAura[i]) {
+        for (uint32_t i = 0; i < spell->Effects().size(); i++) {
+            switch (spell->Effect(i).aura) {
                 case SPELL_AURA_FAR_SIGHT:
-                    CGWorldFrame::GetActiveCamera()->SetTelescope(spell->m_effectMiscValue[i]);
+                    CGWorldFrame::GetActiveCamera()->SetTelescope(spell->Effect(i).misc);
                     break;
 
                 case SPELL_AURA_CHANGE_MODEL_FOR_ALL_HUMANOIDS:
-                    EnumVisibleForAuraEffect(spell, spell->m_effectMiscValue[i], spell->m_effectMiscValueB[i]);
+                    EnumVisibleForAuraEffect(spell, spell->Effect(i).misc, spell->Effect(i).miscB);
                     break;
 
                 case SPELL_AURA_SCREEN_EFFECT:
@@ -881,8 +906,8 @@ store:
         }
     }
 
-    for (uint32_t i = 0; i < NUM_SPELL_EFFECTS; i++) {
-        if (spell->m_effectAura[i] == SPELL_AURA_MOUNTED) {
+    for (uint32_t i = 0; i < spell->Effects().size(); i++) {
+        if (spell->Effect(i).aura == SPELL_AURA_MOUNTED) {
             CGSpellBook::SendCompanionUpdate(COMPANION_TYPE_MOUNT);
 
             if (visualIds[0]) {
@@ -893,7 +918,7 @@ store:
                     Units::SetMountAnimBehaviorId(unit, kit->m_animID);
                 }
             }
-        } else if (spell->m_effectAura[i] == SPELL_AURA_INITIALIZE_IMAGES) {
+        } else if (spell->Effect(i).aura == SPELL_AURA_INITIALIZE_IMAGES) {
             WOWGUID guid = unit->m_obj->m_guid;
             CGGameUI::UnitNameUpdate(guid);
         }
@@ -902,11 +927,11 @@ store:
     Player player = ClntObjMgrGetActivePlayerObj();
 
     if (Units::GetControllingPlayer(unit) == player || Units::IsActivePlayer(unit)) {
-        for (uint32_t i = 0; i < NUM_SPELL_EFFECTS; i++) {
-            if (spell->m_effectAura[i] == SPELL_AURA_PERIODIC_TRIGGER_SPELL_FROM_CLIENT) {
-                int32_t period = spell->m_effectAuraPeriod[i];
+        for (uint32_t i = 0; i < spell->Effects().size(); i++) {
+            if (spell->Effect(i).aura == SPELL_AURA_PERIODIC_TRIGGER_SPELL_FROM_CLIENT) {
+                int32_t period = spell->Effect(i).auraPeriod;
                 Spell_C_ModifySpellValue(spell, period, SPELLMOD_ACTIVATION_TIME);
-                Spell_C_AddPeriodicClientTrigger(unit->m_obj->m_guid, spell->m_ID, spell->m_effectTriggerSpell[i], period);
+                Spell_C_AddPeriodicClientTrigger(unit->m_obj->m_guid, spell->m_ID, spell->Effect(i).triggerSpell, period);
             }
         }
     }
@@ -959,8 +984,8 @@ void Units::RemoveAuraEffect(Unit unit, uint32_t index, const SpellRec* spell) {
     }
 
     if (Units::IsActivePlayer(unit)) {
-        for (uint32_t i = 0; i < NUM_SPELL_EFFECTS; i++) {
-            switch (spell->m_effectAura[i]) {
+        for (uint32_t i = 0; i < spell->Effects().size(); i++) {
+            switch (spell->Effect(i).aura) {
                 case SPELL_AURA_FAR_SIGHT:
                     CGWorldFrame::GetActiveCamera()->SetTelescope(0);
                     break;
@@ -1010,8 +1035,8 @@ void Units::RemoveAuraEffect(Unit unit, uint32_t index, const SpellRec* spell) {
         }
     }
 
-    for (uint32_t i = 0; i < NUM_SPELL_EFFECTS; i++) {
-        if (spell->m_effectAura[i] == SPELL_AURA_INITIALIZE_IMAGES) {
+    for (uint32_t i = 0; i < spell->Effects().size(); i++) {
+        if (spell->Effect(i).aura == SPELL_AURA_INITIALIZE_IMAGES) {
             WOWGUID guid = unit->m_obj->m_guid;
             CGGameUI::UnitNameUpdate(guid);
         }
@@ -1020,8 +1045,8 @@ void Units::RemoveAuraEffect(Unit unit, uint32_t index, const SpellRec* spell) {
     Player player = ClntObjMgrGetActivePlayerObj();
 
     if (Units::GetControllingPlayer(unit) == player || Units::IsActivePlayer(unit)) {
-        for (uint32_t i = 0; i < NUM_SPELL_EFFECTS; i++) {
-            if (spell->m_effectAura[i] == SPELL_AURA_PERIODIC_TRIGGER_SPELL_FROM_CLIENT) {
+        for (uint32_t i = 0; i < spell->Effects().size(); i++) {
+            if (spell->Effect(i).aura == SPELL_AURA_PERIODIC_TRIGGER_SPELL_FROM_CLIENT) {
                 Spell_C_RemovePeriodicClientTrigger(unit->m_obj->m_guid, spell->m_ID);
             }
         }

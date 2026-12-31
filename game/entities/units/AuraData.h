@@ -16,7 +16,7 @@ enum AURA_FLAGS : uint8_t {
     AURA_FLAG_SELF_CAST = 0x8,
     AURA_FLAG_CANCELABLE = 0x10,
     AURA_FLAG_HAS_DURATION = 0x20,
-    AURA_FLAG_UNKNOWN_6 = 0x40,
+    AURA_FLAG_EFFECTS_FOLLOW = 0x40, // a mask of 32 bits of all the effects at work comes after the stack count
     AURA_FLAG_HARMFUL = 0x80,
     AURA_FLAG_EFFECT_MASK = AURA_FLAG_EFFECT_0 | AURA_FLAG_EFFECT_1 | AURA_FLAG_EFFECT_2,
 };
@@ -32,8 +32,13 @@ struct AuraData {
     uint8_t m_level;
     uint8_t m_stackCount;
     uint8_t unknown_000F;
+    uint32_t m_effects; ///< those at work, a bit for each place in the spell
     int32_t m_duration;
     int32_t m_endTime;
+
+    bool HasEffect(uint32_t effect) const { return effect < 32 && (this->m_effects >> effect & 1); }
+    /// An aura without an effect at work is not there: its slot is not empty, and nothing shows it.
+    bool IsActive() const { return this->m_effects != 0; }
 
     void Unpack(Unit unit, uint32_t time, CDataStore* msg);
 };

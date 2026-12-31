@@ -17,8 +17,8 @@ extern "C" {
  * Every function of "lua", "interface", "net", "files", "widgets", "objects", "xml", "looks", "drawing", "characters",
  * "variables", "spells", "amounts", "items", "sound", "stages", "addons", "hooks" and "speaker" is called on the main thread, the one
  * that calls ext_host_start; from another thread it does nothing and answers 0, null or -1. The few exceptions say so.
- * The functions of "progress", "shaders", "rows" and "tables" may be called from any thread, but the three of "rows" about what the
- * client reads and `set_giver` of "tables".
+ * The functions of "progress", "shaders", "rows" and "tables" may be called from any thread, but those of "rows" about what the
+ * client reads and about its spells, and `set_giver` of "tables".
  *
  * Strings are the client's own bytes, zero-terminated unless a length is given. A function pointer given to the client
  * is null to remove it. When the DLL is unloaded the client forgets every function it was given: a script that still
@@ -1547,8 +1547,8 @@ typedef struct ext_looks_api {
  * an array is a column of its own, and so is a column of one byte. A localised text is 17 columns, and any of them gives
  * the text of the language of the client. The names of the columns are not here.
  *
- * These are the rows of the 3.3.5 files alone. The client never changes one from a newer file (.db2): `newer` says that
- * it took such a file beside the table, whose rows the table "files" gives, whole.
+ * These are the rows of the 3.3.5 files alone. The client never changes one from a newer table (.db2): `newer` says that an
+ * extension gave it such a one beside the table, whose rows "tables" answers.
  *
  * The client reads its tables once, after EXT_HOST_STAGE_ENGINE and before the first load of the login screen (set_load
  * of "interface"): until then `find` answers null, and so it does in ext_host_start. From then on a table, a place and a
@@ -1558,7 +1558,8 @@ typedef struct ext_looks_api {
  * null, EXT_ROWS_NONE from `place`, and nothing is written.
  *
  * What the client reads can be changed, from the main thread: `use_newer` before it reads its tables, `give_spells` once
- * it has read them. What `find` and the others answer stays the 3.3.5 file.
+ * it has read them, and a spell that is in no list when it is first needed (set_spell_giver). What `find` and the others answer
+ * stays the 3.3.5 file; `spell` answers what the client uses.
  */
 #define EXT_ROWS_NONE 0xFFFFFFFFu /* no such row */
 
@@ -1568,7 +1569,7 @@ typedef struct ext_rows_table {
     uint32_t columns;     /* of the 3.3.5 file, a localised text counted as its 17 */
     int32_t least_id;     /* the lowest and the highest number of a row; both 0 without rows */
     int32_t most_id;
-    int32_t newer;        /* 1: the client also took rows of a .db2 of this name; else 0 */
+    int32_t newer;        /* 1: the client also has the rows of a .db2 of this name; else 0 */
 } ext_rows_table;
 
 /*
@@ -1578,16 +1579,20 @@ typedef struct ext_rows_table {
  *
  * Set all of a struct to 0 first, then what the spell has. 0 is "none" everywhere, but for `equipped_item_class`: -1.
  *
- * Both structs grow at their end only. `struct_size` is the sizeof of yours, the same in all the elements of one array: it
- * is also the step from one to the next.
+ * The three structs grow at their end only. `struct_size` is the sizeof of yours, the same in all the elements of one array: it
+ * is also the step from one to the next. What a shorter one does not have counts as 0.
  */
+
+/* The most effects of a spell, whose places are 0 to 31, and the most costs. */
+#define EXT_SPELL_EFFECTS_MOST 32u
+#define EXT_SPELL_COSTS_MOST 8u
 
 /* ext_spell_effect::has */
 #define EXT_SPELL_EFFECT_RADIUS 1u /* the three of the radius are read; without it the effect has no radius */
 
 typedef struct ext_spell_effect {
     uint32_t struct_size; /* sizeof(ext_spell_effect) */
-    uint32_t index;       /* its place in the spell, from 0, each once. This client takes 0 to 2 */
+    uint32_t index;       /* its place in the spell, 0 to 31, each once; places may be left out. The one at 0 says what the spell mainly is */
     uint32_t has;         /* EXT_SPELL_EFFECT_ flags */
 
     int32_t effect; /* what it does; 0: nothing */
@@ -1615,8 +1620,31 @@ typedef struct ext_spell_effect {
     int32_t misc_value_b;
     int32_t item;            /* the item it makes or needs */
     int32_t trigger_spell;   /* the spell it casts or teaches */
-    uint32_t class_mask[4];  /* the spells of the class it changes, against `class_mask` of ext_spell; the fourth word is 0 for this client */
+    uint32_t class_mask[4];  /* the spells of the class it changes, against `class_mask` of ext_spell */
 } ext_spell_effect;
+
+/*
+ * One of the costs of a spell that has several, or whose cost depends on an aura: it counts while `required_aura` is 0 or is on the
+ * caster. The first that counts is what the scripts are told and what the texts name; all that count must be paid, and the tooltip
+ * shows each of them.
+ *
+ * A kind of power above 6 has no bar in this client and the unit has no amount of it: the client never refuses a cast for it, and
+ * leaves that to the server. Its cost is shown when `text` names a text of the interface that is there, and not at all otherwise.
+ */
+typedef struct ext_spell_cost {
+    uint32_t struct_size; /* sizeof(ext_spell_cost) */
+    int32_t power_type;   /* as in ext_spell */
+    int32_t cost;
+    int32_t cost_per_level;
+    float cost_percent; /* as power_cost_percent */
+    int32_t per_second;
+    int32_t per_second_per_level;
+    int32_t required_aura; /* a spell whose aura the caster must have for this cost; 0: always */
+    const char* text;      /* for a kind above 6: the name of a text with one %d, "HOLY_POWER_COST"; copied; null: not shown */
+} ext_spell_cost;
+
+/* What the two functions of set_spell_giver answer beside 0 and 1: the DLL is not ready to say, ask again. */
+#define EXT_SPELL_LATER 2
 
 /* ext_spell::has. Without its flag the spell has none, and the fields are not read. */
 #define EXT_SPELL_CAST_TIME 1u /* without it: at once */
@@ -1637,7 +1665,7 @@ typedef struct ext_spell {
     const char* aura_description;
 
     const ext_spell_effect* effects; /* in any order; null for none */
-    uint32_t effect_count;           /* 0 to 3 for this client */
+    uint32_t effect_count;           /* 0 to EXT_SPELL_EFFECTS_MOST */
     uint32_t has;                    /* EXT_SPELL_ flags */
 
     /* What it is. */
@@ -1649,7 +1677,7 @@ typedef struct ext_spell {
     int32_t prevention_type;
     uint32_t attributes[8]; /* Attributes, then AttributesEx, ExB to ExG */
     int32_t class_set;      /* the class whose modifiers count */
-    uint32_t class_mask[4]; /* the fourth word is 0 for this client */
+    uint32_t class_mask[4];
     int32_t difficulty; /* SpellDifficulty */
 
     /* Its times, in milliseconds. The levels are those above base_level. */
@@ -1673,8 +1701,8 @@ typedef struct ext_spell {
     float speed;          /* of its missile, in yards a second; 0: it hits at once */
     int32_t missile;      /* SpellMissile */
 
-    /* Its cost. */
-    int32_t power_type; /* -2: health, 0 to 6: mana, rage, focus, energy, happiness, runes, runic power */
+    /* Its cost, when it has one alone. With a cost_count the six from power_type to power_per_second_per_level are not read. */
+    int32_t power_type; /* -2: health, 0 to 6: mana, rage, focus, energy, happiness, runes, runic power, 7 to 127: see ext_spell_cost */
     int32_t power_cost;
     int32_t power_cost_per_level;
     float power_cost_percent; /* of the base power. Rounded to the nearest whole number, a half away from 0: 2.5 is 3 */
@@ -1745,6 +1773,10 @@ typedef struct ext_spell {
     int32_t stance_bar_order;
     int32_t modal_next_spell;
     int32_t description_variables; /* SpellDescriptionVariables */
+
+    const ext_spell_cost* costs; /* in the order they are looked at; null for the one above */
+    uint32_t cost_count;         /* 0 to EXT_SPELL_COSTS_MOST */
+    uint32_t reserved;           /* 0 */
 } ext_spell;
 
 typedef struct ext_rows_api {
@@ -1774,10 +1806,11 @@ typedef struct ext_rows_api {
     const char* (*text)(const void* table, uint32_t place, uint32_t column);
 
     /*
-     * Whether the client uses the newer file of a table, named as `find` names one: "CreatureDisplayInfo" for
-     * CreatureDisplayInfo.db2. It does when the file is there, unless `use` is 0: then it does not look for the file, and the
-     * 3.3.5 one alone counts; a table without a 3.3.5 file has no rows, nor have those the client reads only beside it. The last call
-     * for a name counts. A DLL that is unloaded before the client reads its tables takes its choices with it.
+     * Whether the client asks for the newer table of a name, as `find` names one: "CreatureDisplayInfo" for CreatureDisplayInfo.db2.
+     * It does, of the extension that gives them ("tables"), unless `use` is 0: then it does not ask for it, and the 3.3.5 one alone
+     * counts; a table without a 3.3.5 file has no rows. The newer tables that need it, and those that would be drawn wrong without
+     * it, go with it, as when nobody gives it. The last call for a name counts. A DLL that is unloaded before the client reads its
+     * tables takes its choices with it.
      *
      * From ext_host_start on, EXT_HOST_STAGE_ARCHIVES and EXT_HOST_STAGE_ENGINE included. 1; 0 for a name the client reads no
      * .db2 of, and once it has begun to read its tables. Main thread.
@@ -1803,13 +1836,13 @@ typedef struct ext_rows_api {
      * Answers how many were taken. One that is refused is left out whole, and Spell.dbc answers for its number when it has it. A
      * line in Logs\Extensions.log names each of the first 50 with the reason, and one more line counts the others, in every build
      * of the client:
-     * - a struct_size that is not that of the first of the array; when that one is smaller than this struct, none is taken, and one
-     *   line says it;
+     * - a struct_size that is not that of the first of the array; when that one is smaller than the first struct of this name, which
+     *   ended with description_variables, none is taken, and one line says it;
      * - a number out of 1 to EXT_SPELL_ID_MOST, or already given;
-     * - more effects than the client takes, null `effects` with a count, an `index` it does not take or that is there twice;
+     * - more effects or costs than the client takes, null `effects` or `costs` with a count, an `index` above 31 or that is there
+     *   twice;
      * - a float that is no number, or infinite; a power_cost_percent beyond 1000000, or below its opposite;
-     * - a power_type that is not in the list;
-     * - a fourth word of a class_mask that is not 0;
+     * - a power_type below 0 but for -2, or above 127;
      * - effect 0 teaches a language (39) or skins (95), with a misc_value the client has no language or no kind of skin for.
      * Nothing else is a reason to refuse. A kind of effect or of aura the client does not know is taken, and does nothing. So is any
      * other value it does not know, a kind of dispel, an aura state, a vision, a standing, a misc_value, a level past its tables:
@@ -1818,6 +1851,63 @@ typedef struct ext_rows_api {
      * 0 at any other moment, for a null `spells`, and from another thread.
      */
     uint32_t (*give_spells)(const ext_spell* spells, uint32_t count);
+
+    /*
+     * The two functions that answer for the spells that are in no list: a number that Spell.dbc does not have and that give_spells did
+     * not give. There may be hundreds of thousands of them, and each is made when the client first needs it.
+     *
+     *   exists   1 when there is a spell of this number, 0 when there is none. Cheap: it makes nothing. For lists and links.
+     *   give     gives the spell of this number, with give_spell, before it returns, and answers 1; 0: there is no such spell.
+     *
+     * Either may answer EXT_SPELL_LATER while the DLL still reads its files. The client then goes on as without the spell and does not
+     * remember it as a "no": it asks `give` again at the start of a later frame, once in a frame at most for one number, until the
+     * answer is another one. When the spell is there at last, what was shown without it is made again: the auras of the units, the
+     * spells of the player, the buttons and the tooltip, whose scripts get the events of a change. Nothing has to be asked for this.
+     * When the answer is a "no" at last, or the DLL goes, the button of such a spell is empty. 16384 numbers may wait: the client
+     * does not wait for one more, and asks again when it next needs it.
+     *
+     * The client asks `give` once for a number and remembers the answer, "no" too, until it closes or until set_spell_giver is
+     * called again: then it forgets each "no". What give_spell took counts, whatever `give` does next: the spell is there when
+     * `give` answers 0 or EXT_SPELL_LATER, and when a script error leaves it, and the number is not asked for again. Without a
+     * spell that was taken, an answer of 1 and a script error count as 0. A spell that was given stays as it is and where it is
+     * until the client closes, also once the DLL is gone. A number out of 1 to EXT_SPELL_ID_MOST is not asked for.
+     *
+     * Both are called on the main thread only, at any time from the function of set_giver on, once that one has returned: from
+     * inside a script, a packet or the drawing of a frame. They must not wait, nor run a script. `give` may ask `spell` and
+     * `spell_exists` for other numbers; the number being given is "no such spell" until it is there. Another thread of the client
+     * that meets an unknown number goes on without it, and the client asks at the start of the next frame.
+     *
+     * A walk over all the spells, as the search of a spell by its name, sees those of Spell.dbc, those of give_spells, and those given
+     * here so far. None makes the others.
+     *
+     * From ext_host_start on. `exists` may be null: `give` alone then says it. A null `give` removes both. 1, or 0. Main thread.
+     */
+    int (*set_spell_giver)(int (*exists)(int32_t id), int (*give)(int32_t id));
+
+    /*
+     * Gives one spell, copied as by give_spells: from inside `give`, the spell it was asked for and no other; from inside the
+     * function of set_giver, any. 1; 0 when it is refused, for the reasons of give_spells, and `reason` then holds the
+     * same short text as the line in Logs\Extensions.log, zero-terminated and cut at `size` bytes. `reason` may be null.
+     */
+    int (*give_spell)(const ext_spell* spell, char* reason, uint32_t size);
+
+    /*
+     * A spell as the client uses it, whatever it came from: Spell.dbc, give_spells or `give`, which this asks when it has to. The
+     * effects are in the order of their places, those that do nothing left out; the times, the range and the radii are by value, and
+     * `costs` holds each cost, also of a spell with one alone. The six of the first cost are in the struct too.
+     *
+     * It is made at the first question, and holds with all it points to until the client closes. Null while `give` answers
+     * EXT_SPELL_LATER too: spell_exists tells the two apart. `struct_size` of the spell, of its effects and of its costs are those
+     * of the client: go from one to the next by them, and read no further. Null: no such spell, or the function of set_giver has
+     * not returned yet. Main thread.
+     */
+    const ext_spell* (*spell)(int32_t id);
+
+    /*
+     * Whether there is a spell of this number, given or not: nothing is made when `exists` was set. 1, 0, or EXT_SPELL_LATER. 0 for
+     * each until the function of set_giver has returned. Main thread.
+     */
+    int (*spell_exists)(int32_t id);
 } ext_rows_api;
 
 /* ---- "drawing", version 1: how frames, textures and texts are drawn, beyond what the 3.3.5 interface can ask for. */
@@ -2694,8 +2784,8 @@ typedef struct ext_effect_points {
     uint32_t struct_size;
     uint32_t spell;   /* the one whose effect is read: the one the text names with "$12345s1", not the one of the text */
     uint32_t stage;   /* EXT_POINTS_ */
-    uint32_t effect;  /* 0 to 2; the first of `effects` */
-    uint32_t effects; /* those the number reads, a bit each: 1, 2 and 4 */
+    uint32_t effect;  /* its place, 0 to 31 as the `index` of ext_spell_effect; the first of `effects` */
+    uint32_t effects; /* those the number reads, a bit each: 1 for the place 0, 2 for the place 1, 4 for the place 2... */
     uint32_t stacks;  /* of the aura shown; 1 elsewhere */
     uint32_t pet;     /* 1 for a spell of the pet */
     uint32_t slot;    /* of the aura on `unit`, as SMSG_AURA_UPDATE counts them; EXT_NO_SLOT for anything but the tooltip of an aura */
@@ -3931,13 +4021,20 @@ EXT_TABLE_PLACE_IS(ext_rows_table, newer, 20);
 EXT_TABLE_SIZE_IS(ext_spell_effect, 112);
 EXT_TABLE_PLACE_IS(ext_spell_effect, target_a, 40);
 EXT_TABLE_PLACE_IS(ext_spell_effect, class_mask, 96);
-EXT_TABLE_SIZE_IS(ext_spell, 496);
+EXT_TABLE_SIZE_IS(ext_spell_cost, 40);
+EXT_TABLE_PLACE_IS(ext_spell_cost, required_aura, 28);
+EXT_TABLE_SIZE_IS(ext_spell, 512);
 EXT_TABLE_PLACE_IS(ext_spell, effects, 40);
 EXT_TABLE_PLACE_IS(ext_spell, power_cost_percent, 216);
 EXT_TABLE_PLACE_IS(ext_spell, description_variables, 492);
-EXT_TABLE_SIZE_IS(ext_rows_api, 72);
+EXT_TABLE_PLACE_IS(ext_spell, costs, 496);
+EXT_TABLE_SIZE_IS(ext_rows_api, 104);
 EXT_TABLE_PLACE_IS(ext_rows_api, text, 40);
 EXT_TABLE_PLACE_IS(ext_rows_api, give_spells, 64);
+EXT_TABLE_PLACE_IS(ext_rows_api, set_spell_giver, 72);
+EXT_TABLE_PLACE_IS(ext_rows_api, give_spell, 80);
+EXT_TABLE_PLACE_IS(ext_rows_api, spell, 88);
+EXT_TABLE_PLACE_IS(ext_rows_api, spell_exists, 96);
 EXT_TABLE_SIZE_IS(ext_drawing_picture, 48);
 EXT_TABLE_PLACE_IS(ext_drawing_picture, left, 8);
 EXT_TABLE_PLACE_IS(ext_drawing_picture, margin_left, 24);

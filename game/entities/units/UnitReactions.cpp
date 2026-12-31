@@ -631,9 +631,9 @@ const SummonPropertiesRec* Units::GetSummonProperties(Unit unit) {
     const SpellRec* spell = g_table<SpellRec>.Find(unit.Fields().unitCreatedBySpell);
 
     if (spell) {
-        for (int32_t i = 0; i < NUM_SPELL_EFFECTS; i++) {
-            if (spell->m_effect[i] == SPELL_EFFECT_SUMMON) {
-                return g_table<SummonPropertiesRec>.Find(spell->m_effectMiscValueB[i]);
+        for (uint32_t i = 0; i < spell->Effects().size(); i++) {
+            if (spell->Effect(i).kind == SPELL_EFFECT_SUMMON) {
+                return g_table<SummonPropertiesRec>.Find(spell->Effect(i).miscB);
             }
         }
     }

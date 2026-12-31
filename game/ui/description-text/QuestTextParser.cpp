@@ -19,6 +19,7 @@
 #include "game/entities/players/PlayerItems.h"
 #include "game/entities/players/PlayerTravel.h"
 #include "game/entities/players/Players.h"
+#include <algorithm>
 #include <cstdint>
 #include <windows.h>
 #include "engine/base/Types.h"
@@ -403,13 +404,15 @@ int32_t SpellItemEnchantmentParseText(const SpellItemEnchantmentRec* enchant, ch
     return failed == 0;
 }
 
-void CFormula::GetVariableValue(uint32_t op, CFloatStack* stack, const SpellRec* spell, int32_t spellLevel, int32_t scale, int32_t parseUnit, int32_t parsePet, int32_t noModifiers) {
+void CFormula::GetVariableValue(uint32_t op, uint32_t index, CFloatStack* stack, const SpellRec* spell, int32_t spellLevel, int32_t scale, int32_t parseUnit, int32_t parsePet, int32_t noModifiers) {
     float value = 0.0f;
     Player player = ClntObjMgrGetActivePlayerObj();
 
     STORM_ASSERT(player);
 
-    if (player) {
+    if (op >= MATHOP_MIN_POINTS && index >= spell->Effects().size()) {
+        this->m_status = STATUS_ERROR;
+    } else if (player) {
         switch (op) {
             case MATHOP_STAT_STRENGTH:
             case MATHOP_STAT_AGILITY:
@@ -427,13 +430,9 @@ void CFormula::GetVariableValue(uint32_t op, CFloatStack* stack, const SpellRec*
                 value = static_cast<float>(player.Fields().unitFieldStat[op - MATHOP_BASE_STAT_STRENGTH] - player.Fields().unitFieldPosstat[op - MATHOP_BASE_STAT_STRENGTH] - player.Fields().unitFieldNegstat[op - MATHOP_BASE_STAT_STRENGTH]);
                 break;
 
-            case MATHOP_MIN_POINTS_1:
-            case MATHOP_MIN_POINTS_2:
-            case MATHOP_MIN_POINTS_3: {
+            case MATHOP_MIN_POINTS: {
                 float minPoints;
                 float maxPoints;
-                const uint32_t index = op - MATHOP_MIN_POINTS_1;
-                STORM_ASSERT(index < NUM_SPELL_EFFECTS);
                 ReadPoints(spell, index, &minPoints, &maxPoints, spellLevel, scale, parsePet, parseUnit, noModifiers);
                 value = minPoints;
                 this->m_kinds.Add(Amounts::OfEffect(*spell, index));
@@ -441,13 +440,9 @@ void CFormula::GetVariableValue(uint32_t op, CFloatStack* stack, const SpellRec*
                 break;
             }
 
-            case MATHOP_MAX_POINTS_1:
-            case MATHOP_MAX_POINTS_2:
-            case MATHOP_MAX_POINTS_3: {
+            case MATHOP_MAX_POINTS: {
                 float minPoints;
                 float maxPoints;
-                const uint32_t index = op - MATHOP_MAX_POINTS_1;
-                STORM_ASSERT(index < NUM_SPELL_EFFECTS);
                 ReadPoints(spell, index, &minPoints, &maxPoints, spellLevel, scale, parsePet, parseUnit, noModifiers);
                 value = maxPoints;
                 this->m_kinds.Add(Amounts::OfEffect(*spell, index));
@@ -455,26 +450,14 @@ void CFormula::GetVariableValue(uint32_t op, CFloatStack* stack, const SpellRec*
                 break;
             }
 
-            case MATHOP_RADIUS_1:
-            case MATHOP_RADIUS_2:
-            case MATHOP_RADIUS_3:
-            case MATHOP_RADIUS_1_UPPER:
-            case MATHOP_RADIUS_2_UPPER:
-            case MATHOP_RADIUS_3_UPPER: {
-                float radius = 0.0f;
-                const uint32_t index = op < MATHOP_RADIUS_1_UPPER ? op - MATHOP_RADIUS_1 : op - MATHOP_RADIUS_1_UPPER;
-                STORM_ASSERT(index < NUM_SPELL_EFFECTS);
+            case MATHOP_RADIUS: {
+                const SpellRadiusRec* rec = spell->RadiusRow(index);
 
-                if (index < NUM_SPELL_EFFECTS) {
-                    const SpellRadiusRec* rec = spell->RadiusRow(index);
-
-                    if (rec) {
-                        radius = rec->m_radius;
-                        Spell_C_ModifySpellValue(spell, radius, SPELLMOD_RADIUS);
-                    }
+                if (rec) {
+                    value = rec->m_radius;
+                    Spell_C_ModifySpellValue(spell, value, SPELLMOD_RADIUS);
                 }
 
-                value = radius;
                 break;
             }
 
@@ -496,7 +479,7 @@ void CFormula::GetVariableValue(uint32_t op, CFloatStack* stack, const SpellRec*
                 }
 
                 value = static_cast<float>(Spell_C_GetPowerCost(spell, unit));
-                this->m_kinds.Add(Amounts::OfPower(spell->m_powerType));
+                this->m_kinds.Add(Amounts::OfPower(Spell_C_GetPowerType(spell, unit)));
                 break;
             }
 
@@ -513,47 +496,25 @@ void CFormula::GetVariableValue(uint32_t op, CFloatStack* stack, const SpellRec*
                 }
 
                 value = static_cast<float>(Spell_C_GetPowerCostPerSecond(spell, unit));
-                this->m_kinds.Add(Amounts::OfPower(spell->m_powerType));
+                this->m_kinds.Add(Amounts::OfPower(Spell_C_GetPowerType(spell, unit)));
                 break;
             }
 
-            case MATHOP_CHAIN_TARGETS_1:
-            case MATHOP_CHAIN_TARGETS_2:
-            case MATHOP_CHAIN_TARGETS_3:
-            case MATHOP_CHAIN_TARGETS_1_UPPER:
-            case MATHOP_CHAIN_TARGETS_2_UPPER:
-            case MATHOP_CHAIN_TARGETS_3_UPPER: {
-                int32_t targets = 0;
-                const uint32_t index = op < MATHOP_CHAIN_TARGETS_1_UPPER ? op - MATHOP_CHAIN_TARGETS_1 : op - MATHOP_CHAIN_TARGETS_1_UPPER;
-                STORM_ASSERT(index < NUM_SPELL_EFFECTS);
-
-                if (index < NUM_SPELL_EFFECTS) {
-                    targets = spell->m_effectChainTargets[index];
-                    Spell_C_ModifySpellValue(spell, targets, SPELLMOD_JUMP_TARGETS);
-                }
-
+            case MATHOP_CHAIN_TARGETS: {
+                int32_t targets = spell->Effect(index).chainTargets;
+                Spell_C_ModifySpellValue(spell, targets, SPELLMOD_JUMP_TARGETS);
                 value = static_cast<float>(targets);
                 break;
             }
 
-            case MATHOP_AURA_PERIOD_1:
-            case MATHOP_AURA_PERIOD_2:
-            case MATHOP_AURA_PERIOD_3:
-            case MATHOP_AURA_PERIOD_1_UPPER:
-            case MATHOP_AURA_PERIOD_2_UPPER:
-            case MATHOP_AURA_PERIOD_3_UPPER: {
+            case MATHOP_AURA_PERIOD: {
                 int32_t period = 0;
 
                 if (spell->m_procTypeMask & SpellRec::PROC_HEARTBEAT) {
                     period = SpellRec::HEARTBEAT_PROC_PERIOD_MS;
                 } else {
-                    const uint32_t index = op < MATHOP_AURA_PERIOD_1_UPPER ? op - MATHOP_AURA_PERIOD_1 : op - MATHOP_AURA_PERIOD_1_UPPER;
-                    STORM_ASSERT(index < NUM_SPELL_EFFECTS);
-
-                    if (index < NUM_SPELL_EFFECTS) {
-                        period = spell->m_effectAuraPeriod[index];
-                        Spell_C_ModifySpellValue(spell, period, SPELLMOD_ACTIVATION_TIME);
-                    }
+                    period = spell->Effect(index).auraPeriod;
+                    Spell_C_ModifySpellValue(spell, period, SPELLMOD_ACTIVATION_TIME);
                 }
 
                 value = static_cast<float>(period);
@@ -576,21 +537,9 @@ void CFormula::GetVariableValue(uint32_t op, CFloatStack* stack, const SpellRec*
                 break;
             }
 
-            case MATHOP_POINTS_PER_COMBO_1:
-            case MATHOP_POINTS_PER_COMBO_2:
-            case MATHOP_POINTS_PER_COMBO_3:
-            case MATHOP_POINTS_PER_COMBO_1_UPPER:
-            case MATHOP_POINTS_PER_COMBO_2_UPPER:
-            case MATHOP_POINTS_PER_COMBO_3_UPPER: {
-                const uint32_t index = op < MATHOP_POINTS_PER_COMBO_1_UPPER ? op - MATHOP_POINTS_PER_COMBO_1 : op - MATHOP_POINTS_PER_COMBO_1_UPPER;
-                STORM_ASSERT(index < NUM_SPELL_EFFECTS);
-
-                if (index < NUM_SPELL_EFFECTS) {
-                    value = spell->m_effectPointsPerCombo[index];
-                }
-
+            case MATHOP_POINTS_PER_COMBO:
+                value = spell->Effect(index).pointsPerCombo;
                 break;
-            }
 
             case MATHOP_CUMULATIVE_AURA:
             case MATHOP_CUMULATIVE_AURA_UPPER:
@@ -602,60 +551,24 @@ void CFormula::GetVariableValue(uint32_t op, CFloatStack* stack, const SpellRec*
                 value = static_cast<float>(spell->m_maxTargetLevel);
                 break;
 
-            case MATHOP_AMPLITUDE_1:
-            case MATHOP_AMPLITUDE_2:
-            case MATHOP_AMPLITUDE_3:
-            case MATHOP_AMPLITUDE_1_UPPER:
-            case MATHOP_AMPLITUDE_2_UPPER:
-            case MATHOP_AMPLITUDE_3_UPPER: {
-                const uint32_t index = op < MATHOP_AMPLITUDE_1_UPPER ? op - MATHOP_AMPLITUDE_1 : op - MATHOP_AMPLITUDE_1_UPPER;
-                STORM_ASSERT(index < NUM_SPELL_EFFECTS);
-
-                if (index < NUM_SPELL_EFFECTS) {
-                    float amplitude = spell->m_effectAmplitude[index];
-                    Spell_C_ModifySpellValue(spell, amplitude, SPELLMOD_VALUE_MULTIPLIER);
-                    value = amplitude;
-                }
-
+            case MATHOP_AMPLITUDE:
+                value = spell->Effect(index).amplitude;
+                Spell_C_ModifySpellValue(spell, value, SPELLMOD_VALUE_MULTIPLIER);
                 break;
-            }
 
             case MATHOP_MAX_TARGETS:
             case MATHOP_MAX_TARGETS_UPPER:
                 value = static_cast<float>(spell->m_maxTargets);
                 break;
 
-            case MATHOP_CHAIN_AMPLITUDE_1:
-            case MATHOP_CHAIN_AMPLITUDE_2:
-            case MATHOP_CHAIN_AMPLITUDE_3:
-            case MATHOP_CHAIN_AMPLITUDE_1_UPPER:
-            case MATHOP_CHAIN_AMPLITUDE_2_UPPER:
-            case MATHOP_CHAIN_AMPLITUDE_3_UPPER: {
-                const uint32_t index = op < MATHOP_CHAIN_AMPLITUDE_1_UPPER ? op - MATHOP_CHAIN_AMPLITUDE_1 : op - MATHOP_CHAIN_AMPLITUDE_1_UPPER;
-                STORM_ASSERT(index < NUM_SPELL_EFFECTS);
-
-                if (index < NUM_SPELL_EFFECTS) {
-                    value = spell->m_effectChainAmplitude[index];
-                }
-
+            case MATHOP_CHAIN_AMPLITUDE:
+                value = spell->Effect(index).chainAmplitude;
                 break;
-            }
 
-            case MATHOP_MISC_VALUE_1:
-            case MATHOP_MISC_VALUE_2:
-            case MATHOP_MISC_VALUE_3:
-            case MATHOP_MISC_VALUE_1_UPPER:
-            case MATHOP_MISC_VALUE_2_UPPER:
-            case MATHOP_MISC_VALUE_3_UPPER: {
-                // Counted from the operators of another value, as in the 3.3.5 client: never an effect, and the value is 0.
-                const uint32_t index = op < MATHOP_CHAIN_AMPLITUDE_1_UPPER ? op - MATHOP_CHAIN_AMPLITUDE_1 : op - MATHOP_CHAIN_AMPLITUDE_1_UPPER;
-
-                if (index < NUM_SPELL_EFFECTS) {
-                    value = static_cast<float>(spell->m_effectMiscValue[index]);
-                }
-
+            case MATHOP_MISC_VALUE:
+                // For the spells of its own file the 3.3.5 client counts from the operators of another value: 0, whatever the effect.
+                value = spell->m_given ? static_cast<float>(spell->Effect(index).misc) : 0.0f;
                 break;
-            }
 
             case MATHOP_ATTACK_POWER:
                 value = static_cast<float>(player.Fields().unitFieldAttackPower);
@@ -834,23 +747,10 @@ void CFormula::GetVariableValue(uint32_t op, CFloatStack* stack, const SpellRec*
                 value = player.PlayerData().m_playerFieldModHealingDonePct;
                 break;
 
-            case MATHOP_BONUS_COEFFICIENT_1:
-            case MATHOP_BONUS_COEFFICIENT_2:
-            case MATHOP_BONUS_COEFFICIENT_3:
-            case MATHOP_BONUS_COEFFICIENT_1_UPPER:
-            case MATHOP_BONUS_COEFFICIENT_2_UPPER:
-            case MATHOP_BONUS_COEFFICIENT_3_UPPER: {
-                const uint32_t index = op < MATHOP_BONUS_COEFFICIENT_1_UPPER ? op - MATHOP_BONUS_COEFFICIENT_1 : op - MATHOP_BONUS_COEFFICIENT_1_UPPER;
-                STORM_ASSERT(index < NUM_SPELL_EFFECTS);
-
-                if (index < NUM_SPELL_EFFECTS) {
-                    float coefficient = spell->m_effectBonusCoefficient[index];
-                    Spell_C_ModifySpellValue(spell, coefficient, SPELLMOD_BONUS_MULTIPLIER);
-                    value = coefficient;
-                }
-
+            case MATHOP_BONUS_COEFFICIENT:
+                value = spell->Effect(index).bonusCoefficient;
+                Spell_C_ModifySpellValue(spell, value, SPELLMOD_BONUS_MULTIPLIER);
                 break;
-            }
 
             default:
                 value = 0.0f;
@@ -925,7 +825,7 @@ float CFormula::Evaluate(const SpellRec* spell, int32_t spellLevel, int32_t scal
                 break;
 
             default:
-                this->GetVariableValue(op, &stack, useLoaded ? loaded : spell, spellLevel, scale, parseUnit, parsePet, noModifiers);
+                this->GetVariableValue(op, this->m_opEffects[i], &stack, useLoaded ? loaded : spell, spellLevel, scale, parseUnit, parsePet, noModifiers);
                 useLoaded = 0;
                 break;
         }
@@ -954,8 +854,8 @@ static bool SpellParserGetCondition(const char** cursor) {
         return false;
     }
 
-    char digits[11];
-    SStrCopy(digits, *cursor, count + 1);
+    char digits[12];
+    SStrCopy(digits, *cursor, std::min<size_t>(count + 1, sizeof(digits)));
     *cursor += count;
     int32_t spellId = SStrToInt(digits);
 
@@ -1053,6 +953,12 @@ static int32_t SpellParserExpression(const SpellRec* spell, SpellVariables* resu
     char format[5] = "%.0f";
 
     SStrCopy(expression, *cursor + 1, sizeof(expression));
+    // One that does not fit cannot be read.
+    if (static_cast<size_t>(end - *cursor) > sizeof(expression)) {
+        *cursor = end + 1;
+        return 0;
+    }
+
     expression[end - *cursor - 1] = '\0';
     *cursor = end + 1;
 
@@ -1209,6 +1115,31 @@ static void SpellParserVariables(const SpellRec* spell, int32_t parsePet, int32_
     }
 }
 
+/**
+ * The place of the effect a variable of a text names by the number after it, 1 to 32, and how many digits that number has. Without
+ * one, and for an effect the spell does not have, it is the first. Two digits are a number when the spell has that many effects:
+ * after a spell of three, "$s10" is its first effect and a 0.
+ */
+static uint32_t ReadEffectIndex(const SpellRec& spell, const char* text, uint32_t& index) {
+    const auto isDigit = [](char c) { return c >= '0' && c <= '9'; };
+    index = 0;
+
+    if (!isDigit(text[0]) || text[0] == '0') {
+        return 0;
+    }
+
+    const uint32_t first = text[0] - '0';
+    const uint32_t both = isDigit(text[1]) ? first * 10 + (text[1] - '0') : 0;
+
+    if (both && both <= spell.Effects().size()) {
+        index = both - 1;
+        return 2;
+    }
+
+    index = first <= spell.Effects().size() ? first - 1 : 0;
+    return 1;
+}
+
 static int32_t SpellParserReplaceText(const SpellRec* spell, char* buffer, uint32_t size, int32_t parsePet, int32_t parseUnit, int32_t spellLevel, int32_t scale, int32_t noModifiers, const char** cursor) {
     if (**cursor == '{') {
         const char* end = SStrChr(*cursor, '}');
@@ -1267,8 +1198,8 @@ static int32_t SpellParserReplaceText(const SpellRec* spell, char* buffer, uint3
     }
 
     if (count) {
-        char digits[8];
-        SStrCopy(digits, *cursor, count + 1);
+        char digits[12];
+        SStrCopy(digits, *cursor, std::min<size_t>(count + 1, sizeof(digits)));
         *cursor += count;
         const SpellRec* loaded = g_table<SpellRec>.Find(QuestTextParser::Spell_C_SpellGetSpellIDForDifficulty(SStrToInt(digits)));
 
@@ -1293,16 +1224,7 @@ static int32_t SpellParserReplaceText(const SpellRec* spell, char* buffer, uint3
 
     const char* text = *cursor;
     uint32_t index = 0;
-    BOOL hasIndex = 0;
-
-    if (static_cast<uint8_t>(text[1] - '1') <= 8) {
-        index = text[1] - '1';
-        hasIndex = 1;
-
-        if (index >= NUM_SPELL_EFFECTS) {
-            index = 0;
-        }
-    }
+    const uint32_t indexLength = ReadEffectIndex(*spell, text + 1, index);
 
     // Two multiplied numbers of an effect, grouped with the longest separators, and the text between them.
     char number[256];
@@ -1334,8 +1256,8 @@ static int32_t SpellParserReplaceText(const SpellRec* spell, char* buffer, uint3
 
         case 'B':
         case 'b':
-            s_lastNumber = static_cast<int32_t>(spell->m_effectPointsPerCombo[index]);
-            SStrPrintf(number, sizeof(number), "%d", static_cast<int32_t>(spell->m_effectPointsPerCombo[index]));
+            s_lastNumber = static_cast<int32_t>(spell->Effect(index).pointsPerCombo);
+            SStrPrintf(number, sizeof(number), "%d", static_cast<int32_t>(spell->Effect(index).pointsPerCombo));
             output = number;
             break;
 
@@ -1351,7 +1273,7 @@ static int32_t SpellParserReplaceText(const SpellRec* spell, char* buffer, uint3
                 unit = ClntObjMgrGetActivePlayerObj();
             }
 
-            Amounts::Write(number, sizeof(number), KindOfNumber(Amounts::OfPower(spell->m_powerType), text + 1 + hasIndex), "%d", Spell_C_GetPowerCost(spell, unit));
+            Amounts::Write(number, sizeof(number), KindOfNumber(Amounts::OfPower(Spell_C_GetPowerType(spell, unit)), text + 1 + indexLength), "%d", Spell_C_GetPowerCost(spell, unit));
             output = number;
             break;
         }
@@ -1378,7 +1300,7 @@ static int32_t SpellParserReplaceText(const SpellRec* spell, char* buffer, uint3
 
         case 'E':
         case 'e': {
-            float amplitude = spell->m_effectAmplitude[index];
+            float amplitude = spell->Effect(index).amplitude;
             Spell_C_ModifySpellValue(spell, amplitude, SPELLMOD_VALUE_MULTIPLIER);
             SStrPrintf(number, sizeof(number), "%.1f", amplitude * multiplier);
             output = number;
@@ -1386,7 +1308,7 @@ static int32_t SpellParserReplaceText(const SpellRec* spell, char* buffer, uint3
         }
 
         case 'F':
-            SStrPrintf(number, sizeof(number), "%d", CMath::fint_n(spell->m_effectChainAmplitude[index] * multiplier));
+            SStrPrintf(number, sizeof(number), "%d", CMath::fint_n(spell->Effect(index).chainAmplitude * multiplier));
             output = number;
             break;
 
@@ -1454,7 +1376,7 @@ static int32_t SpellParserReplaceText(const SpellRec* spell, char* buffer, uint3
             char type = **cursor;
 
             if (type == 'o' || type == 'O') {
-                int32_t period = spell->m_effectAuraPeriod[index];
+                int32_t period = spell->Effect(index).auraPeriod;
 
                 if (!period) {
                     period = 5000;
@@ -1512,7 +1434,7 @@ static int32_t SpellParserReplaceText(const SpellRec* spell, char* buffer, uint3
                 s_lastNumber = maxIsInt ? maxInt : 2;
             }
 
-            const Amounts::Kind kind = KindOfNumber(Amounts::OfEffect(*spell, index), text + 1 + hasIndex);
+            const Amounts::Kind kind = KindOfNumber(Amounts::OfEffect(*spell, index), text + 1 + indexLength);
 
             if (**cursor == 'm') {
                 if (minIsInt) {
@@ -1567,15 +1489,15 @@ static int32_t SpellParserReplaceText(const SpellRec* spell, char* buffer, uint3
                 unit = ClntObjMgrGetActivePlayerObj();
             }
 
-            Amounts::Write(number, sizeof(number), KindOfNumber(Amounts::OfPower(spell->m_powerType), text + 1 + hasIndex), "%d", Spell_C_GetPowerCostPerSecond(spell, unit));
+            Amounts::Write(number, sizeof(number), KindOfNumber(Amounts::OfPower(Spell_C_GetPowerType(spell, unit)), text + 1 + indexLength), "%d", Spell_C_GetPowerCostPerSecond(spell, unit));
             output = number;
             break;
         }
 
         case 'Q':
         case 'q':
-            s_lastNumber = spell->m_effectMiscValue[index];
-            SStrPrintf(number, sizeof(number), "%d", spell->m_effectMiscValue[index]);
+            s_lastNumber = spell->Effect(index).misc;
+            SStrPrintf(number, sizeof(number), "%d", spell->Effect(index).misc);
             output = number;
             break;
 
@@ -1599,11 +1521,11 @@ static int32_t SpellParserReplaceText(const SpellRec* spell, char* buffer, uint3
             if (spell->m_procTypeMask & SpellRec::PROC_HEARTBEAT) {
                 period = SpellRec::HEARTBEAT_PROC_PERIOD_MS;
             } else {
-                period = spell->m_effectAuraPeriod[index];
+                period = spell->Effect(index).auraPeriod;
                 Spell_C_ModifySpellValue(spell, period, SPELLMOD_ACTIVATION_TIME);
 
-                for (uint32_t i = 0; i < NUM_SPELL_EFFECTS; i++) {
-                    if (spell->m_effectAuraPeriod[i]) {
+                for (uint32_t i = 0; i < spell->Effects().size(); i++) {
+                    if (spell->Effect(i).auraPeriod) {
                         if ((spell->m_attributesExE & SPELL_ATTR5::SPELL_ATTR5_SPELL_HASTE_AFFECTS_PERIODIC) && !(spell->m_attributesExC & SPELL_ATTR3::SPELL_ATTR3_IGNORE_CASTER_MODIFIERS)) {
                             Player player = ClntObjMgrGetActivePlayerObj();
 
@@ -1643,7 +1565,7 @@ static int32_t SpellParserReplaceText(const SpellRec* spell, char* buffer, uint3
 
         case 'X':
         case 'x': {
-            int32_t targets = spell->m_effectChainTargets[index];
+            int32_t targets = spell->Effect(index).chainTargets;
             Spell_C_ModifySpellValue(spell, targets, SPELLMOD_JUMP_TARGETS);
             s_lastNumber = targets;
             SStrPrintf(number, sizeof(number), "%d", targets);
@@ -1659,7 +1581,7 @@ static int32_t SpellParserReplaceText(const SpellRec* spell, char* buffer, uint3
         }
 
         case 'f':
-            SStrPrintf(number, sizeof(number), "%.1f", spell->m_effectChainAmplitude[index] * multiplier);
+            SStrPrintf(number, sizeof(number), "%.1f", spell->Effect(index).chainAmplitude * multiplier);
             output = number;
             break;
 
@@ -1670,11 +1592,7 @@ static int32_t SpellParserReplaceText(const SpellRec* spell, char* buffer, uint3
     SStrPack(buffer, output, size);
 
     if (**cursor) {
-        (*cursor)++;
-
-        if (hasIndex) {
-            (*cursor)++;
-        }
+        *cursor += 1 + indexLength;
     }
 
     return 1;

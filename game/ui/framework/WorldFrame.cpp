@@ -1344,9 +1344,9 @@ void CGWorldFrame::UpdateScreenEffect() {
                 continue;
             }
 
-            for (uint32_t j = 0; j < NUM_SPELL_EFFECTS; j++) {
-                if (spell->m_effectAura[j] == SPELL_AURA_SCREEN_EFFECT) {
-                    CGWorldFrame::SetScreenEffect(spell->m_effectMiscValue[j]);
+            for (uint32_t j = 0; j < spell->Effects().size(); j++) {
+                if (spell->Effect(j).aura == SPELL_AURA_SCREEN_EFFECT) {
+                    CGWorldFrame::SetScreenEffect(spell->Effect(j).misc);
                     return;
                 }
             }

@@ -24,7 +24,9 @@ constexpr float SPELL_PERCENT_TO_FRACTION = 0.01f;
 constexpr int32_t SPELL_MASK_BITS_PER_WORD = 32;
 constexpr int32_t SPELL_MASK_WORD_BIT_MASK = 0x1F;
 constexpr int32_t SPELL_MASK_WORD_SHIFT = 5;
-constexpr int32_t NUM_SPELL_CLASSES_MASK = 3;
+constexpr int32_t NUM_SPELL_CLASSES_MASK = 4;
+// Those of the 3.3.5 file, and of the mask of the spells a player casts without reagents.
+constexpr int32_t NUM_FILE_CLASS_MASK_WORDS = 3;
 constexpr int32_t NUM_SPELL_CLASS_MASK_BITS = NUM_SPELL_CLASSES_MASK * SPELL_MASK_BITS_PER_WORD;
 constexpr int32_t NUM_SPELL_SHAPESHIFT_MASK_WORDS = 2;
 constexpr int32_t NUM_SPELL_SHAPESHIFT_FORMS = NUM_SPELL_SHAPESHIFT_MASK_WORDS * SPELL_MASK_BITS_PER_WORD;
@@ -50,8 +52,10 @@ enum SPELL_INVISIBILITY_DETECT_SUBTYPE : int32_t {
     SPELL_INVISIBILITY_DETECT_SUBTYPE_UNKNOWN_10 = 10,
 };
 
-// Number of effect slots in a 3.3.5 SpellRec, independent of class-mask words.
+// Effects of a spell of the 3.3.5 file, independent of class-mask words.
 constexpr int32_t NUM_SPELL_EFFECTS = 3;
+// The most effects of any spell: a mask of them has 32 bits.
+constexpr uint32_t MAX_SPELL_EFFECTS = 32;
 constexpr int32_t NUM_SPELL_REAGENTS = 8;
 
 // Units::GetSpellRank (0x0071AA70) represents each level as five rank points.

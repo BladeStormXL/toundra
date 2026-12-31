@@ -489,7 +489,7 @@ class CGPlayerLocalData : public CGPlayerData {
     uint32_t m_playerFieldDailyQuests1 [MAX_DAILY_QUESTS];
     static constexpr int32_t NUM_RUNE_TYPES = 4;
     float m_playerRuneRegen1 [NUM_RUNE_TYPES];
-    uint32_t m_playerNoReagentCost1 [NUM_SPELL_CLASSES_MASK];
+    uint32_t m_playerNoReagentCost1 [NUM_FILE_CLASS_MASK_WORDS];
     uint32_t m_playerFieldGlyphSlots1 [6];
     uint32_t m_playerFieldGlyphs1 [6];
     uint32_t m_playerGlyphsEnabled;

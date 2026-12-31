@@ -94,8 +94,8 @@ static int32_t SoulStoneCompare(Item item, void* param) {
             continue;
         }
 
-        for (uint32_t j = 0; j < NUM_SPELL_EFFECTS; j++) {
-            if (spell->m_effect[j] == SPELL_EFFECT_SELF_RESURRECT) {
+        for (uint32_t j = 0; j < spell->Effects().size(); j++) {
+            if (spell->Effect(j).kind == SPELL_EFFECT_SELF_RESURRECT) {
                 return 1;
             }
         }
