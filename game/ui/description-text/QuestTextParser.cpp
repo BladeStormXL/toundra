@@ -1043,7 +1043,7 @@ static int32_t SpellParserConditional(const SpellRec* spell, char* buffer, uint3
         start = falseStart + 1;
     }
 
-    int32_t length = stop - start + 1;
+    const int32_t length = std::min<int32_t>(stop - start + 1, sizeof(text) - 1);
     SStrCopy(text, start, length);
     text[length] = '\0';
     const char* dollar = SStrChr(text, '$');
