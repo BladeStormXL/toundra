@@ -105,7 +105,6 @@ struct LiquidTypeRow {
     uint32_t particleTexSlots = 0;
     uint32_t materialId = 0;
     uint32_t minimapColor = 0;
-    uint32_t frameCount[6] = {};
     /// The 3.3.5 file has the first two.
     uint32_t color[3] = {};
     /// The 3.3.5 file has the first eighteen.
@@ -133,7 +132,6 @@ struct LiquidTypeRow {
             { "ParticleTexSlots", offsetof(LiquidTypeRow, particleTexSlots), 1, U32 },
             { "MaterialID", offsetof(LiquidTypeRow, materialId), 1, U32 },
             { "MinimapStaticCol", offsetof(LiquidTypeRow, minimapColor), 1, U32 },
-            { "FrameCountTexture", offsetof(LiquidTypeRow, frameCount), 6, U32 },
             { "Color", offsetof(LiquidTypeRow, color), 3, U32 },
             { "Float", offsetof(LiquidTypeRow, floats), 38, F32 },
             { "Int", offsetof(LiquidTypeRow, ints), 4, U32 },
