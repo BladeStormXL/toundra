@@ -135,6 +135,7 @@ struct CFloatStack {
     private:
     float m_values[32];
     int32_t m_top = 32; // Grows downward: 32 is empty, 0 is full.
+    bool m_isOverflown = false;
 
     public:
     bool IsEmpty() const {
@@ -145,13 +146,22 @@ struct CFloatStack {
         return this->m_top == 0;
     }
 
+    /// A value was dropped: what is worked out from the others means nothing.
+    bool IsOverflown() const {
+        return this->m_isOverflown;
+    }
+
+    /// 0 for a value the text leaves out, as in "1+".
     float Pop() {
-        STORM_ASSERT(!IsEmpty());
-        return this->m_values[this->m_top++];
+        return this->IsEmpty() ? 0.0f : this->m_values[this->m_top++];
     }
 
     void Push(float value) {
-        STORM_ASSERT(!IsFull());
+        if (this->IsFull()) {
+            this->m_isOverflown = true;
+            return;
+        }
+
         this->m_values[--this->m_top] = value;
     }
 };
