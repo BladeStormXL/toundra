@@ -189,6 +189,7 @@ class CEffect {
     uint32_t m_waitingSoundUntil;
     bool m_isSoundAtPlace; ///< it stays at m_position; the others are where the object is
     std::unique_ptr<NewerChains::Held> m_newerChains; ///< the chains a newer kit asked for, which this effect then is
+    float m_heldSecond = 0.0f; ///< of an effect that holds the pose of the unit: Units::HoldPose
     std::optional<C44Matrix> m_newerTransform; ///< where MoveInWorld put it by a matrix, for a model that is not in the map yet
 
     CEffect();
