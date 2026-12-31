@@ -348,10 +348,22 @@ RunningNewerVisuals* BoxOf(CGObject_C* object, bool make) {
     return box;
 }
 
+/// The channel of this spell the unit is in or, when `over`, the one it still has to leave; null when there is none.
+const RunningNewerVisuals::Channel* ChannelOf(CGObject_C* unit, uint32_t spellId, bool over = false) {
+    const RunningNewerVisuals* box = BoxOf(unit, false);
+
+    if (!box) {
+        return nullptr;
+    }
+
+    const auto found = std::ranges::find_if(box->channels, [&](const RunningNewerVisuals::Channel& channel) { return channel.spellId == spellId && channel.over == over; });
+    return found != box->channels.end() ? &*found : nullptr;
+}
+
 /// Whether the unit channels this spell now by the rows of its cast (ChannelEventOf).
 bool ChannelsAsCast(CGObject_C* unit, const SpellVisualRow& visual, uint32_t spellId) {
-    const RunningNewerVisuals* box = BoxOf(unit, false);
-    return box && ChannelEventOf(visual) == Event::EVENT_PRECAST_START && std::any_of(box->channels.begin(), box->channels.end(), [&](const RunningNewerVisuals::Channel& channel) { return channel.spellId == spellId; });
+    const RunningNewerVisuals::Channel* const channel = ChannelOf(unit, spellId);
+    return channel && channel->visual == &visual && ChannelEventOf(visual) == Event::EVENT_PRECAST_START;
 }
 
 /// Where an event plays: the object that holds its effects, and the place when it is not on the body.
@@ -567,10 +579,9 @@ Asked Lasting(Asked asked) {
     return asked;
 }
 
-/// What the visual of a spell asks of the unit that casts it or, not `casting`, that channels it.
-Asked AskedOfCaster(Unit unit, const SpellRec* spell, bool casting) {
+/// What a visual asks of the unit that casts it or, not `casting`, that channels it.
+Asked AskedByCast(const SpellVisualRow* visual, bool casting) {
     Asked asked;
-    const SpellVisualRow* visual = spell ? ChosenVisuals::OfCast(unit->m_obj->m_guid, *spell) : nullptr;
 
     if (!visual) {
         return asked;
@@ -585,6 +596,21 @@ Asked AskedOfCaster(Unit unit, const SpellRec* spell, bool casting) {
     }
 
     return Lasting(asked);
+}
+
+/// What the unit shows of a spell it channels now, or the choice of its last cast.
+const SpellVisualRow* OfChannel(Unit unit, const SpellRec& spell) {
+    const RunningNewerVisuals::Channel* const channel = ChannelOf(unit.Object(), static_cast<uint32_t>(spell.m_ID));
+    return channel ? channel->visual : ChosenVisuals::OfCast(unit->m_obj->m_guid, spell);
+}
+
+/// What a spell asks of the unit that casts it or, not `casting`, that channels it.
+Asked AskedOfCaster(Unit unit, const SpellRec* spell, bool casting) {
+    if (!spell) {
+        return {};
+    }
+
+    return AskedByCast(casting ? ChosenVisuals::OfCast(unit->m_obj->m_guid, *spell) : OfChannel(unit, *spell), casting);
 }
 
 using Chain = RunningNewerVisuals::Chain;
@@ -2461,7 +2487,7 @@ void NewerVisuals::AuraEnd(Unit unit, const SpellRec* spell, WOWGUID caster, boo
 }
 
 void NewerVisuals::ChannelStart(Unit caster, const SpellRec* spell, WOWGUID target) {
-    const SpellVisualRow* visual = ChosenVisuals::OfCast(caster->m_obj->m_guid, *spell);
+    const SpellVisualRow* visual = OfChannel(caster, *spell);
 
     if (!visual) {
         return;
@@ -2470,8 +2496,8 @@ void NewerVisuals::ChannelStart(Unit caster, const SpellRec* spell, WOWGUID targ
     const uint32_t spellId = static_cast<uint32_t>(spell->m_ID);
 
     if (RunningNewerVisuals* box = BoxOf(caster.Object(), true)) {
-        std::erase_if(box->channels, [&](const RunningNewerVisuals::Channel& channel) { return channel.spellId == spellId; });
-        box->channels.push_back({ spellId, target });
+        std::erase_if(box->channels, [&](const RunningNewerVisuals::Channel& channel) { return channel.spellId == spellId && !channel.over; });
+        box->channels.push_back({ spellId, target, visual });
     }
 
     Start(MomentOf(visual, spellId, ChannelEventOf(*visual), caster->m_obj->m_guid, target));
@@ -2481,14 +2507,18 @@ void NewerVisuals::EndHeld(Unit unit, const SpellRec* spell, bool casting) {
     RunningNewerVisuals* const box = BoxOf(unit.Object(), false);
     const uint32_t spellId = static_cast<uint32_t>(spell->m_ID);
     const Chain::Of of = casting ? Chain::CAST : Chain::CHANNEL;
+    const RunningNewerVisuals::Channel* const left = casting ? nullptr : ChannelOf(unit.Object(), spellId, true);
+    Asked asked = left ? AskedByCast(left->visual, false) : AskedOfCaster(unit, spell, casting);
+
+    if (left) {
+        std::erase_if(box->channels, [](const RunningNewerVisuals::Channel& channel) { return channel.over; });
+    }
 
     // The same spell again: its chain took over what the one before it showed.
     if (box && UnitAnimKits::Find(box->chains, of, spellId)) {
         std::erase_if(box->chains, [&](const Chain& chain) { return chain.gone && chain.of == of; });
         return;
     }
-
-    Asked asked = AskedOfCaster(unit, spell, casting);
 
     // Another channel goes on: nothing closes.
     if (!casting && unit.Fields().unitChannelSpell) {
@@ -2499,7 +2529,8 @@ void NewerVisuals::EndHeld(Unit unit, const SpellRec* spell, bool casting) {
 }
 
 void NewerVisuals::ChannelEnd(Unit caster, int32_t spellId) {
-    const SpellVisualRow* visual = OfCast(caster, spellId);
+    const SpellRec* const spell = spellId > 0 ? g_table<SpellRec>.Find(spellId) : nullptr;
+    const SpellVisualRow* visual = spell ? OfChannel(caster, *spell) : nullptr;
 
     if (!visual) {
         return;
@@ -2509,13 +2540,12 @@ void NewerVisuals::ChannelEnd(Unit caster, int32_t spellId) {
     WOWGUID target{};
 
     if (RunningNewerVisuals* box = BoxOf(caster.Object(), false)) {
-        for (const RunningNewerVisuals::Channel& channel : box->channels) {
-            if (channel.spellId == static_cast<uint32_t>(spellId)) {
+        for (RunningNewerVisuals::Channel& channel : box->channels) {
+            if (channel.spellId == static_cast<uint32_t>(spellId) && !channel.over) {
                 target = channel.target;
+                channel.over = true;
             }
         }
-
-        std::erase_if(box->channels, [&](const RunningNewerVisuals::Channel& channel) { return channel.spellId == static_cast<uint32_t>(spellId); });
 
         // The unit leaves what it shows once the next channel, if there is one, has started: EndHeld.
         if (Chain* const chain = UnitAnimKits::Find(box->chains, Chain::CHANNEL, static_cast<uint32_t>(spellId))) {
@@ -2528,7 +2558,7 @@ void NewerVisuals::ChannelEnd(Unit caster, int32_t spellId) {
     End(moment);
     Start(moment);
     // Its aura on the caster went with it, unsaid.
-    ChosenVisuals::EndAura(self, *g_table<SpellRec>.Find(spellId), self);
+    ChosenVisuals::EndAura(self, *spell, self);
 
     if (ChannelEventOf(*visual) == Event::EVENT_PRECAST_START) {
         // The rows that open at the end of the cast showed at that end already.
@@ -2539,7 +2569,8 @@ void NewerVisuals::ChannelEnd(Unit caster, int32_t spellId) {
 
 void NewerVisuals::AreaStart(CGObject_C* area, const SpellRec* spell) {
     const WOWGUID caster = DynamicObject::From(area).Fields().m_caster;
-    const SpellVisualRow* visual = ChosenVisuals::OfCast(caster ? caster : area->m_obj->m_guid, *spell);
+    // The choice goes with the area: its caster may never come into sight, and then never leave it.
+    const SpellVisualRow* visual = ChosenVisuals::OfAura(area->m_obj->m_guid, *spell, caster);
 
     if (!visual) {
         return;

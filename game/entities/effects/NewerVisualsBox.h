@@ -86,10 +86,12 @@ struct RunningNewerVisuals {
         uint32_t ammoInventoryType = 0;
     };
 
-    /// A channel of this unit: whom it started on, for its end.
+    /// A channel of this unit: whom it started on and what it shows, for its end. The next cast of the spell may show another visual.
     struct Channel {
         uint32_t spellId = 0;
         WOWGUID target{};
+        const SpellVisualRow* visual = nullptr;
+        bool over = false; ///< it ended, and the unit is still to leave the animation it had it in
     };
 
     /// What the emotes of this unit show: a kit for the emote it holds, one for the emote it plays once.

@@ -26,7 +26,7 @@ const SpellVisualRow* Go(WOWGUID caster, const SpellRec& spell);
 void Failed(WOWGUID caster, const SpellRec& spell);
 /** The choice of the last cast, made now when there is none. */
 const SpellVisualRow* OfCast(WOWGUID caster, const SpellRec& spell);
-/** The choice of an aura of this caster on `bearer`, made now when there is none. */
+/** The choice of an aura of this caster on `bearer`, or of an area of this caster that is the `bearer`, made now when there is none. */
 const SpellVisualRow* OfAura(WOWGUID bearer, const SpellRec& spell, WOWGUID caster);
 /** The bearer has no other aura of this spell and caster. */
 void EndAura(WOWGUID bearer, const SpellRec& spell, WOWGUID caster);

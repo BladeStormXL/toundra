@@ -15,7 +15,7 @@
 
 namespace {
 
-/// What a choice is of. The caster is empty for a cast, whose caster is the holder, and never for an aura.
+/// What a choice is of. The caster is empty for a cast, whose caster is the holder, and never for an aura. That of an area may be nobody.
 struct Key {
     uint64_t holder = 0;
     uint64_t caster = 0;
@@ -50,17 +50,17 @@ bool Holds(const SpellVisualChoice& choice, WOWGUID caster) {
 
 /// One of those left, by their weights; any of them when all weigh nothing.
 const SpellVisualRow* Draw(std::span<const SpellVisualChoice* const> left) {
-    float whole = 0.0f;
+    double whole = 0.0; // The weights have no limit but that of a float.
 
     for (const SpellVisualChoice* choice : left) {
         whole += choice->weight;
     }
 
-    if (!(whole > 0.0f)) {
+    if (!(whole > 0.0)) {
         return NewerVisuals::Find(left[left.size() == 1 ? 0 : CRandom::dice_(static_cast<uint32_t>(left.size()), g_rndSeed)]->visual);
     }
 
-    float drawn = CRandom::ufloat_(g_rndSeed) * whole;
+    double drawn = CRandom::ufloat_(g_rndSeed) * whole;
     const SpellVisualChoice* taken = nullptr;
 
     for (const SpellVisualChoice* choice : left) {
@@ -68,7 +68,7 @@ const SpellVisualRow* Draw(std::span<const SpellVisualChoice* const> left) {
             taken = choice;
             drawn -= choice->weight;
 
-            if (drawn < 0.0f) {
+            if (drawn < 0.0) {
                 break;
             }
         }
