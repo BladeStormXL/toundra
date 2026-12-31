@@ -2276,6 +2276,7 @@ void PendingSpellCast::OnSpellGo(CDataStore* msg) {
         went.missReasons = missReasons.m_data;
         went.reflectResults = reflectResults.m_data;
         went.missCount = missCount;
+        went.missesFirst = (castFlags & PendingSpellCastData::CastFlags::CAST_MISSES_FIRST) != 0;
         went.hasPlace = (this->m_data.m_targetFlags & SPELL_TARGET_TYPE::TARGET_FLAG_DEST_LOCATION) != 0;
         went.place = destLocation;
         went.ammoDisplayId = ammoDisplayId;

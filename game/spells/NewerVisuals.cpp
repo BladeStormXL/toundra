@@ -2042,17 +2042,19 @@ void Arrive(CGObject_C* caster, const RunningNewerVisuals::Flight& flight) {
         }
     }
 
-    if (!flight.next.empty() && spell) {
+    // It goes past those who are gone since, as a 3.3.5 missile does.
+    const auto next = std::ranges::find_if(flight.next, [](const Struck& one) { return ObjectOf(one.guid) != nullptr; });
+
+    if (next != flight.next.end() && spell) {
         RunningNewerVisuals::Flight plan;
-        const bool impact = !flight.next.front().missed || flight.next.front().reflected;
+        const bool impact = !next->missed || next->reflected;
         plan.impactOfCast = impact && flight.impactLeft;
         plan.impactLeft = !impact && flight.impactLeft;
         plan.goesOn = true;
-        // To one that is gone it has nowhere to go: it arrives where it is.
         plan.from = plan.to = flight.to;
-        plan.target = flight.next.front().guid;
-        plan.struck = { flight.next.front() };
-        plan.next.assign(flight.next.begin() + 1, flight.next.end());
+        plan.target = next->guid;
+        plan.struck = { *next };
+        plan.next.assign(next + 1, flight.next.end());
         plan.ammoDisplayId = flight.ammoDisplayId;
         plan.ammoInventoryType = flight.ammoInventoryType;
         Launch(Unit::From(caster), *flight.visual, *spell, plan);
@@ -2357,6 +2359,10 @@ void NewerVisuals::Go(Unit caster, const SpellRec* spell, const GoTargets& targe
         }
     }
 
+    if (targets.missesFirst) {
+        std::ranges::stable_partition(struck, &Struck::missed);
+    }
+
     const uint32_t spellId = static_cast<uint32_t>(spell->m_ID);
     Moment cast = MomentOf(visual, spellId, Event::EVENT_CAST, caster->m_obj->m_guid, struck.empty() ? WOWGUID() : struck[0].guid);
 
@@ -2391,6 +2397,8 @@ void NewerVisuals::Go(Unit caster, const SpellRec* spell, const GoTargets& targe
         return;
     }
 
+    // One goes from each to the next. Where nothing flies, all are reached at once.
+    const bool bounces = (spell->m_attributesExD & SPELL_ATTR4::SPELL_ATTR4_BOUNCY_CHAIN_MISSILES) && spell->m_speed > 0.0f && !MissilesOf(visual->missileSetId).empty();
     bool impactOfCast = true;
 
     for (const Struck& one : struck) {
@@ -2399,8 +2407,7 @@ void NewerVisuals::Go(Unit caster, const SpellRec* spell, const GoTargets& targe
         flight.struck = { one };
         flight.impactOfCast = impact && impactOfCast;
 
-        if (spell->m_attributesExD & SPELL_ATTR4::SPELL_ATTR4_BOUNCY_CHAIN_MISSILES) {
-            // One goes from each to the next.
+        if (bounces) {
             flight.next.assign(struck.begin() + 1, struck.end());
             flight.impactLeft = !impact;
             Launch(caster, *visual, *spell, flight);

@@ -181,6 +181,7 @@ struct GoTargets {
     const MISS_REASON* missReasons = nullptr;    ///< one for each miss
     const MISS_REASON* reflectResults = nullptr; ///< one for each miss
     uint32_t missCount = 0;
+    bool missesFirst = false; ///< the misses come before the hits
     bool hasPlace = false;
     C3Vector place;
     WOWGUID transport{};
