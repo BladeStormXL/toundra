@@ -182,7 +182,10 @@ namespace ExtensionTables {
     /** The character leaves: none of its auras counts. */
     void ReplacementsDrop();
 
-    /** What a spell without a charge left waits for: the end of a recovery, or, without `hasEnd`, the next word of the extension. */
+    /**
+     * What a spell without a charge left waits for: the end of a recovery, or, without `hasEnd`, the next word of the extension.
+     * A recovery that starts later than now, or before the clock did, is given from now, or from 1, to its own end.
+     */
     struct ChargeWait {
         uint32_t start = 0;
         uint32_t length = 0;

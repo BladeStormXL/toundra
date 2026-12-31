@@ -2759,7 +2759,9 @@ typedef struct ext_spells_api {
      * character leaves the world for the character list, or with the DLL. What is stated at that list is for the next character.
      *
      * The clock is the one of the client in milliseconds, 32 bits that may wrap: GetTime of the scripts gives it in seconds,
-     * `now_ms` of ext_api.h and `time` of set_receive of "net" are on it too. Turn the times of your server into it.
+     * `now_ms` of ext_api.h and `time` of set_receive of "net" are on it too. Turn the times of your server into it. A start a
+     * little ahead of the clock does no harm: the scripts hear of a recovery that starts now and ends when yours does. One from
+     * before the clock was at 0, as after a restart of the computer, starts with the clock for them.
      *
      * The spells are those of the list and no other: no column of a table says it for the client, so that a spell of Spell.dbc and
      * a given one work alike. A number that is no spell yet is taken, and no spell is asked for because of it. For a spell that
@@ -2795,8 +2797,9 @@ typedef struct ext_spells_api {
     /*
      * The charges stated for this spell: for its count on a button, and for the thin edge of a recovery while some are left, which
      * the scripts of the client do not know. Set `struct_size` of `out` before. `start` and `length` are 0 when no recovery is
-     * under way; one whose end has passed is answered as it was stated. `spells` is null and `spell_count` 0: they are not given
-     * back.
+     * under way; one whose end has passed is answered as it was stated, and so is a start ahead of the clock or from before it: a
+     * frame of the type Cooldown takes such a start for a cooldown that is over, so give it one between 0 and GetTime. `spells` is
+     * null and `spell_count` 0: they are not given back.
      *
      * 1, or 0 with `out` as it was: a spell without charges, a null `out`, a struct_size too small.
      */

@@ -46,12 +46,24 @@ namespace ExtensionTables {
             return ChargeWait{ .hasEnd = false };
         }
 
+        const uint32_t now = OsGetAsyncTimeMs();
+        const uint32_t end = charges->start + charges->length;
+
         // The charge that comes back is the server's to give: once its time has come, the spell may be asked for.
-        if (static_cast<int32_t>(charges->start + charges->length - OsGetAsyncTimeMs()) <= 0) {
+        if (static_cast<int32_t>(end - now) <= 0) {
             return std::nullopt;
         }
 
-        return ChargeWait{ .start = charges->start, .length = charges->length };
+        // The frames that draw a cooldown count from a start between 1 and now, and take any other for one that is over.
+        uint32_t start = charges->start;
+
+        if (static_cast<int32_t>(start - now) > 0) {
+            start = now;
+        } else if (!start || start > now) {
+            start = 1;
+        }
+
+        return ChargeWait{ .start = start, .length = end - start };
     }
 
     // ---- The table
