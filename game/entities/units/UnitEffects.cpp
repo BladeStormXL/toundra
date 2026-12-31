@@ -830,6 +830,15 @@ bool Units::ShowProcedure(Unit unit, const SpellRec* spell, const UnitProcedure&
             return true;
         }
 
+        case SPELL_VISUAL_CHAR_PROC_FREEZE_ANIMATION: {
+            CEffect* effect = MakeProcedureEffect(spellId, procedure);
+            const WOWGUID self = unit->m_obj->m_guid;
+            // The value is the second of the animation it holds: a longer one than the animation is its end.
+            effect->CreateProceduralEffectImpl(0, std::min(value[0], 3600.0f), spellId, procedure.kit, &self, CEffect::EFFECT_FLAGS::EFFECT_POST_INITIALIZED);
+            effect->Release();
+            return true;
+        }
+
         case SPELL_VISUAL_CHAR_PROC_NEWER_WEAPON_TRAIL:
             NewerTrails::Show(unit, static_cast<uint32_t>(std::max(value[0], 0.0f)), { procedure.event, spellId, procedure.caster });
             return true;

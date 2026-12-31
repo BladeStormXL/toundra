@@ -1086,7 +1086,7 @@ void EndEffect(CGObject_C* holder, CEffect* effect) {
     if (effect->m_flags & CEffect::EFFECT_FLAGS::EFFECT_SOUND_ONLY) {
         SI2::StopSound(&effect->m_soundKitObject, 0, 0.3f, 1);
         effect->MoveToDestroyList();
-    } else if (effect->m_newerChains) {
+    } else if (effect->m_newerChains || (effect->m_flags & CEffect::EFFECT_FLAGS::EFFECT_FREEZE_ANIMATION)) {
         effect->MoveToDestroyList();
     } else {
         MaterialEffects::EndOnModel(*effect);
@@ -1533,9 +1533,9 @@ bool IsLoopedSound(const CEffect& effect) {
     return (effect.m_flags & CEffect::EFFECT_FLAGS::EFFECT_SOUND_ONLY) && (effect.m_flags & CEffect::EFFECT_FLAGS::EFFECT_SOUND_LOOPING);
 }
 
-/// Whether it has no end of its own: a sound that loops, a chain that lasts, the look of an item.
+/// Whether it has no end of its own: a sound that loops, a chain that lasts, the look of an item, a pose that is held.
 bool IsEndless(const CEffect& effect) {
-    return IsLoopedSound(effect) || (effect.m_newerChains && effect.m_newerChains->Lasts()) || (effect.m_flags & CEffect::EFFECT_FLAGS::EFFECT_ITEM_VISUAL);
+    return IsLoopedSound(effect) || (effect.m_newerChains && effect.m_newerChains->Lasts()) || (effect.m_flags & (CEffect::EFFECT_FLAGS::EFFECT_ITEM_VISUAL | CEffect::EFFECT_FLAGS::EFFECT_FREEZE_ANIMATION));
 }
 
 /// Ends on the object the effects of the spell of this caster the test picks.
