@@ -5,7 +5,6 @@
 #include "engine/math/cmath.h"
 #include "game/data/cache/DBCacheInstances.h"
 #include "game/data/records/AreaTableRec.h"
-#include "game/data/records/SpellDescriptionVariablesRec.h"
 #include "game/data/records/SpellItemEnchantmentRec.h"
 #include "game/data/records/SpellRadiusRec.h"
 #include "game/data/records/SpellRangeRec.h"
@@ -1637,10 +1636,8 @@ int32_t SpellParserParseText(const SpellRec* spell, char* buffer, uint32_t size,
         spellLevel = Spell_C_GetSpellLevel(spell, parsePet, parseUnit);
     }
 
-    const SpellDescriptionVariablesRec* variables = g_table<SpellDescriptionVariablesRec>.Find(spell->m_descriptionVariablesID);
-
-    if (variables) {
-        const char* cursor = SStrChr(variables->m_variables, '$');
+    if (const char* const variables = spell->DescriptionVariables()) {
+        const char* cursor = SStrChr(variables, '$');
         SpellParserVariables(spell, parsePet, parseUnit, spellLevel, scale, noModifiers, &cursor);
     }
 

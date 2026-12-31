@@ -126,7 +126,7 @@ std::string ReadEffects(const ext_spell& spell, std::vector<ext_spell_effect>& e
     return {};
 }
 
-/// Of a cost in percent, which becomes a whole number.
+/// Of a cost in percent.
 constexpr float MOST_PERCENT = 1000000.0f;
 
 /// The kinds of power are told apart up to this one, also those the client has no bar for.
@@ -258,6 +258,10 @@ std::string WhyRefused(const ext_spell& spell, Parts& parts) {
         return reason;
     }
 
+    if (spell.variables_text && strnlen(spell.variables_text, EXT_SPELL_VARIABLES_MOST + 1) > EXT_SPELL_VARIABLES_MOST) {
+        return "its variables_text is longer than " + std::to_string(EXT_SPELL_VARIABLES_MOST) + " bytes";
+    }
+
     if (parts.effects.empty()) {
         return {};
     }
@@ -327,7 +331,7 @@ SpellCost CostOf(const ext_spell_cost& given) {
         .powerType = given.power_type,
         .cost = given.cost,
         .costPerLevel = given.cost_per_level,
-        .costPercent = static_cast<int32_t>(std::round(given.cost_percent)),
+        .costPercent = given.cost_percent,
         .perSecond = given.per_second,
         .perSecondPerLevel = given.per_second_per_level,
         .requiredAura = given.required_aura,
@@ -375,6 +379,8 @@ SpellValues ValuesOf(const ext_spell& spell, const Parts& parts) {
     std::ranges::transform(parts.costs, std::back_inserter(values.costs), CostOf);
     std::ranges::transform(parts.visuals, std::back_inserter(values.visuals), ChoiceOf);
     std::ranges::stable_sort(values.visuals, std::greater(), &SpellVisualChoice::priority);
+
+    values.descriptionVariables = s_texts.Keep(spell.variables_text);
 
     // As scripts write the number of a file.
     values.icon = spell.icon_file ? std::to_string(spell.icon_file) : "";
@@ -473,7 +479,8 @@ SpellRec RowOf(const ext_spell& spell, const Parts& parts) {
     row.m_powerType = cost.powerType;
     row.m_manaCost = cost.cost;
     row.m_manaCostPerLevel = cost.costPerLevel;
-    row.m_manaCostPct = cost.costPercent;
+    // Only for who reads the column of the table: the cost is worked out with the exact one.
+    row.m_manaCostPct = static_cast<int32_t>(std::round(cost.costPercent));
     row.m_manaPerSecond = cost.perSecond;
     row.m_manaPerSecondPerLevel = cost.perSecondPerLevel;
     return row;

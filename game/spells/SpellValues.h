@@ -23,6 +23,7 @@ struct SpellValues {
     std::optional<SpellCastTimesRec> castTime;
     std::optional<SpellDurationRec> duration;
     std::optional<SpellRangeRec> range;
+    const char* descriptionVariables = ""; ///< empty: the text is that of the row of the record
     // The numbers of files in digits; empty: the icons are those of the numbers in the record.
     std::string icon;
     std::string activeIcon;

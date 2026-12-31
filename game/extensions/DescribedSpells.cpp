@@ -78,7 +78,7 @@ ext_spell_cost CostOf(const SpellCost& cost) {
         .power_type = cost.powerType,
         .cost = cost.cost,
         .cost_per_level = cost.costPerLevel,
-        .cost_percent = static_cast<float>(cost.costPercent),
+        .cost_percent = cost.costPercent,
         .per_second = cost.perSecond,
         .per_second_per_level = cost.perSecondPerLevel,
         .required_aura = cost.requiredAura,
@@ -225,6 +225,7 @@ std::unique_ptr<const Description> DescriptionOf(const SpellRec& row) {
         .cost_count = static_cast<uint32_t>(made->costs.size()),
         .visuals = made->visuals.empty() ? nullptr : made->visuals.data(),
         .visual_count = static_cast<uint32_t>(made->visuals.size()),
+        .variables_text = row.m_given && *row.m_given->descriptionVariables ? row.m_given->descriptionVariables : nullptr,
     };
     PutRows(row, out);
     Copy(out.class_mask, row.m_spellClassMask);
