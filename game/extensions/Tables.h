@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 #include <span>
 #include "game/extensions/ext_tables.h"
 
@@ -180,6 +181,23 @@ namespace ExtensionTables {
 
     /** The character leaves: none of its auras counts. */
     void ReplacementsDrop();
+
+    /** What a spell without a charge left waits for: the end of a recovery, or, without `hasEnd`, the next word of the extension. */
+    struct ChargeWait {
+        uint32_t start = 0;
+        uint32_t length = 0;
+        bool hasEnd = true;
+    };
+
+    extern bool g_charges;
+    std::optional<ChargeWait> ChargeWaitWork(int32_t spell);
+    /** Nothing while the charges of this spell of the player do not stop it, or when it has none. */
+    inline std::optional<ChargeWait> ChargeWaitOf(int32_t spell) {
+        return g_charges ? ChargeWaitWork(spell) : std::nullopt;
+    }
+
+    /** The character leaves, and its charges with it. */
+    void ChargesDrop();
 
     // ---- "items"
 

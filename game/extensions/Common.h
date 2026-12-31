@@ -314,4 +314,9 @@ namespace ExtensionTables {
     uint32_t ApiReplacement(uint32_t spell);
     int ApiSetReplacementsChanged(void (*fn)(void));
     void ReplacementsForget();
+
+    // The part of "spells" about their charges.
+    int ApiSetCharges(const ext_spell_charges* categories, uint32_t count);
+    int ApiCharges(uint32_t spell, ext_spell_charges* out);
+    void ChargesForget();
 }

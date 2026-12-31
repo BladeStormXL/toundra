@@ -18,7 +18,7 @@
 #include "game/ui/framework/ScriptEvents.h"
 
 // The table "spells": the text of a spell, the tools the player holds without an item for them, and what the distance and a
-// step change in a fight.
+// step change in a fight. The spells that replace others and the charges have files of their own.
 
 namespace ExtensionTables {
     // ---- The text
@@ -195,6 +195,7 @@ namespace ExtensionTables {
         g_heldTools = 0;
         TakeAttackPolicy(0);
         ReplacementsForget();
+        ChargesForget();
     }
 
     const ext_spells_api g_spells = {
@@ -206,5 +207,7 @@ namespace ExtensionTables {
         ApiReplacement,
         ApiSetReplacementsChanged,
         ApiSetAttackPolicy,
+        ApiSetCharges,
+        ApiCharges,
     };
 }

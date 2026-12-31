@@ -2778,8 +2778,8 @@ typedef struct ext_spells_api {
      * until your next statement a spell whose last charge has gone still goes to the server, which refuses it. The spells of an
      * item in use and those of the pet are not concerned.
      *
-     * The scripts are told inside this call, once each: SPELL_UPDATE_CHARGES, without argument, when anything changed; and before
-     * it, when what they hear of a cooldown changed, ACTIONBAR_UPDATE_COOLDOWN, UPDATE_SHAPESHIFT_COOLDOWN with a bar of forms,
+     * The scripts are told inside this call, once each: SPELL_UPDATE_CHARGES, without argument, when those of a spell changed; and
+     * before it, when what they hear of a cooldown changed, ACTIONBAR_UPDATE_COOLDOWN, UPDATE_SHAPESHIFT_COOLDOWN with a bar of forms,
      * and SPELL_UPDATE_COOLDOWN. The same statement again tells nobody, and neither does one without a player in the world, as
      * during a change of map: read the charges at PLAYER_ENTERING_WORLD too. SPELL_UPDATE_CHARGES is an event of the client: an
      * extension that adds the same name with set_event_names has the same event.
