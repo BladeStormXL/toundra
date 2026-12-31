@@ -20,7 +20,10 @@
 #include "game/ecs/Ecs.h"
 #include "game/entities/objects/Types.h"
 #include "game/entities/units/UnitInteraction.h"
+#include "game/extensions/Elements.h"
 #include "game/spells/SpellValues.h"
+
+using ExtensionTables::ElementAt;
 
 namespace {
 
@@ -59,14 +62,6 @@ std::deque<SpellValues> s_values;
 /// Taken, and not in the table yet.
 std::vector<SpellRec> s_taken;
 std::unordered_set<int32_t> s_takenIds;
-
-/// An element of an array whose elements are `step` bytes apart, as those of a longer struct are. What a shorter one lacks is 0.
-template <class Element>
-Element ElementAt(const Element* first, size_t step, size_t place) {
-    Element element = {};
-    memcpy(&element, std::as_bytes(std::span(first, 1)).data() + place * step, std::min(step, sizeof(element)));
-    return element;
-}
 
 /// What a spell comes with: its effects, each at its place and all zero where it has none, its costs in their order, its visuals.
 struct Parts {

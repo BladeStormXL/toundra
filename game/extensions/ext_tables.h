@@ -2663,14 +2663,29 @@ typedef struct ext_variables_api {
     int (*set_any_changed)(void (*fn)(const char* name, const char* value));
 } ext_variables_api;
 
-/* ---- "spells", version 1: what the client knows of a spell, the tools the player holds, the spells that replace others, the
- * attack that goes on by itself. */
+/* ---- "spells", version 1: what the client knows of a spell, the tools the player holds, the spells that replace others, their
+ * charges, the attack that goes on by itself. */
 
 #define EXT_HELD_TOOLS_MOST 16u
 
 #define EXT_ATTACK_KEEP_ASKED 1u   /* the fight stays with the shots or the blows the player asked for */
 #define EXT_ATTACK_SHOOT_MOVING 2u /* the first shot does not wait for the player to stand still */
 #define EXT_ATTACK_SHOTS_FIRST 4u  /* with KEEP_ASKED: an attack that does not say which kind goes to the shots, at contact too */
+
+#define EXT_CHARGE_CATEGORIES_MOST 64u /* of one call */
+#define EXT_CHARGE_SPELLS_MOST 1024u   /* of one call, those of all its categories together */
+
+/* The charges some spells of the player share. */
+typedef struct ext_spell_charges {
+    uint32_t struct_size;   /* sizeof(ext_spell_charges), the same in all the elements of one array */
+    uint32_t category;      /* not 0; the client only tells one from another by it, and looks for it in no table */
+    uint32_t left;
+    uint32_t most;          /* 1 or more */
+    uint32_t start;         /* of the recovery under way, in milliseconds of the clock below. Not read when `length` is 0 */
+    uint32_t length;        /* of that recovery, whole, in milliseconds, 0x7FFFFFFF at most; 0: none is under way. Not read when `left` is `most` */
+    const uint32_t* spells; /* the numbers of the spells of this category, of Spell.dbc or given with "rows"; null when there is none */
+    uint32_t spell_count;
+} ext_spell_charges;
 
 /* Whose condition is asked, for set_visual_condition, and of which kind: the four of ext_spell_visual. */
 #define EXT_CONDITION_CASTER_PLAYER 1u /* what a player is and has. The caster may be no player */
@@ -2778,6 +2793,58 @@ typedef struct ext_spells_api {
     int (*set_attack_policy)(uint32_t flags);
 
     /*
+     * States the charges of the player's character, all categories at once: what is not in the list has none from here on, and a
+     * `count` of 0 takes all back. All is copied. It holds over a change of map and a reload of the interface, and goes when the
+     * character leaves the world for the character list, or with the DLL. What is stated at that list is for the next character.
+     *
+     * The clock is the one of the client in milliseconds, 32 bits that may wrap: GetTime of the scripts gives it in seconds,
+     * `now_ms` of ext_api.h and `time` of set_receive of "net" are on it too. Turn the times of your server into it. A start a
+     * little ahead of the clock does no harm: the scripts hear of a recovery that starts now and ends when yours does. One from
+     * before the clock was at 0, as after a restart of the computer, starts with the clock for them.
+     *
+     * The spells are those of the list and no other: no column of a table says it for the client, so that a spell of Spell.dbc and
+     * a given one work alike. A number that is no spell yet is taken, and no spell is asked for because of it. For a spell that
+     * auras put in the place of another (set_replacements), list the new one: its charges count, not those of the one replaced.
+     *
+     * While a charge is left, the recovery under way stops nothing: the client lets the spell go, and the scripts hear of no
+     * cooldown because of it. At 0 the spell is as one on cooldown until start + length: refused with the same message and
+     * nothing sent; GetSpellCooldown, GetActionCooldown (macros too), GetShapeshiftFormCooldown and the tooltips tell the recovery. From
+     * that time on it goes again, though `left` is still 0 until you say otherwise: the server then decides. At 0 with a
+     * `length` of 0 it is refused until you say otherwise, and shown as a spell that waits for an event: for the scripts a
+     * cooldown that is not enabled.
+     *
+     * The rest is on top, with charges left too, and the longest counts: the global cooldown, the RecoveryTime and
+     * CategoryRecoveryTime of the spell, which start with its cast when they are not 0, and the cooldowns the server sends. So
+     * give no recovery of its own to a spell that is to go several times in a row. The client takes no charge away after a cast:
+     * until your next statement a spell whose last charge has gone still goes to the server, which refuses it. The spells of an
+     * item in use and those of the pet are not concerned.
+     *
+     * The scripts are told inside this call, once each: SPELL_UPDATE_CHARGES, without argument, when those of a spell changed; and
+     * before it, when what they hear of a cooldown changed, ACTIONBAR_UPDATE_COOLDOWN, UPDATE_SHAPESHIFT_COOLDOWN with a bar of forms,
+     * and SPELL_UPDATE_COOLDOWN. The same statement again tells nobody, and neither does one without a player in the world, as
+     * during a change of map: read the charges at PLAYER_ENTERING_WORLD too. SPELL_UPDATE_CHARGES is an event of the client: an
+     * extension that adds the same name with set_event_names has the same event.
+     *
+     * It only refuses, or takes back such a refusal: nothing here casts, nor lets a script do what is protected.
+     *
+     * 1, or 0 with nothing changed: a null list with a `count`, more than EXT_CHARGE_CATEGORIES_MOST or EXT_CHARGE_SPELLS_MOST, a
+     * struct_size too small or not the one of the first, a category that is 0 or there twice, a `most` of 0, a `left` above it, a
+     * `length` too long, null `spells` with a `spell_count`, a spell that is 0 or there twice, in one category or in two.
+     */
+    int (*set_charges)(const ext_spell_charges* categories, uint32_t count);
+
+    /*
+     * The charges stated for this spell: for its count on a button, and for the thin edge of a recovery while some are left, which
+     * the scripts of the client do not know. Set `struct_size` of `out` before. `start` and `length` are 0 when no recovery is
+     * under way; one whose end has passed is answered as it was stated, and so is a start ahead of the clock or from before it: a
+     * frame of the type Cooldown takes such a start for a cooldown that is over, so give it one between 0 and GetTime. `spells` is
+     * null and `spell_count` 0: they are not given back.
+     *
+     * 1, or 0 with `out` as it was: a spell without charges, a null `out`, a struct_size too small.
+     */
+    int (*charges)(uint32_t spell, ext_spell_charges* out);
+
+    /*
      * The function that says whether a condition of a visual (ext_spell_visual) holds now: `kind` is one of EXT_CONDITION_, `condition`
      * the number the visual was given with, never 0, `caster` the guid of who casts or gave the aura, `viewer` that of the player of this
      * client, 0 without one. 1: it holds; any other answer and a script error: it does not.
@@ -2789,7 +2856,7 @@ typedef struct ext_spells_api {
     int (*set_visual_condition)(int (*fn)(uint32_t kind, uint32_t condition, uint64_t caster, uint64_t viewer));
 } ext_spells_api;
 
-/* ---- "amounts", version 1: the numbers of the game shown multiplied. */
+/* ---- "amounts", version 1: the numbers of the game shown multiplied, and which effects of an aura are at work. */
 
 /* The kinds of numbers. Energy, rage, runic power, percentages, honor, reputation and the like have none: never multiplied. */
 #define EXT_AMOUNT_DAMAGE 0u         /* a blow and what of it was resisted, blocked or too much */
@@ -2919,6 +2986,18 @@ typedef struct ext_amounts_api {
      * 1, or 0 off the main thread.
      */
     int (*set_effect_points)(int (*fn)(ext_effect_points* points));
+
+    /*
+     * Which effects of an aura are at work: a bit each, 1 for the place 0 of the spell, 2 for the place 1, up to the place 31, as the
+     * `index` of ext_spell_effect. `slot` is the one of SMSG_AURA_UPDATE, of ext_effect_points and of ext_aura in ext_api.h, whose
+     * flags only have three bits for it. They come from the message: the mask of 32 bits of an aura that has the flag 0x40, the
+     * three lowest bits of its flags otherwise.
+     *
+     * The client knows no amount of an effect, since that message has none: they are for your server to tell.
+     *
+     * 0: no unit of that number in sight, no aura in that slot, or none of its effects at work.
+     */
+    uint32_t (*aura_effects)(uint64_t unit, uint32_t slot);
 } ext_amounts_api;
 
 /* ---- "items", version 1: what the server says of an item past what the client reads, items the client keeps for as long as it
@@ -4161,14 +4240,21 @@ EXT_TABLE_PLACE_IS(ext_variables_api, get, 16);
 EXT_TABLE_PLACE_IS(ext_variables_api, set, 24);
 EXT_TABLE_PLACE_IS(ext_variables_api, set_changed, 32);
 EXT_TABLE_PLACE_IS(ext_variables_api, set_any_changed, 40);
-EXT_TABLE_SIZE_IS(ext_spells_api, 64);
+EXT_TABLE_SIZE_IS(ext_spell_charges, 40);
+EXT_TABLE_PLACE_IS(ext_spell_charges, left, 8);
+EXT_TABLE_PLACE_IS(ext_spell_charges, start, 16);
+EXT_TABLE_PLACE_IS(ext_spell_charges, spells, 24);
+EXT_TABLE_PLACE_IS(ext_spell_charges, spell_count, 32);
+EXT_TABLE_SIZE_IS(ext_spells_api, 80);
 EXT_TABLE_PLACE_IS(ext_spells_api, description, 8);
 EXT_TABLE_PLACE_IS(ext_spells_api, set_held_tools, 16);
 EXT_TABLE_PLACE_IS(ext_spells_api, set_replacements, 24);
 EXT_TABLE_PLACE_IS(ext_spells_api, replacement, 32);
 EXT_TABLE_PLACE_IS(ext_spells_api, set_replacements_changed, 40);
 EXT_TABLE_PLACE_IS(ext_spells_api, set_attack_policy, 48);
-EXT_TABLE_PLACE_IS(ext_spells_api, set_visual_condition, 56);
+EXT_TABLE_PLACE_IS(ext_spells_api, set_charges, 56);
+EXT_TABLE_PLACE_IS(ext_spells_api, charges, 64);
+EXT_TABLE_PLACE_IS(ext_spells_api, set_visual_condition, 72);
 EXT_TABLE_SIZE_IS(ext_amount_factors, 40);
 EXT_TABLE_PLACE_IS(ext_amount_factors, factors, 8);
 EXT_TABLE_PLACE_IS(ext_amount_factors, count, 16);
@@ -4178,10 +4264,11 @@ EXT_TABLE_SIZE_IS(ext_effect_points, 48);
 EXT_TABLE_PLACE_IS(ext_effect_points, slot, 28);
 EXT_TABLE_PLACE_IS(ext_effect_points, unit, 32);
 EXT_TABLE_PLACE_IS(ext_effect_points, lowest, 40);
-EXT_TABLE_SIZE_IS(ext_amounts_api, 32);
+EXT_TABLE_SIZE_IS(ext_amounts_api, 40);
 EXT_TABLE_PLACE_IS(ext_amounts_api, set_factors, 8);
 EXT_TABLE_PLACE_IS(ext_amounts_api, set_enchantment_text, 16);
 EXT_TABLE_PLACE_IS(ext_amounts_api, set_effect_points, 24);
+EXT_TABLE_PLACE_IS(ext_amounts_api, aura_effects, 32);
 EXT_TABLE_SIZE_IS(ext_items_api, 32);
 EXT_TABLE_PLACE_IS(ext_items_api, set_answer, 8);
 EXT_TABLE_PLACE_IS(ext_items_api, set_volatile, 16);

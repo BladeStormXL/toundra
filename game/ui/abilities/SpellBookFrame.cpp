@@ -2304,6 +2304,7 @@ void CGSpellBook::ShutdownGame() {
     s_knownSpellIds.clear();
     CGSpellBook::m_languageSpells.Clear();
     s_spellsByName.Clear();
+    ExtensionTables::ChargesDrop();
 }
 
 const char* s_companionTypes[NUM_COMPANION_TYPES] = { "CRITTER", "MOUNT" };
