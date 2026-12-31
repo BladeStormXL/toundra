@@ -55,6 +55,10 @@ enum MISS_REASON : int32_t;
  * sound of a missile, of each one when there are several, flies with it and lasts as long as its flight: it goes round
  * whether or not its kit says so. The path and that sound are those of the 3.3.5 missiles (CMissile).
  *
+ * Where a missile leaves and lands is an attachment, or what a positioner says when it is read (Positioners.h) and the model has the
+ * attachments it names. A row may have it fly from the target to the caster. Of a spell whose missiles bounce, as the 3.3.5 ones
+ * do, one goes to the first target, and on from each to the next, whose impact comes when it is reached.
+ *
  * A chain or a beam goes from the caster to others: NewerChains.h. One for an aura is of who gave the aura, and ends
  * with his: a unit that bears the same aura of two casters is tied to both.
  *

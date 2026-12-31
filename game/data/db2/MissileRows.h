@@ -49,15 +49,16 @@ struct DensityFilter {
 /**
  * One missile of a set: its model, where it leaves and lands, how it flies.
  *
- * Not read: CastPositionerID and ImpactPositionerID, ClutterLevel, DecayTimeAfterImpact, how long it stays in its target, in
- * milliseconds (0: 5000), and one of no known meaning.
+ * Not read: ClutterLevel, DecayTimeAfterImpact, how long it stays in its target, in milliseconds (0: 5000), and one of no known
+ * meaning.
  */
 struct SpellVisualMissileRow {
     static constexpr Formats::TableFiles FILES = { .newer = "SpellVisualMissile", .with = "SpellVisual", .neededBy = "SpellVisual" };
 
-    /// Bits of `flags` that mean what they mean for a 3.3.5 missile (SPELL_VISUAL_FOLLOW_GROUND_FLAGS).
+    /// The first means what it means for a 3.3.5 missile (SPELL_VISUAL_FOLLOW_GROUND_FLAGS).
     enum Flags : uint32_t {
         FLAG_FOLLOWS_GROUND = 0x1, ///< without it the three values of the ground count for nothing
+        FLAG_COMES_BACK = 0x4000,  ///< it flies from the target to the caster
     };
 
     uint32_t id = 0;
@@ -72,6 +73,10 @@ struct SpellVisualMissileRow {
     /// Attachments of the caster and of the target; -1: none.
     int32_t attachment = 0;
     int32_t destinationAttachment = 0;
+    /// PositionerRow rows in place of the two attachments, 0: none. All the rows with the first have no attachment, and all those with
+    /// the second name 34, as if nobody had said another.
+    uint32_t castPositionerId = 0;
+    uint32_t impactPositionerId = 0;
     /// A missile that follows the ground: how high, how fast it drops, how it comes near, in thousandths.
     int32_t followGroundHeight = 0;
     int32_t followGroundDropSpeed = 0;
@@ -95,6 +100,8 @@ struct SpellVisualMissileRow {
             { "SoundEntriesID", offsetof(SpellVisualMissileRow, soundId), 1, U32 },
             { "Attachment", offsetof(SpellVisualMissileRow, attachment), 1, I32 },
             { "DestinationAttachment", offsetof(SpellVisualMissileRow, destinationAttachment), 1, I32 },
+            { "CastPositionerID", offsetof(SpellVisualMissileRow, castPositionerId), 1, U32 },
+            { "ImpactPositionerID", offsetof(SpellVisualMissileRow, impactPositionerId), 1, U32 },
             { "FollowGroundHeight", offsetof(SpellVisualMissileRow, followGroundHeight), 1, I32 },
             { "FollowGroundDropSpeed", offsetof(SpellVisualMissileRow, followGroundDropSpeed), 1, I32 },
             { "FollowGroundApproach", offsetof(SpellVisualMissileRow, followGroundApproach), 1, U32 },
