@@ -1579,13 +1579,14 @@ typedef struct ext_rows_table {
  *
  * Set all of a struct to 0 first, then what the spell has. 0 is "none" everywhere, but for `equipped_item_class`: -1.
  *
- * The three structs grow at their end only. `struct_size` is the sizeof of yours, the same in all the elements of one array: it
+ * The four structs grow at their end only. `struct_size` is the sizeof of yours, the same in all the elements of one array: it
  * is also the step from one to the next. What a shorter one does not have counts as 0.
  */
 
-/* The most effects of a spell, whose places are 0 to 31, and the most costs. */
+/* The most effects of a spell, whose places are 0 to 31, the most costs, and the most visuals of its list. */
 #define EXT_SPELL_EFFECTS_MOST 32u
 #define EXT_SPELL_COSTS_MOST 8u
+#define EXT_SPELL_VISUALS_MOST 256u
 
 /* ext_spell_effect::has */
 #define EXT_SPELL_EFFECT_RADIUS 1u /* the three of the radius are read; without it the effect has no radius */
@@ -1642,6 +1643,27 @@ typedef struct ext_spell_cost {
     int32_t required_aura; /* a spell whose aura the caster must have for this cost; 0: always */
     const char* text;      /* for a kind above 6: the name of a text with one %d, "HOLY_POWER_COST"; copied; null: not shown */
 } ext_spell_cost;
+
+/*
+ * One of the visuals of a spell that has several. Of those whose conditions all hold, the ones of the highest priority are left, and one
+ * of them is drawn by lot: `probability` is its weight beside the others, any size, and one of weight 0 is taken only when all of them have 0.
+ *
+ * A condition is a number of yours: the client has no table of them and asks the function of set_visual_condition ("spells") whether
+ * one holds. 0: none. Without that function one with a condition is never taken.
+ *
+ * The choice is made when a cast starts, or when it goes if nobody saw it start, and is that of the whole cast: what is held, what flies, the impact, the
+ * channel, the area and the auras it puts on. An aura whose cast was not seen makes its own, and keeps it until it ends.
+ */
+typedef struct ext_spell_visual {
+    uint32_t struct_size; /* sizeof(ext_spell_visual) */
+    int32_t visual;       /* a row of SpellVisual.db2; one that is not there is left out of the choice */
+    int32_t priority;
+    float probability;
+    uint32_t caster_player_condition;
+    uint32_t caster_unit_condition;
+    uint32_t viewer_player_condition; /* the viewer: the player of this client */
+    uint32_t viewer_unit_condition;
+} ext_spell_visual;
 
 /* What the two functions of set_spell_giver answer beside 0 and 1: the DLL is not ready to say, ask again. */
 #define EXT_SPELL_LATER 2
@@ -1777,6 +1799,14 @@ typedef struct ext_spell {
     const ext_spell_cost* costs; /* in the order they are looked at; null for the one above */
     uint32_t cost_count;         /* 0 to EXT_SPELL_COSTS_MOST */
     uint32_t reserved;           /* 0 */
+
+    /*
+     * The visuals it chooses from. `visual` is then what it has when none of them counts, and may be 0; it is looked up in SpellVisual.db2
+     * alone as soon as one of the list is there. A player who wants less blood sees visual[1] when it is not 0, whatever the list says.
+     */
+    const ext_spell_visual* visuals; /* in any order; null: `visual` alone */
+    uint32_t visual_count;           /* 0 to EXT_SPELL_VISUALS_MOST */
+    uint32_t visuals_reserved;       /* 0 */
 } ext_spell;
 
 typedef struct ext_rows_api {
@@ -1839,9 +1869,9 @@ typedef struct ext_rows_api {
      * - a struct_size that is not that of the first of the array; when that one is smaller than the first struct of this name, which
      *   ended with description_variables, none is taken, and one line says it;
      * - a number out of 1 to EXT_SPELL_ID_MOST, or already given;
-     * - more effects or costs than the client takes, null `effects` or `costs` with a count, an `index` above 31 or that is there
-     *   twice;
-     * - a float that is no number, or infinite; a power_cost_percent beyond 1000000, or below its opposite;
+     * - more effects, costs or visuals than the client takes, null `effects`, `costs` or `visuals` with a count, an `index` above 31
+     *   or that is there twice;
+     * - a float that is no number, or infinite; a power_cost_percent beyond 1000000, or below its opposite; a probability below 0;
      * - a power_type below 0 but for -2, or above 127;
      * - effect 0 teaches a language (39) or skins (95), with a misc_value the client has no language or no kind of skin for.
      * Nothing else is a reason to refuse. A kind of effect or of aura the client does not know is taken, and does nothing. So is any
@@ -1894,7 +1924,8 @@ typedef struct ext_rows_api {
     /*
      * A spell as the client uses it, whatever it came from: Spell.dbc, give_spells or `give`, which this asks when it has to. The
      * effects are in the order of their places, those that do nothing left out; the times, the range and the radii are by value, and
-     * `costs` holds each cost, also of a spell with one alone. The six of the first cost are in the struct too.
+     * `costs` holds each cost, also of a spell with one alone. The six of the first cost are in the struct too. `visuals` is its
+     * list, the highest priority first.
      *
      * It is made at the first question, and holds with all it points to until the client closes. Null while `give` answers
      * EXT_SPELL_LATER too: spell_exists tells the two apart. `struct_size` of the spell, of its effects and of its costs are those
@@ -2641,6 +2672,12 @@ typedef struct ext_variables_api {
 #define EXT_ATTACK_SHOOT_MOVING 2u /* the first shot does not wait for the player to stand still */
 #define EXT_ATTACK_SHOTS_FIRST 4u  /* with KEEP_ASKED: an attack that does not say which kind goes to the shots, at contact too */
 
+/* Whose condition is asked, for set_visual_condition, and of which kind: the four of ext_spell_visual. */
+#define EXT_CONDITION_CASTER_PLAYER 1u /* what a player is and has. The caster may be no player */
+#define EXT_CONDITION_CASTER_UNIT 2u   /* what any unit is and does */
+#define EXT_CONDITION_VIEWER_PLAYER 3u
+#define EXT_CONDITION_VIEWER_UNIT 4u
+
 typedef struct ext_spells_api {
     uint32_t struct_size;
     uint32_t version;
@@ -2739,6 +2776,17 @@ typedef struct ext_spells_api {
      * 1, or 0 with nothing changed for an unknown flag.
      */
     int (*set_attack_policy)(uint32_t flags);
+
+    /*
+     * The function that says whether a condition of a visual (ext_spell_visual) holds now: `kind` is one of EXT_CONDITION_, `condition`
+     * the number the visual was given with, never 0, `caster` the guid of who casts or gave the aura, `viewer` that of the player of this
+     * client, 0 without one. 1: it holds; any other answer and a script error: it does not.
+     *
+     * It is called on the main thread, in the middle of the start of a cast or of an aura, for each condition looked at, those of the
+     * highest priority first: answer from what is known, and wait for nothing. The functions any thread may call serve inside it, no
+     * other. The caster may be out of sight: the client knows no unit of its guid then. Null for none, as at the start. 1, or 0.
+     */
+    int (*set_visual_condition)(int (*fn)(uint32_t kind, uint32_t condition, uint64_t caster, uint64_t viewer));
 } ext_spells_api;
 
 /* ---- "amounts", version 1: the numbers of the game shown multiplied. */
@@ -4023,11 +4071,14 @@ EXT_TABLE_PLACE_IS(ext_spell_effect, target_a, 40);
 EXT_TABLE_PLACE_IS(ext_spell_effect, class_mask, 96);
 EXT_TABLE_SIZE_IS(ext_spell_cost, 40);
 EXT_TABLE_PLACE_IS(ext_spell_cost, required_aura, 28);
-EXT_TABLE_SIZE_IS(ext_spell, 512);
+EXT_TABLE_SIZE_IS(ext_spell_visual, 32);
+EXT_TABLE_PLACE_IS(ext_spell_visual, caster_player_condition, 16);
+EXT_TABLE_SIZE_IS(ext_spell, 528);
 EXT_TABLE_PLACE_IS(ext_spell, effects, 40);
 EXT_TABLE_PLACE_IS(ext_spell, power_cost_percent, 216);
 EXT_TABLE_PLACE_IS(ext_spell, description_variables, 492);
 EXT_TABLE_PLACE_IS(ext_spell, costs, 496);
+EXT_TABLE_PLACE_IS(ext_spell, visuals, 512);
 EXT_TABLE_SIZE_IS(ext_rows_api, 104);
 EXT_TABLE_PLACE_IS(ext_rows_api, text, 40);
 EXT_TABLE_PLACE_IS(ext_rows_api, give_spells, 64);
@@ -4110,13 +4161,14 @@ EXT_TABLE_PLACE_IS(ext_variables_api, get, 16);
 EXT_TABLE_PLACE_IS(ext_variables_api, set, 24);
 EXT_TABLE_PLACE_IS(ext_variables_api, set_changed, 32);
 EXT_TABLE_PLACE_IS(ext_variables_api, set_any_changed, 40);
-EXT_TABLE_SIZE_IS(ext_spells_api, 56);
+EXT_TABLE_SIZE_IS(ext_spells_api, 64);
 EXT_TABLE_PLACE_IS(ext_spells_api, description, 8);
 EXT_TABLE_PLACE_IS(ext_spells_api, set_held_tools, 16);
 EXT_TABLE_PLACE_IS(ext_spells_api, set_replacements, 24);
 EXT_TABLE_PLACE_IS(ext_spells_api, replacement, 32);
 EXT_TABLE_PLACE_IS(ext_spells_api, set_replacements_changed, 40);
 EXT_TABLE_PLACE_IS(ext_spells_api, set_attack_policy, 48);
+EXT_TABLE_PLACE_IS(ext_spells_api, set_visual_condition, 56);
 EXT_TABLE_SIZE_IS(ext_amount_factors, 40);
 EXT_TABLE_PLACE_IS(ext_amount_factors, factors, 8);
 EXT_TABLE_PLACE_IS(ext_amount_factors, count, 16);
