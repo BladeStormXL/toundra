@@ -9,6 +9,8 @@
 #include <span>
 #include <utility>
 #include "game/entities/objects/Types.h"
+#include "game/entities/units/Unit.h"
+#include "game/entities/units/UnitAuras.h"
 #include "game/extensions/Common.h"
 #include "game/extensions/Tables.h"
 
@@ -377,6 +379,19 @@ namespace ExtensionTables {
         return 1;
     }
 
+    // ---- The auras
+
+    static uint32_t ApiAuraEffects(uint64_t guid, uint32_t slot) {
+        if (!OnMainThread()) {
+            return 0;
+        }
+
+        const Unit unit = Unit::Find(WOWGUID{ guid });
+        const AuraData* const aura = unit ? Units::GetAura(unit, slot) : nullptr;
+        // An emptied slot keeps what it held but its spell.
+        return aura && aura->m_spellId ? aura->m_effects : 0;
+    }
+
     void AmountsForget() {
         StopServing();
         Amounts::Take({});
@@ -390,5 +405,6 @@ namespace ExtensionTables {
         ApiSetFactors,
         ApiSetEnchantmentText,
         ApiSetEffectPoints,
+        ApiAuraEffects,
     };
 }

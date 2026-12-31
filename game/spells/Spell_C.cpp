@@ -3292,7 +3292,41 @@ bool SpellHistory::GetSpellCooldown(int32_t spellId, int32_t itemId, uint32_t* d
 }
 
 bool Spell_C_GetSpellCooldown(int32_t spellId, int32_t petSpell, uint32_t* duration, uint32_t* startTime, uint32_t* enable) {
-    return s_spellHistory[petSpell].GetSpellCooldown(spellId, 0, duration, startTime, enable);
+    const auto wait = petSpell ? std::nullopt : ExtensionTables::ChargeWaitOf(spellId);
+
+    if (!wait) {
+        return s_spellHistory[petSpell].GetSpellCooldown(spellId, 0, duration, startTime, enable);
+    }
+
+    uint32_t length = 0;
+    uint32_t start = 0;
+    uint32_t enabled = 1;
+    const bool isCooling = s_spellHistory[SPELL_HISTORY_PLAYER].GetSpellCooldown(spellId, 0, &length, &start, &enabled);
+
+    // The longest counts, and what waits for a word of the server is the longest of all.
+    if (!wait->hasEnd) {
+        length = 1;
+        start = OsGetAsyncTimeMs();
+        enabled = 0;
+    } else if (!isCooling || (enabled && static_cast<int32_t>(start + length - (wait->start + wait->length)) < 0)) {
+        length = wait->length;
+        start = wait->start;
+        enabled = 1;
+    }
+
+    if (duration) {
+        *duration = length;
+    }
+
+    if (startTime) {
+        *startTime = start;
+    }
+
+    if (enable) {
+        *enable = enabled;
+    }
+
+    return true;
 }
 
 static bool GetEffectModifierType(int32_t effect, bool* periodic, int32_t aura, bool* rounded) {
