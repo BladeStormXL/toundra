@@ -2767,7 +2767,7 @@ typedef struct ext_spells_api {
      *
      * While a charge is left, the recovery under way stops nothing: the client lets the spell go, and the scripts hear of no
      * cooldown because of it. At 0 the spell is as one on cooldown until start + length: refused with the same message and
-     * nothing sent, and GetSpellCooldown, GetActionCooldown (macros too) and GetShapeshiftFormCooldown answer the recovery. From
+     * nothing sent; GetSpellCooldown, GetActionCooldown (macros too), GetShapeshiftFormCooldown and the tooltips tell the recovery. From
      * that time on it goes again, though `left` is still 0 until you say otherwise: the server then decides. At 0 with a
      * `length` of 0 it is refused until you say otherwise, and shown as a spell that waits for an event: for the scripts a
      * cooldown that is not enabled.
