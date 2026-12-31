@@ -1058,7 +1058,7 @@ void Units::RemoveAuraEffect(Unit unit, uint32_t index, const SpellRec* spell) {
 
     // What a newer visual shows ends below, by its own rule: another aura of the spell may still show it on this unit,
     // and the spell may also show what another unit still channels on it.
-    const bool ofNewer = NewerVisuals::Of(spell) != nullptr;
+    const bool ofNewer = NewerVisuals::Plays(spell);
 
     if (!ofNewer) {
         Units::ReleaseAurasBySpell(unit, unit.State().m_auras->m_handItemSpellIds[index]);

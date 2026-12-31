@@ -51,6 +51,7 @@
 #include "game/entities/units/UnitSpellRules.h"
 #include "game/entities/units/UnitWeapons.h"
 #include "game/spells/AreaModels.h"
+#include "game/spells/ChosenVisuals.h"
 #include "game/spells/NewerChains.h"
 #include "game/spells/NewerMissiles.h"
 #include "game/spells/NewerProcedures.h"
@@ -567,9 +568,9 @@ Asked Lasting(Asked asked) {
 }
 
 /// What the visual of a spell asks of the unit that casts it or, not `casting`, that channels it.
-Asked AskedOfCaster(const SpellRec* spell, bool casting) {
+Asked AskedOfCaster(Unit unit, const SpellRec* spell, bool casting) {
     Asked asked;
-    const SpellVisualRow* visual = NewerVisuals::Of(spell);
+    const SpellVisualRow* visual = spell ? ChosenVisuals::OfCast(unit->m_obj->m_guid, *spell) : nullptr;
 
     if (!visual) {
         return asked;
@@ -934,7 +935,7 @@ void PlayAnimation(const NewerVisuals::Moment& moment, const SpellVisualEventRow
             Units::SetCastingAnim(unit, true);
             const SpellRec* spell = g_table<SpellRec>.Find(static_cast<int32_t>(moment.spellId));
             const bool lasts = spell && Units::GetSpellCastingTime(unit, spell) > 0;
-            const Asked whole = lasts ? AskedOfCaster(spell, true) : Asked();
+            const Asked whole = lasts ? AskedOfCaster(unit, spell, true) : Asked();
             Units::SetPrecastStartAnim(unit, whole.kitId ? 0 : whole.opening.id);
 
             if (lasts && !BeginChain(unit, whole, Chain::CAST, moment.spellId, true)) {
@@ -947,7 +948,7 @@ void PlayAnimation(const NewerVisuals::Moment& moment, const SpellVisualEventRow
         case Event::EVENT_CHANNEL_START: {
             // The same while it channels.
             const SpellRec* spell = unit->m_obj->m_guid == moment.caster ? g_table<SpellRec>.Find(static_cast<int32_t>(moment.spellId)) : nullptr;
-            const Asked whole = spell ? AskedOfCaster(spell, false) : Asked();
+            const Asked whole = spell ? AskedOfCaster(unit, spell, false) : Asked();
             Units::SetPrecastStartAnim(unit, whole.kitId ? 0 : whole.opening.id);
 
             if (!BeginChain(unit, whole, Chain::CHANNEL, moment.spellId, true)) {
@@ -2002,23 +2003,25 @@ void EndOfEmote(CGObject_C* holder, const SpellVisualEventRow& row) {
     }
 }
 
-const SpellVisualRow* OfId(int32_t spellId) {
+const SpellVisualRow* OfCast(Unit caster, int32_t spellId) {
     const SpellRec* spell = spellId > 0 ? g_table<SpellRec>.Find(spellId) : nullptr;
-    return spell ? NewerVisuals::Of(spell) : nullptr;
+    return spell ? ChosenVisuals::OfCast(caster->m_obj->m_guid, *spell) : nullptr;
 }
 
 /// What the aura in this place of the unit's list asks of the unit.
 Asked AskedOfAura(Unit unit, uint32_t index) {
     Asked asked;
     const uint32_t spellId = unit.State().m_auras->m_handItemSpellIds[index];
-    const SpellVisualRow* visual = spellId ? OfId(static_cast<int32_t>(spellId)) : nullptr;
+    const SpellRec* spell = spellId ? g_table<SpellRec>.Find(static_cast<int32_t>(spellId)) : nullptr;
 
-    if (!visual) {
+    if (!spell) {
         return asked;
     }
 
-    const WOWGUID creator = unit.State().m_auras->m_shownCreators[index];
-    return InChain(unit, AskedByAura(unit, *visual, spellId, creator ? creator : unit->m_obj->m_guid), Chain::AURA, spellId);
+    const WOWGUID shown = unit.State().m_auras->m_shownCreators[index];
+    const WOWGUID creator = shown ? shown : unit->m_obj->m_guid;
+    const SpellVisualRow* visual = ChosenVisuals::OfAura(unit->m_obj->m_guid, *spell, creator);
+    return visual ? InChain(unit, AskedByAura(unit, *visual, spellId, creator), Chain::AURA, spellId) : asked;
 }
 
 /// What an aura of this spell asks of the unit by its rows, whether the unit still has it or not.
@@ -2108,16 +2111,16 @@ const SpellVisualRow* NewerVisuals::Find(int32_t visualId) {
     return visualId > 0 ? g_table<SpellVisualRow>.Find(static_cast<uint32_t>(visualId)) : nullptr;
 }
 
-int32_t NewerVisuals::VisualIdOf(const SpellRec* spell) {
-    if (ViolenceGetLevel() < VIOLENCELEVEL_HIGH && spell->m_spellVisualID[1]) {
-        return spell->m_spellVisualID[1];
-    }
-
-    return spell->m_spellVisualID[0];
+bool NewerVisuals::ShowsLessBlood(const SpellRec& spell) {
+    return ViolenceGetLevel() < VIOLENCELEVEL_HIGH && spell.m_spellVisualID[1];
 }
 
 const SpellVisualRow* NewerVisuals::Of(const SpellRec* spell) {
-    return spell ? Find(VisualIdOf(spell)) : nullptr;
+    return spell ? Find(spell->m_spellVisualID[ShowsLessBlood(*spell) ? 1 : 0]) : nullptr;
+}
+
+bool NewerVisuals::Plays(const SpellRec* spell) {
+    return Of(spell) || (spell && !ShowsLessBlood(*spell) && std::ranges::any_of(spell->VisualChoices(), [](const SpellVisualChoice& choice) { return Find(choice.visual) != nullptr; }));
 }
 
 /// How long an event waits before its kit plays: its own delay, then that of the kit, drawn here once.
@@ -2186,7 +2189,7 @@ void NewerVisuals::PrecastStart(Unit caster, const SpellRec* spell, WOWGUID targ
         }
     }
 
-    if (const SpellVisualRow* visual = Of(spell)) {
+    if (const SpellVisualRow* visual = ChosenVisuals::StartCast(caster->m_obj->m_guid, *spell)) {
         const uint32_t spellId = static_cast<uint32_t>(spell->m_ID);
         Start(MomentOf(visual, spellId, Event::EVENT_PRECAST_START, caster->m_obj->m_guid, target));
 
@@ -2197,10 +2200,15 @@ void NewerVisuals::PrecastStart(Unit caster, const SpellRec* spell, WOWGUID targ
 }
 
 void NewerVisuals::PrecastEnd(Unit caster, int32_t spellId, WOWGUID target, bool failed) {
-    const SpellVisualRow* visual = OfId(spellId);
+    const SpellRec* spell = g_table<SpellRec>.Find(spellId);
+    const SpellVisualRow* visual = OfCast(caster, spellId);
 
     if (!visual) {
         return;
+    }
+
+    if (failed) {
+        ChosenVisuals::Failed(caster->m_obj->m_guid, *spell);
     }
 
     Moment moment = MomentOf(visual, static_cast<uint32_t>(spellId), Event::EVENT_PRECAST_END, caster->m_obj->m_guid, target);
@@ -2219,7 +2227,7 @@ void NewerVisuals::PrecastEnd(Unit caster, int32_t spellId, WOWGUID target, bool
         NewerMissiles::EndHold(*box, moment.spellId, failed);
     }
 
-    const Asked asked = AskedOfCaster(g_table<SpellRec>.Find(spellId), true);
+    const Asked asked = AskedOfCaster(caster, spell, true);
 
     if (asked.held.id || asked.opening.id) {
         // What it held may be on the torso of who runs, or its file on its way.
@@ -2232,7 +2240,7 @@ void NewerVisuals::PrecastEnd(Unit caster, int32_t spellId, WOWGUID target, bool
 }
 
 void NewerVisuals::Go(Unit caster, const SpellRec* spell, const GoTargets& targets) {
-    const SpellVisualRow* visual = Of(spell);
+    const SpellVisualRow* visual = ChosenVisuals::Go(caster->m_obj->m_guid, *spell);
 
     if (!visual) {
         return;
@@ -2300,16 +2308,25 @@ void NewerVisuals::Go(Unit caster, const SpellRec* spell, const GoTargets& targe
 }
 
 void NewerVisuals::AuraStart(Unit unit, const SpellRec* spell, WOWGUID caster, bool comes) {
-    if (const SpellVisualRow* visual = Of(spell)) {
-        Moment moment = MomentOf(visual, static_cast<uint32_t>(spell->m_ID), Event::EVENT_AURA_START, caster ? caster : unit->m_obj->m_guid, unit->m_obj->m_guid);
+    const WOWGUID bearer = unit->m_obj->m_guid;
+    caster = caster ? caster : bearer;
+
+    if (const SpellVisualRow* visual = ChosenVisuals::OfAura(bearer, *spell, caster)) {
+        Moment moment = MomentOf(visual, static_cast<uint32_t>(spell->m_ID), Event::EVENT_AURA_START, caster, bearer);
         moment.auraComes = comes;
         Start(moment);
     }
 }
 
 void NewerVisuals::AuraEnd(Unit unit, const SpellRec* spell, WOWGUID caster, bool last) {
-    if (const SpellVisualRow* visual = Of(spell)) {
-        const Moment moment = MomentOf(visual, static_cast<uint32_t>(spell->m_ID), Event::EVENT_AURA_END, caster ? caster : unit->m_obj->m_guid, unit->m_obj->m_guid);
+    const WOWGUID bearer = unit->m_obj->m_guid;
+    caster = caster ? caster : bearer;
+
+    if (const SpellVisualRow* visual = ChosenVisuals::OfAura(bearer, *spell, caster)) {
+        const Moment moment = MomentOf(visual, static_cast<uint32_t>(spell->m_ID), Event::EVENT_AURA_END, caster, bearer);
+        const std::vector<WOWGUID> others = GiversOf(unit, moment.spellId);
+        // An aura of another caster may show another visual: what this one shows then ends with it.
+        last = last || std::ranges::none_of(others, [&](WOWGUID other) { return ChosenVisuals::OfAura(bearer, *spell, other) == visual; });
 
         if (last) {
             End(moment);
@@ -2324,10 +2341,14 @@ void NewerVisuals::AuraEnd(Unit unit, const SpellRec* spell, WOWGUID caster, boo
             LeaveAnim(unit, EndChain(unit, AskedByAura(unit, *visual, moment.spellId, moment.caster), Chain::AURA, moment.spellId));
         }
     }
+
+    if (last || !HasAuraOf(unit, static_cast<uint32_t>(spell->m_ID), caster)) {
+        ChosenVisuals::EndAura(bearer, *spell, caster);
+    }
 }
 
 void NewerVisuals::ChannelStart(Unit caster, const SpellRec* spell, WOWGUID target) {
-    const SpellVisualRow* visual = Of(spell);
+    const SpellVisualRow* visual = ChosenVisuals::OfCast(caster->m_obj->m_guid, *spell);
 
     if (!visual) {
         return;
@@ -2354,7 +2375,7 @@ void NewerVisuals::EndHeld(Unit unit, const SpellRec* spell, bool casting) {
         return;
     }
 
-    Asked asked = AskedOfCaster(spell, casting);
+    Asked asked = AskedOfCaster(unit, spell, casting);
 
     // Another channel goes on: nothing closes.
     if (!casting && unit.Fields().unitChannelSpell) {
@@ -2365,7 +2386,7 @@ void NewerVisuals::EndHeld(Unit unit, const SpellRec* spell, bool casting) {
 }
 
 void NewerVisuals::ChannelEnd(Unit caster, int32_t spellId) {
-    const SpellVisualRow* visual = OfId(spellId);
+    const SpellVisualRow* visual = OfCast(caster, spellId);
 
     if (!visual) {
         return;
@@ -2389,9 +2410,12 @@ void NewerVisuals::ChannelEnd(Unit caster, int32_t spellId) {
         }
     }
 
-    Moment moment = MomentOf(visual, static_cast<uint32_t>(spellId), Event::EVENT_CHANNEL_END, caster->m_obj->m_guid, target);
+    const WOWGUID self = caster->m_obj->m_guid;
+    Moment moment = MomentOf(visual, static_cast<uint32_t>(spellId), Event::EVENT_CHANNEL_END, self, target);
     End(moment);
     Start(moment);
+    // Its aura on the caster went with it, unsaid.
+    ChosenVisuals::EndAura(self, *g_table<SpellRec>.Find(spellId), self);
 
     if (ChannelEventOf(*visual) == Event::EVENT_PRECAST_START) {
         // The rows that open at the end of the cast showed at that end already.
@@ -2401,7 +2425,8 @@ void NewerVisuals::ChannelEnd(Unit caster, int32_t spellId) {
 }
 
 void NewerVisuals::AreaStart(CGObject_C* area, const SpellRec* spell) {
-    const SpellVisualRow* visual = Of(spell);
+    const WOWGUID caster = DynamicObject::From(area).Fields().m_caster;
+    const SpellVisualRow* visual = ChosenVisuals::OfCast(caster ? caster : area->m_obj->m_guid, *spell);
 
     if (!visual) {
         return;
@@ -2436,12 +2461,8 @@ void NewerVisuals::AreaEnd(CGObject_C* area) {
     }
 }
 
-bool NewerVisuals::CastingAnim(const SpellRec* spell, bool casting, AskedAnim* anim) {
-    return Give(AskedOfCaster(spell, casting).held, anim);
-}
-
 bool NewerVisuals::CastingAnim(Unit unit, const SpellRec* spell, bool casting, AskedAnim* anim) {
-    return Give(InChain(unit, AskedOfCaster(spell, casting), casting ? Chain::CAST : Chain::CHANNEL, spell ? static_cast<uint32_t>(spell->m_ID) : 0).held, anim);
+    return Give(InChain(unit, AskedOfCaster(unit, spell, casting), casting ? Chain::CAST : Chain::CHANNEL, spell ? static_cast<uint32_t>(spell->m_ID) : 0).held, anim);
 }
 
 void NewerVisuals::AnimEnded(Unit unit, uint32_t sequenceId) {
@@ -2450,8 +2471,8 @@ void NewerVisuals::AnimEnded(Unit unit, uint32_t sequenceId) {
     }
 }
 
-bool NewerVisuals::OpeningAnim(const SpellRec* spell, bool casting, AskedAnim* anim) {
-    return Give(AskedOfCaster(spell, casting).opening, anim);
+bool NewerVisuals::OpeningAnim(Unit unit, const SpellRec* spell, bool casting, AskedAnim* anim) {
+    return Give(AskedOfCaster(unit, spell, casting).opening, anim);
 }
 
 bool NewerVisuals::AuraAnim(Unit unit, AskedAnim* anim) {
@@ -2487,7 +2508,7 @@ bool NewerVisuals::Asks(Unit unit, uint32_t sequenceId) {
 
     const SpellRec* const cast = g_table<SpellRec>.Find(unit.State().m_spells.m_castSpellId);
 
-    if (const SpellRec* const spell = cast ? cast : g_table<SpellRec>.Find(unit.Fields().unitChannelSpell); spell && is(AskedOfCaster(spell, cast != nullptr))) {
+    if (const SpellRec* const spell = cast ? cast : g_table<SpellRec>.Find(unit.Fields().unitChannelSpell); spell && is(AskedOfCaster(unit, spell, cast != nullptr))) {
         return true;
     }
 
@@ -2661,6 +2682,7 @@ void NewerVisuals::Tick() {
 
 void NewerVisuals::Gone(CGObject_C* object) {
     MaterialEffects::Gone(object);
+    ChosenVisuals::Gone(object->m_obj->m_guid);
     AreaModels::End(object->m_obj->m_guid, [](const AreaModels::Origin&) { return true; });
 
     if (object->m_entity && Ecs::BoxOf(object->m_entity, Ecs::BOX_NEWER_VISUALS)) {

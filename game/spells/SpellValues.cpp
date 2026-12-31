@@ -61,6 +61,10 @@ SpellCost SpellRec::Cost(uint32_t place) const {
     };
 }
 
+std::span<const SpellVisualChoice> SpellRec::VisualChoices() const {
+    return this->m_given ? std::span<const SpellVisualChoice>(this->m_given->visuals) : std::span<const SpellVisualChoice>();
+}
+
 const char* SpellRec::Icon(bool isActive) const {
     const bool showsActive = isActive && this->HasActiveIcon();
 

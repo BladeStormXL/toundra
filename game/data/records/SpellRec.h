@@ -52,6 +52,16 @@ struct SpellCost {
     const char* text = "";    // the name of the text of the interface for a power the client has no name for
 };
 
+/// One of the visuals a spell chooses from. A spell of the 3.3.5 file has none.
+struct SpellVisualChoice {
+    static constexpr uint32_t CONDITIONS = 4;
+
+    int32_t visual = 0;                  // a SpellVisualRow
+    int32_t priority = 0;
+    float weight = 0.0f;                 // beside the others of the same priority
+    uint32_t conditions[CONDITIONS] = {}; // by the kinds the extension that answers for them knows, from the first; 0: none
+};
+
 class SpellRec {
     public:
     // Separate 3.3.5 DBC words: all data-observed bits, plus native client-only bits.
@@ -244,6 +254,9 @@ class SpellRec {
     /// What it costs, in the order the costs are looked at; one at least. Which of them count depends on the caster: Spell_C_GetCost.
     uint32_t CostCount() const;
     SpellCost Cost(uint32_t place) const;
+
+    /// The visuals it chooses from, the highest priority first; none: the ones of m_spellVisualID alone. ChosenVisuals.h chooses.
+    std::span<const SpellVisualChoice> VisualChoices() const;
 
     /// The path of its icon, or the number of its file in digits; null: it has none. `isActive`: the one it shows while it is on, when
     /// it has another for that.

@@ -2541,7 +2541,7 @@ const char* GetPowerString(POWER_TYPE powerType) {
 const SpellVisualRec* GetSpellVisual(const SpellRec* spell) {
     // The choice between the two kinds of visual: one the newer table has is played from its own rows, and has no
     // 3.3.5 record to give here.
-    if (NewerVisuals::Of(spell)) {
+    if (NewerVisuals::Plays(spell)) {
         return nullptr;
     }
 

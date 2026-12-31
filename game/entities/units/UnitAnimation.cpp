@@ -263,7 +263,7 @@ int32_t Units::GetSpellVisualKitAnim(Unit unit, uint32_t* anim, SpellVisualKitRe
 
     if (!visual) {
         AskedAnim newer;
-        const bool opens = (unit.State().m_animation.m_animFlags & UNIT_ANIM_FLAGS::UNIT_ANIM_FLAG_PRECAST_START) && NewerVisuals::OpeningAnim(spellRec, casting, &newer);
+        const bool opens = (unit.State().m_animation.m_animFlags & UNIT_ANIM_FLAGS::UNIT_ANIM_FLAG_PRECAST_START) && NewerVisuals::OpeningAnim(unit, spellRec, casting, &newer);
 
         if ((!opens && !NewerVisuals::CastingAnim(unit, spellRec, casting, &newer)) || !Units::ModelHasAnim(unit, newer.id)) {
             return 0;

@@ -23,7 +23,8 @@ enum MISS_REASON : int32_t;
  * place, and names the moment that ends it. A kit is a list of effects: a model put on the body, a sound, an
  * animation of the unit, a shake of the camera (game/world/camera/CameraEffects.h), an effect on the surface of the unit (MaterialEffects.h). The missiles of a visual are the rows of its set. Each is read where it is played, from the
  * row itself: no 3.3.5 record is made, asked or changed, and a visual the newer table does not have stays a 3.3.5
- * visual, played whole by the code written for it. `Of` is the one place where the choice is made.
+ * visual, played whole by the code written for it. `Plays` is the one place where the choice between the two is made. A spell may
+ * have several newer ones: ChosenVisuals.h says which one a cast shows.
  *
  * A model of a kit is an effect in the list of the object it is on, as the models of 3.3.5 kits are, and it keeps the
  * rows it came from. What has to happen later (a start after a delay, the flight of a missile) waits in a box of the
@@ -133,13 +134,12 @@ std::string Describe();
 
 /** The newer visual of this id, null when the newer table does not have it. */
 const SpellVisualRow* Find(int32_t visualId);
-/**
- * The choice: the newer visual of the spell when the newer table has the visual the spell names, else null, and the
- * spell is played by its 3.3.5 visual.
- */
+/** Whether the spell is played from the newer tables: they have a visual it names. Else it is played by its 3.3.5 visual. */
+bool Plays(const SpellRec* spell);
+/** The one newer visual the spell names by itself, without those it chooses from; null when the newer table does not have it. */
 const SpellVisualRow* Of(const SpellRec* spell);
-/** The id of visual the spell names, with less blood when the player asks for it. */
-int32_t VisualIdOf(const SpellRec* spell);
+/** Whether the player asks for less blood and the spell has a visual for that. */
+bool ShowsLessBlood(const SpellRec& spell);
 
 /// One moment of a spell, for Start and End.
 struct Moment {
@@ -200,16 +200,15 @@ void AreaStart(CGObject_C* area, const SpellRec* spell);
 /** The area leaves, for good or out of sight: what it started ends, each model with its own end when it has one. */
 void AreaEnd(CGObject_C* area);
 /**
- * The animation a unit holds while it casts or channels a spell of a newer visual.
+ * The animation a unit holds now while it casts or channels a spell of a newer visual: of a kit whose segments follow one another,
+ * the one it has come to.
  *
  * @param casting   true for the cast, false for the channel
  * @return          false when the visual asks for none
  */
-bool CastingAnim(const SpellRec* spell, bool casting, AskedAnim* anim);
-/** The one this unit holds now: of a kit whose segments follow one another, the one it has come to. */
 bool CastingAnim(Unit unit, const SpellRec* spell, bool casting, AskedAnim* anim);
 /** The animation the unit plays once before that one, or alone when the visual asks for no other; false when none. */
-bool OpeningAnim(const SpellRec* spell, bool casting, AskedAnim* anim);
+bool OpeningAnim(Unit unit, const SpellRec* spell, bool casting, AskedAnim* anim);
 /**
  * The animation the unit holds for its auras of newer visuals: read from the auras it shows now, so that it comes with
  * the unit and goes with the aura. When several ask for one, the aura in the last place of the unit's list has it.
