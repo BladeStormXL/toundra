@@ -3975,7 +3975,7 @@ typedef struct ext_models_api {
  * What the rows are is for the giver to say, with these rules:
  * - each number of a row once. When it is there twice the first one counts, and of two files that of the language of the client
  *   comes before the one without a language, which adds the rows the other does not have;
- * - a row in a part of a file there is no key for is left out, and `note` says how many are;
+ * - a row whose bytes cannot be read, in a part of a file under a key, is left out. Files have such rows as a rule: no need to say it;
  * - the rows stay in the order of their files.
  */
 
@@ -4040,7 +4040,7 @@ typedef struct ext_table_answer {
     void* held;         /* yours: what `fill` needs to find the table again */
     /*
      * One line of UTF-8 for the console of the client and for Logs\Extensions.log, where the name of the table comes before it. Of a
-     * table that is refused, why; of one that is given, what the player should know, as the rows left out. Empty: nothing to say.
+     * table that is refused, why; of one that is given, what the player should know, as rows that are wrong and left out. Empty: nothing to say.
      * `fill` may change it, and nothing else.
      */
     char note[EXT_TABLE_NOTE_SIZE];
