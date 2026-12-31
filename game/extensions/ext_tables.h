@@ -1587,6 +1587,7 @@ typedef struct ext_rows_table {
 #define EXT_SPELL_EFFECTS_MOST 32u
 #define EXT_SPELL_COSTS_MOST 8u
 #define EXT_SPELL_VISUALS_MOST 256u
+#define EXT_SPELL_VARIABLES_MOST 4096u /* bytes, without the 0 at the end */
 
 /* ext_spell_effect::has */
 #define EXT_SPELL_EFFECT_RADIUS 1u /* the three of the radius are read; without it the effect has no radius */
@@ -1727,7 +1728,7 @@ typedef struct ext_spell {
     int32_t power_type; /* -2: health, 0 to 6: mana, rage, focus, energy, happiness, runes, runic power, 7 to 127: see ext_spell_cost */
     int32_t power_cost;
     int32_t power_cost_per_level;
-    float power_cost_percent; /* of the base power. Rounded to the nearest whole number, a half away from 0: 2.5 is 3 */
+    float power_cost_percent; /* of the base power, to four places after the point; what it makes of that power loses its own: 0.4 of 1250 is 5, of 1200 it is 4 */
     int32_t power_per_second;
     int32_t power_per_second_per_level;
     int32_t rune_cost;     /* SpellRuneCost */
@@ -1794,7 +1795,7 @@ typedef struct ext_spell {
     int32_t priority; /* of its visual, among the auras of a unit */
     int32_t stance_bar_order;
     int32_t modal_next_spell;
-    int32_t description_variables; /* SpellDescriptionVariables */
+    int32_t description_variables; /* SpellDescriptionVariables, for a row of the client's own file; not read with a variables_text */
 
     const ext_spell_cost* costs; /* in the order they are looked at; null for the one above */
     uint32_t cost_count;         /* 0 to EXT_SPELL_COSTS_MOST */
@@ -1807,6 +1808,14 @@ typedef struct ext_spell {
     const ext_spell_visual* visuals; /* in any order; null: `visual` alone */
     uint32_t visual_count;           /* 0 to EXT_SPELL_VISUALS_MOST */
     uint32_t visuals_reserved;       /* 0 */
+
+    /*
+     * The text that defines the $<name> of its description and of the one of its aura, whole, as the column Variables of
+     * SpellDescriptionVariables holds it: "$damage=${$m1*2}", one after another, each made of those before it. Copied. Null or
+     * empty: the row description_variables names, when there is one. At most EXT_SPELL_VARIABLES_MOST bytes. A name that is not
+     * defined stays in the text as it is written; one that is not defined yet is 0 for another that is made of it.
+     */
+    const char* variables_text;
 } ext_spell;
 
 typedef struct ext_rows_api {
@@ -1872,6 +1881,7 @@ typedef struct ext_rows_api {
      * - more effects, costs or visuals than the client takes, null `effects`, `costs` or `visuals` with a count, an `index` above 31
      *   or that is there twice;
      * - a float that is no number, or infinite; a power_cost_percent beyond 1000000, or below its opposite; a probability below 0;
+     * - a variables_text longer than EXT_SPELL_VARIABLES_MOST;
      * - a power_type below 0 but for -2, or above 127;
      * - effect 0 teaches a language (39) or skins (95), with a misc_value the client has no language or no kind of skin for.
      * Nothing else is a reason to refuse. A kind of effect or of aura the client does not know is taken, and does nothing. So is any
@@ -4152,12 +4162,13 @@ EXT_TABLE_SIZE_IS(ext_spell_cost, 40);
 EXT_TABLE_PLACE_IS(ext_spell_cost, required_aura, 28);
 EXT_TABLE_SIZE_IS(ext_spell_visual, 32);
 EXT_TABLE_PLACE_IS(ext_spell_visual, caster_player_condition, 16);
-EXT_TABLE_SIZE_IS(ext_spell, 528);
+EXT_TABLE_SIZE_IS(ext_spell, 536);
 EXT_TABLE_PLACE_IS(ext_spell, effects, 40);
 EXT_TABLE_PLACE_IS(ext_spell, power_cost_percent, 216);
 EXT_TABLE_PLACE_IS(ext_spell, description_variables, 492);
 EXT_TABLE_PLACE_IS(ext_spell, costs, 496);
 EXT_TABLE_PLACE_IS(ext_spell, visuals, 512);
+EXT_TABLE_PLACE_IS(ext_spell, variables_text, 528);
 EXT_TABLE_SIZE_IS(ext_rows_api, 104);
 EXT_TABLE_PLACE_IS(ext_rows_api, text, 40);
 EXT_TABLE_PLACE_IS(ext_rows_api, give_spells, 64);
