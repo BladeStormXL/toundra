@@ -74,15 +74,15 @@ namespace ExtensionTables {
                 return std::nullopt;
             }
 
-            if (!given.most || given.left > given.most || given.length > LENGTH_MOST) {
+            const bool recovers = given.left < given.most && given.length;
+
+            if (!given.most || given.left > given.most || (recovers && given.length > LENGTH_MOST)) {
                 return std::nullopt;
             }
 
             if (given.spell_count > EXT_CHARGE_SPELLS_MOST - stated.size() || (given.spell_count && !given.spells)) {
                 return std::nullopt;
             }
-
-            const bool recovers = given.left < given.most && given.length;
 
             for (const uint32_t spell : std::span(given.spells, given.spell_count)) {
                 if (!spell || !seenSpells.insert(spell).second) {
